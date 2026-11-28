@@ -369,3 +369,63 @@ Configuration, Audit, Workflow, Notification and Integration own their own entit
 | T_20_05_04 | IntegrationRejectedRecord | recordReference, targetModule, failureStage, reasonCode, rejectedAt, resolvedAt?, integrationExchangeMessage | — |
 
 Workflow instances pin a definition revision and a target revision. Decision history stores the actual deciding actor, decision time and transition. Audit remains insert-oriented. Notification stores reading and delivery evidence independently. Integration links a message to an optional run from the same system and direction. Entity constructors validate local invariants. Cross-owner authority checks, transactional workflow execution, notification dispatch and external connectivity belong to later use-case stages.
+
+## DM-C3 initial Engineering persistence inventory
+
+The 34 C3 models and two Reference prerequisites use generated Long identifiers, explicit numeric columns, restrictive same-owner foreign keys and stable scalar cross-owner IDs. Business catalogs are configurable data; no seed or generic CRUD is introduced. The two additional Foundation services provide only constructor binding. Total business entities: 46 Foundation, 23 Coordination, 34 Engineering. All below use F_00 for ID and F_01 onward in the listed order. Question marks mean nullable. Each named UK and FK uses its sequential table-prefixed number. See DM-C3 in ROADMAP.md for units, invariants, deferred engineering details and owner resolution gates. No existing accepted table is renumbered. Fresh disposable schema only.
+
+#### foundation/reference
+
+| Table | Entity | Ordered fields after F_00 | Unique keys |
+|---|---|---|---|
+| T_10_03_09 | Product | code, nameAr?, nameFr?, nameEn?, density?, dynamicViscosity?, flashPoint?, sulfurMassFraction?, hazardous?, active, propertyTemperatureK?, propertyPressureBarAbsolute? | code |
+| T_10_03_10 | Alloy | code, nameAr?, nameFr?, nameEn?, descriptionAr?, descriptionFr?, descriptionEn?, active | code |
+
+#### engineering/topology
+
+| Table | Entity | Ordered fields after F_00 | Unique keys |
+|---|---|---|---|
+| T_30_01_01 | PipelineSystemType | code, nameAr?, nameFr?, nameEn?, active | code |
+| T_30_01_02 | PipelineType | code, nameAr?, nameFr?, nameEn?, active | code |
+| T_30_01_03 | OperationalStatus | code, nameAr?, nameFr?, nameEn?, active | code |
+| T_30_01_04 | ConnectionType | code, nameAr?, nameFr?, nameEn?, active | code |
+| T_30_01_05 | FlowDirection | code, nameAr?, nameFr?, nameEn?, active | code |
+| T_30_01_06 | PipelineSystem | code, nameAr?, nameFr?, nameEn?, commissioningDate?, retirementDate?, productId?, ownerOrganizationUnitId, pipelineSystemType, operationalStatus | code |
+| T_30_01_07 | Pipeline | code, name, nominalDiameter, nominalThicknessDesignation?, outsideDiameterMm, wallThicknessMm, lengthM, roughnessMm?, designMaxPressureBarAbsolute?, designMinPressureBarAbsolute?, operatingMaxPressureBarAbsolute?, operatingMinPressureBarAbsolute?, designCapacity?, operatingCapacity?, capacityReferenceTemperatureK?, capacityReferencePressureBarAbsolute?, installationDate?, commissioningDate?, decommissioningDate?, retirementDate?, ownerOrganizationUnitId, managerOrganizationUnitId?, productId?, capacityUnitId?, constructionMaterialId?, exteriorCoatingId?, interiorCoatingId?, departureFacilityId?, arrivalFacilityId?, pipelineSystem, pipelineType, operationalStatus | code |
+| T_30_01_08 | PipelineSegment | code, name, outsideDiameterMm, wallThicknessMm, lengthM, roughnessMm?, startPointM, endPointM, installationDate?, commissioningDate?, decommissioningDate?, retirementDate?, terrainType?, ownerOrganizationUnitId, constructionMaterialId?, exteriorCoatingId?, interiorCoatingId?, departureFacilityId?, arrivalFacilityId?, pipeline, operationalStatus | pipeline+code |
+| T_30_01_09 | Coordinate | sequence, latitude, longitude, elevationM?, chainageM?, pipelineSegment | pipelineSegment+sequence |
+| T_30_01_10 | TopologyNode | code, name, locationId?, facilityId?, operationalStatus | code |
+| T_30_01_11 | TopologyConnection | code, nominalCapacity?, capacityUnitId?, pipelineSystem, fromTopologyNode, toTopologyNode, pipelineSegment?, connectionType, flowDirection, operationalStatus | pipelineSystem+code |
+| T_30_01_12 | PipelineSupplier | supplyDate?, contractReference?, batchReference?, partyId, pipeline, pipelineSegment? | none |
+| T_30_01_13 | PipelineSystemFacility | facilityId, pipelineSystem | pipelineSystem+facilityId |
+| T_30_01_14 | TopologyRevision | revisionNumber, contentHash, publishedAt?, snapshotFileId, workflowInstanceId?, publishedByActorId?, pipelineSystem | pipelineSystem+revisionNumber |
+
+#### engineering/assets
+
+| Table | Entity | Ordered fields after F_00 | Unique keys |
+|---|---|---|---|
+| T_30_02_01 | FacilityType | code, nameAr?, nameFr?, nameEn?, active | code |
+| T_30_02_02 | EquipmentType | code, nameAr?, nameFr?, nameEn?, active | code |
+| T_30_02_03 | AssetStatus | code, nameAr?, nameFr?, nameEn?, active | code |
+| T_30_02_04 | Facility | code, name, capacity?, installationDate?, commissioningDate?, decommissioningDate?, retirementDate?, capacityUnitId?, locationId?, ownerOrganizationUnitId, supplierPartyId?, facilityType, assetStatus, parentFacility? | code |
+| T_30_02_05 | Equipment | code, name, serialNumber?, batchNumber?, modelNumber?, manufacturingDate?, decommissioningDate?, retirementDate?, manufacturerPartyId?, ownerOrganizationUnitId, equipmentType, equipmentModel?, assetStatus | code |
+| T_30_02_06 | EquipmentModel | code, name, modelNumber, technicalDescription?, manufacturerPartyId, equipmentType | manufacturerPartyId+code |
+| T_30_02_07 | EquipmentInstallation | installationDate, commissioningDate?, removalDate?, pipelineSegmentId?, installerPartyId?, evidenceFileId?, equipment, facility? | equipment+installationDate |
+| T_30_02_08 | EquipmentAttributeDefinition | code, nameAr?, nameFr?, nameEn?, valueType, required, active, measurementDomainId?, equipmentType | equipmentType+code |
+| T_30_02_09 | EquipmentAttributeValue | numericValue?, textValue?, booleanValue?, dateValue?, effectiveFrom, effectiveTo?, measurementUnitId?, equipment, equipmentAttributeDefinition | equipment+equipmentAttributeDefinition+effectiveFrom |
+| T_30_02_10 | AssetLifecycleEvent | eventCode, occurredAt, reason, actorId, equipment?, facility?, previousAssetStatus?, resultingAssetStatus | none |
+| T_30_02_11 | MaintenanceWorkOrder | code, description, plannedAt?, startedAt?, completedAt?, statusCode, assignedOrganizationUnitId?, assignedActorId?, workflowInstanceId?, equipment | code |
+| T_30_02_12 | FacilityProduct | productId, facility | facility+productId |
+| T_30_02_13 | FacilityParty | partyId, partyRoleId, facility | facility+partyId+partyRoleId |
+
+#### engineering/party
+
+| Table | Entity | Ordered fields after F_00 | Unique keys |
+|---|---|---|---|
+| T_30_03_01 | PartyType | code, nameAr?, nameFr?, nameEn?, active | code |
+| T_30_03_02 | PartyStatus | code, nameAr?, nameFr?, nameEn?, active | code |
+| T_30_03_03 | PartyRole | code, nameAr?, nameFr?, nameEn?, active | code |
+| T_30_03_04 | Party | code, legalName, tradeName?, shortName?, registrationNumber?, taxIdentifier?, countryId?, partyType, partyStatus | code |
+| T_30_03_05 | PartyRoleAssignment | validFrom, validTo?, party, partyRole | party+partyRole+validFrom |
+| T_30_03_06 | PartyAddress | address, postalCode?, primaryAddress, countryId?, localityId?, party | none |
+| T_30_03_07 | PartyContactPoint | contactTypeCode, value, primaryContact, party | party+contactTypeCode+value |
