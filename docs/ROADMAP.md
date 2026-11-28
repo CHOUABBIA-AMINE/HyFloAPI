@@ -1772,9 +1772,9 @@ Owner explicitly selected Option A and continued with Next/continue. This supers
 
 | Proposed stage | Scope | Status |
 |---|---|---|
-| DM-C1 | Foundation data-model assessment and necessary completion | PLANNED — assessment selected below |
-| DM-C2 | Coordination: configuration, audit, workflow, notification, integration | PLANNED — not selected |
-| DM-C3 | Engineering: topology, assets, party | PLANNED — not selected |
+| DM-C1 | Foundation data-model assessment and necessary completion | COMPLETED — assessment and MeasurementDomain accepted |
+| DM-C2 | Coordination: configuration, audit, workflow, notification, integration | COMPLETED — Build #104 passed |
+| DM-C3 | Engineering: topology, assets, party | IN PROGRESS — assessment selected; implementation not approved |
 | DM-C4 | Operation: telemetry, monitoring, planning, custody, documents, reporting | PLANNED — not selected |
 | DM-C5 | Safety: alarm, incident, integrity, leakdetection, hse | PLANNED — not selected |
 | DM-C6 | Intelligence: analytics, risk, simulation data contracts only | PLANNED — not selected |
@@ -2064,3 +2064,24 @@ Status: IN PROGRESS — implemented within the registered allowlist and submitte
 The owner approved the C2 class diagram. Implementation baseline `6402e29aa46665e19e73865a8af955d5f743d95a` (parent `fd0854cc65f45a7a03c36fb0095b801920766f7d`, tree `254e09bb296874960717ba1c7d2539cba5c1f111`). Exact-SHA [HyFloAPI Build #103](https://github.com/CHOUABBIA-AMINE/HyFloAPI/actions/runs/46033730570) completed successfully on the MeasurementDomain implementation, with the verification evidence and JAR retained. The registered C2 baseline build #101 also passed.
 
 Status: IN PROGRESS — 23 Coordination entities, 23 typed owner repositories and two test classes submitted with the registered architecture inventory. Scope: 48 creates, 2 updates, 0 deletes. Static checks covered the complete file allowlist and Java syntax. Local Maven stopped before compilation because Maven Central could not be resolved. Mandatory hosted Java 25 and MySQL 8.4 verification on the implementation SHA is the acceptance gate. DM-C3 remains unselected.
+
+### DM-C1-MEASUREMENT-DOMAIN and DM-C2 acceptance — 2026-11-28
+
+Status: COMPLETED for both registered persistence scopes. MeasurementDomain implementation SHA `6402e29aa46665e19e73865a8af955d5f743d95a`: [HyFloAPI Build #103 attempt 1](https://github.com/CHOUABBIA-AMINE/HyFloAPI/actions/runs/46033730570), completed/success. Coordination implementation SHA `bbf0d002bc9e05f96dfbc23d4c59f9ab51bb9815`: [HyFloAPI Build #104 attempt 1](https://github.com/CHOUABBIA-AMINE/HyFloAPI/actions/runs/46035413971), completed/success. Both exact-SHA verify jobs passed Java 25 toolchain, build and verify, required test/SBOM evidence and verified JAR upload; optional security-scan job skipped. C2 verification and JAR artifacts are retained. C1 now has 44 entities; C2 adds 23 entities and 23 typed repositories. Acceptance is horizontal persistence only, not functional workflow, authorization, production migration or deployment acceptance.
+
+## DM-C3 — Engineering data-model assessment
+
+Status: IN PROGRESS — owner selected Next on 2026-11-28 following the proposed C2 closure and Engineering assessment. Dependencies: accepted DM-C1 and DM-C2; existing Foundation contracts. Baseline `bbf0d002bc9e05f96dfbc23d4c59f9ab51bb9815`, parent `6402e29aa46665e19e73865a8af955d5f743d95a`, tree `f91f3e2149e28b18be9e5c8b75273dc4a192968d`, Build #104 passed. Current Topology, Assets and Party contain package declarations only.
+
+Primary source: current HyFloAPI and historical HyFloAPI HyFLoAPI-Model at `ed68fdb1399c6e78c24909032d1cea58c8d941f8`. Complementary source: HidraAPI at `d72fc3a7e0b1b3c288e01b731b4bf0032f160410` (previously recorded comparison baseline; refresh relevant newer source before final design). Preserve HyFlo business meaning and ownership in MODULES.md; do not automatically import Hidra schema.
+
+Initial inventory from historical HyFlo Java models:
+- Infrastructure inherits code, name, installation/commissioning/decommissioning dates, operational status and owner. Pipeline adds nominal diameter/thickness, length, roughness, design and operating minimum/maximum service pressures, design/operating capacity, material and coatings, system, departure/arrival terminals, manager and vendor set. PipelineSegment includes actual diameter, thickness, length, roughness, start/end chainage, material/coatings, endpoints, coordinates, terrain, environmental sensitivity, corrosion index and criticality. Preserve these operational meanings; determine units, precision, authoritative owner and classification versus measured value before mapping.
+- PipelineSystem has product, status and structure. Facility has vendor, location and equipment; Station has type/system/pipeline links; Terminal has type and pipeline/facility links; ProcessingPlant and ProductionField have capacity, products, partners and respective links. Equipment has model/serial numbers, manufacturer, facility, operational status and manufacturing/installation/commissioning/last-maintenance/decommissioning dates.
+- Partner and Vendor have name, short name, country and type. Alloy, Product and OperationalStatus plus historical type catalogs must be accounted for. Preserve historical table identifiers as applicable and check collisions before assigning new numbers.
+- Topology owns network/pipe records and physical/hydraulic connectivity; Assets owns physical stations, installations and equipment; Party owns external identities and business roles. Preserve supplier of pipe explicitly, distinguish manufacturer from supplier, and avoid duplicate physical equipment masters. Do not require typed topology nodes at this stage merely to mirror Hidra. Use scalar IDs for cross-module references; no foreign entity dependencies. Review historic safety/condition fields for correct owner; do not discard them or treat them as live operational values.
+- Complementary Hidra inventory includes graph nodes/connections, physical network revisions, survey route profiles, facility/equipment and installed-unit models, and Party role assignments/profile/qualification models. Review field-level equivalence and adopt only justified gaps; no wholesale import.
+
+Assessment registration allowlist: create none; update `docs/ROADMAP.md` only; delete none. Commit: `docs(engineering): accept prior schemas and select C3 assessment`.
+
+Assessment deliverable: full C3 operational-field inventory (including inherited fields), historical/current HyFlo and relevant Hidra exact-revision comparison, proposed module-local entity catalog, complete class diagram for all three modules, relationships/cardinalities, cross-module references, data types/units/requiredness, lifecycle and validation rules, physical numeric mapping and explicit dispositions for missing/duplicate/deferred fields. Present diagram to owner before any implementation. Then register an exact implementation allowlist and focused model/MySQL acceptance tests; no Java implementation, REST, seed data, live OT, migrations or solver in this registration. DM-C4 remains unselected. Stop after registration CI is created/queued/started.
