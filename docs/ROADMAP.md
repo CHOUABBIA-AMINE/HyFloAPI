@@ -1775,7 +1775,7 @@ Owner explicitly selected Option A and continued with Next/continue. This supers
 | DM-C1 | Foundation data-model assessment and necessary completion | COMPLETED — assessment and MeasurementDomain accepted |
 | DM-C2 | Coordination: configuration, audit, workflow, notification, integration | COMPLETED — Build #104 passed |
 | DM-C3 | Engineering: topology, assets, party | COMPLETED — Build #107 passed; final review deferred to DM-REV |
-| DM-C4 | Operation: telemetry, monitoring, planning, custody, documents, reporting | IN PROGRESS — assessment selected |
+| DM-C4 | Operation: telemetry, monitoring, planning, custody, documents, reporting | IN PROGRESS — implementation envelope registered |
 | DM-C5 | Safety: alarm, incident, integrity, leakdetection, hse | PLANNED — not selected |
 | DM-C6 | Intelligence: analytics, risk, simulation data contracts only | PLANNED — not selected |
 | DM-REV | Global ownership, relationships, schema and dependency consistency review | PLANNED — not selected |
@@ -2275,3 +2275,1073 @@ Initial source-derived operational inventory and candidate boundaries (not yet f
 Assessment registration scope: update `docs/ROADMAP.md` only; 0 creates, 1 update, 0 deletes. Commit `docs(operation): accept C3 and select C4 assessment`.
 
 Next deliverable: compare relevant historical flow catalogs and inherited fields, complementary Hidra exact field mappings, propose complete C4 class diagram and concrete entity inventory across six modules, preserve actor/time/source/measurement provenance, enforce requiredness and units, avoid C2/C3/C5/C6 duplicate ownership, identify deferred decisions for DM-REV and register exact implementation envelope. Physical ranges provisionally T_40_01 through T_40_06 in module order, subject to actual historical collision check. No Java implementation in this registration. No REST, seed data, live telemetry/SCADA, migrations, production calculations, reporting execution or deployment. DM-C5 remains unselected. Stop after registration CI created/queued/started.
+
+### DM-C4 — Complete initial schema and implementation envelope — 2026-11-28
+
+Status: PLANNED — registered for implementation on next owner Next after passing registration CI. Prior assessment exact SHA `b93bc5989ad4c60e05074f1e42f28ee0176aa2a0`, parent `8b0e1c942fe3f822b1d0f8d9cc691161faf42f24`, tree `bc3a1d406aac05ce782ed65d538ff0d0c6d445ce`; [Build #108](https://github.com/CHOUABBIA-AMINE/HyFloAPI/actions/runs/46186219472) completed/success, mandatory verify passed, optional security scan skipped. Historical HyFloAPI `ed68fdb1399c6e78c24909032d1cea58c8d941f8` primary, complementary HidraAPI `d72fc3a7e0b1b3c288e01b731b4bf0032f160410` (live main), current HyFloAPI ownership and physical convention authoritative. All 8 historical SQL dumps checked for T_40_01–06 collisions: none. Prior C3 historical Java model inventory found T_00–05 allocations; no proposed range evidenced in current architecture. Complete remaining current/historical source allocation check before implementation; stop on actual collision. 59 initial entities and typed repositories across six owners; no new Foundation entities. All source facts represented at business-meaning level or explicitly deferred below, not a claim of full field-by-field parity with all complementary Hidra models.
+
+Source dispositions:
+- Historical FlowReading and FlowVolumeReading split into metric-specific TelemetryReading records with correlation, date/slot and observation period, explicit source binding, actor and employee provenance, raw unit/basis, notes, product and operation classification; volumeM3 and volumeMscf can be separate same-period records, not implicit equivalent conversions. Inlet/outlet pressure, temperature, volume and segment flow/contained volume represented by MeasurementMetric; points and bindings identify engineering target and source. Segment calculation time/method and source reading preserved via self reference, not classified as measured. Validation status and assessor actor/time/workflow in TelemetryQualityAssessment, accepted measurement snapshot in TrustedTelemetryReading. Source nature, DataSource multilingual labels/descriptions, ReadingSlot local times/order, QualityFlag severity, ValidationStatus and OperationType preserved. GenericModel technical id/version is not business data; avoid new versions on immutable records. No duplicate TelemetryUnit. Hidra devices/endpoints/tag mapping/quarantine raw details and batch execution deferred to telemetry ingestion workflows; retain count/provenance, no live acquisition.
+- Historical FlowThreshold → metric-specific MonitoringThreshold revisions (bounds/tolerance, effective interval, unit/basis). FlowDeviation → PlanActualDeviation (actual, expected, difference and percent, baseline, exact reading/target). FlowAnomaly model/confidence/explanation to C6 Analytics with source evidence; FlowAlert lifecycle to C5 Alarm, notification to C2; FlowIncident to C5 Incident. Alert candidate is not an alarm or acknowledgement. Evaluation outcome and severity are separate catalogs. Hidra state snapshots represented as immutable OperationalState records rather than overwrite current state. No executable expressions or evaluation engine.
+- Historical FlowPlan → OperationalPlan + PlanRevision + PlanTarget per metric, with scenario code, notes, submitted/approved actor/time, previous revision and workflow. Date represented by period and target intervals. Employee identity resolved through Identity association when workflow enabled; actor IDs not user-supplied assertions. Historical FlowForecast → ForecastSeries/Point, original and adjustment retained, actual value evidence reference, accuracy optional, supervisor employee and product/operation type; C6 owns computational model outputs, Planning owns forecast adoption and adjustment. No auto-forecast or nomination acceptance. Plan constraints and nomination adopted from Hidra; advanced schedule/scenario and approval governance deferred.
+- Custody complementary Hidra agreement/party, transfer point, metering system, period, snapshot, quantity calculation, ticket/line, reconciliation/discrepancy, quality sample. Quality certificates and calibration evidence reference DocumentVersion. Gross/standard/net/mass quantities can have separate explicitly identified records/units; detailed multi-basis calculation components, batch/meter-run snapshots, correction-factor catalogs and settlement deferred. No conversion or official fiscal result implied.
+- Documents complementary document/version/target link with type/classification/status; Foundation File owns storage metadata, hash pinned in version; C2 Workflow owns review decision. No duplicate storage object, grants, retention/extraction workflow or API. Reporting complementary definition and revision (template metadata combined), parameters, request, run, input snapshot, output artifact. Report generation, scheduling, publication/distribution and rich output tables/charts deferred; controlled published documents remain Documents-owned. No arbitrary SQL or executable template engine.
+- Historical AlertStatus/EventStatus/EventType/Severity belong C5, not C4; PlanStatus, QualityFlag, ValidationStatus retained. No new module dependencies through JPA. Cross-module ID fields preserve meaning and later owner eligibility; no physical cross-module FKs claimed.
+
+Physical contract: generated Long id F_00; ordered list occupies F_01 onward; ? nullable; required otherwise; same-owner association names (including sourceTelemetryReading and previousPlanRevision) map to lazy ManyToOne, restrictive named FK to F_00, sequential FK numbers; UK per listed columns, in listed order; no cascade delete. Ordinary scalar ID Long positive; dates readingDate/documentDate/dateValue LocalDate; slot startTime/endTime LocalTime; time suffix At, Timestamp, periodStart/End, effectiveFrom/To, validFrom/To and instantValue UTC Instant; all other fields typed as shown in diagrams. Numeric quantities BigDecimal(24,9), reference temperature K and pressure bar absolute; no implicit basis, unit conversion or historical unit inference. Integer counts nonnegative, sequence/revision/line/run/version positive; recordCount Long nonnegative. Boolean primitives when required, wrappers when nullable. Catalog code canonical uppercase max 64 and at least one localized name (120); descriptions/notes/reasons max 1000, ordinary names/title max 160 (localized title 120), bounded other strings max 160 except purpose/summary/textValue max 1000, content hash lowercase 64 hex, correlation max 160. Codes stable; scoped status code+scopeCode required and validated to correct record kind (scope is technical discriminator, not configurable business value). Source, outcome, severity, status, metric and role catalogs are persisted; technical discriminators valueType NUMERIC/TEXT/BOOLEAN/DATE/INSTANT only as supported by record, pressureBasis ABSOLUTE/GAUGE/DIFFERENTIAL, volumeBasis ACTUAL/STANDARD, targetTypeCode and owner-module vocabulary checked by later owner contracts. No hardcoded customer classifications, seeds, generic CRUD, application service skeletons, REST or foreign entities.
+
+Essential construction and persistence invariants:
+- All paired periods strictly ordered (slot may cross midnight but not zero duration); source timestamps may precede receipt; require recordedAt and receivedAt not earlier than sourceTimestamp for normal historical evidence (clock-quality quarantine deferred); observation timestamp within provided half-open observation interval only when representing instantaneous observation, period-total may be recorded at period end. Require both period endpoints or neither; source and calculation evidence distinct, calculatedAt and method paired, sourceTelemetryReading required for derived records; no source self-reference. Point type agrees with exactly one raw or trusted typed value; numeric unit required, nonnumeric unit absent. Pin raw unit and source binding, qualification assessment belongs to same reading, trusted value type compatible; qualified unit explicit, no silent numeric conversion; raw and trusted remain immutable. Binding and batch source match and reading within binding period; counts sum to received at completed batch, no negative counts. Basis and reference conditions paired, positive standard reference conditions required for STANDARD, pressure basis explicit for pressure metrics at operational admission; nonnumeric no basis. Cross-owner domain and unit verification remains a later gate.
+- Monitoring threshold low or high required, low <= high, tolerance nonnegative; evaluation holds exact threshold, matching unit and basis, observedAt <= evaluatedAt; do not compute or infer qualified trust. Deviation expected and actual/difference consistent (actual - expected), percent optional when expected nonzero, null for zero; same unit as evaluation, same trusted reading, plan target required for PLAN baseline; nonplan reference semantics recorded, no alarm side effect. State and candidates link evaluation; candidate deviation belongs to evaluation and expiry later than creation.
+- Planning period valid IANA time zone, intervals inside period, revisions numbered and predecessor belongs to plan with lower number; submitted actor/time pair, approved actor/time/workflow together after submission; targets and constraints fit period, tolerance nonnegative and bounds ordered; plan approval is immutable evidence, target set freeze/transactional revision publication belongs to later service. Nomination positive quantity, optional positive rate paired with unit, distinct source and destination, period inside plan, paired positive standard reference conditions when recorded. Forecast point interval inside series period, confidence and accuracy fractions 0..1 when known (legacy accuracy basis unresolved), adjustment value/reason/actor together, actual value and trusted reading reference together. No simulated data qualified automatically.
+- Custody agreement period ordered and contained in transfer-point validity when known; agreement party and measurement period inside agreement, snapshot metering system belongs to agreement transfer point and measuredAt lies in period (end instant permitted for period totals); raw observed and corrected distinct, corrected value/unit paired, positive reference conditions paired; no invented correction. Calculation references period; ticket calculation belongs to same period; issue and approval evidence paired and ordered; ticket lines positive quantities, positive reference conditions paired; reconciliation difference = ticket - measured, percent null at zero denominator, approval paired; discrepancy resolution actor/time/text together, quality sample date within period. Status scope checks for AGREEMENT/PERIOD/TICKET/RECONCILIATION/DISCREPANCY. No fiscal certification, contractual eligibility, external reference resolution or approval authority claim.
+- Document owner scope and localized title, version content hash, version number, file ID and immutable upload evidence; effective intervals valid, approval paired with actor/workflow and not before upload; document link version belongs to document, unlink after link, preserve history. Status scope DOCUMENT/VERSION. Report revision content hash, valid activation/retirement order; request pinned to revision, parameter definition belongs to request revision, exactly one typed parameter value agrees with definition; run times coherent, failure reason paired with failedAt, completion/failure mutually exclusive, recordCount nonnegative; input/output hashes and source/file references immutable, capture/generation chronology, expiry after generation. Status scope REQUEST/RUN. Scope permissions, transactional completeness, cross-row overlaps, unit conversion, publication, source eligibility and workflow actor authentication are later owner-service gates, not falsely claimed by initial persistence. Model constructors reject invalid ordinary paths; no blanket setters.
+
+### Exact physical inventory
+
+#### operation/telemetry
+
+| Table | Entity | Ordered fields after F_00 | Unique keys |
+|---|---|---|---|
+| T_40_01_01 | ReadingSourceNature | code, nameAr?, nameFr?, nameEn?, descriptionAr?, descriptionFr?, descriptionEn?, active | code |
+| T_40_01_02 | DataSource | code, nameAr?, nameFr?, nameEn?, descriptionAr?, descriptionFr?, descriptionEn?, active, ownerOrganizationUnitId, externalSystemId?, readingSourceNature | code |
+| T_40_01_03 | ReadingSlot | code, nameAr?, nameFr?, nameEn?, startTime, endTime, displayOrder, active | code |
+| T_40_01_04 | QualityFlag | code, nameAr?, nameFr?, nameEn?, descriptionAr?, descriptionFr?, descriptionEn?, active, severityLevel | code |
+| T_40_01_05 | ValidationStatus | code, nameAr?, nameFr?, nameEn?, descriptionAr?, descriptionFr?, descriptionEn?, active | code |
+| T_40_01_06 | OperationType | code, nameAr?, nameFr?, nameEn?, descriptionAr?, descriptionFr?, descriptionEn?, active | code |
+| T_40_01_07 | MeasurementMetric | code, nameAr?, nameFr?, nameEn?, descriptionAr?, descriptionFr?, descriptionEn?, active, measurementDomainId? | code |
+| T_40_01_08 | TelemetryPoint | code, nameAr?, nameFr?, nameEn?, valueType, samplingPeriodSeconds?, active, measurementUnitId?, measurementMetric | code |
+| T_40_01_09 | TelemetryPointBinding | targetTypeCode, effectiveFrom, effectiveTo?, targetId, topologyRevisionId?, telemetryPoint, dataSource | telemetryPoint+effectiveFrom |
+| T_40_01_10 | TelemetryIngestionBatch | correlationId, startedAt, completedAt?, receivedCount, acceptedCount, rejectedCount, duplicateCount, quarantinedCount, triggeredByActorId?, dataSource | dataSource+correlationId |
+| T_40_01_11 | TelemetryReading | readingDate, sourceTimestamp, recordedAt, receivedAt, periodStart?, periodEnd?, sourceSequenceNumber?, correlationId, numericValue?, textValue?, booleanValue?, pressureBasis?, volumeBasis?, referenceTemperatureK?, referencePressureBarAbsolute?, notes?, calculationMethod?, calculatedAt?, measurementUnitId?, productId?, recordedByActorId?, recordedByEmployeeId?, telemetryPointBinding, telemetryIngestionBatch?, readingSlot?, qualityFlag?, operationType?, sourceTelemetryReading? | none |
+| T_40_01_12 | TelemetryQualityAssessment | submittedAt?, assessedAt, reason?, assessedByActorId, assessedByEmployeeId?, workflowInstanceId?, telemetryReading, validationStatus, qualityFlag | none |
+| T_40_01_13 | TrustedTelemetryReading | trustedAt, numericValue?, textValue?, booleanValue?, pressureBasis?, volumeBasis?, referenceTemperatureK?, referencePressureBarAbsolute?, measurementUnitId?, telemetryReading, telemetryQualityAssessment | telemetryQualityAssessment |
+
+#### operation/monitoring
+
+| Table | Entity | Ordered fields after F_00 | Unique keys |
+|---|---|---|---|
+| T_40_02_01 | MonitoringSeverity | code, nameAr?, nameFr?, nameEn?, descriptionAr?, descriptionFr?, descriptionEn?, active | code |
+| T_40_02_02 | MonitoringOutcome | code, nameAr?, nameFr?, nameEn?, descriptionAr?, descriptionFr?, descriptionEn?, active | code |
+| T_40_02_03 | MonitoringRule | code, nameAr?, nameFr?, nameEn?, targetTypeCode, metricCode, active, createdByActorId, targetId, telemetryPointId? | code |
+| T_40_02_04 | MonitoringThreshold | revisionNumber, lowValue?, highValue?, tolerance?, pressureBasis?, volumeBasis?, referenceTemperatureK?, referencePressureBarAbsolute?, validFrom, validTo?, measurementUnitId, monitoringRule, monitoringSeverity | monitoringRule+revisionNumber |
+| T_40_02_05 | MonitoringEvaluation | evaluatedAt, observedAt, actualValue, pressureBasis?, volumeBasis?, referenceTemperatureK?, referencePressureBarAbsolute?, correlationId, measurementUnitId, trustedTelemetryReadingId, planRevisionId?, monitoringThreshold, monitoringOutcome | none |
+| T_40_02_06 | PlanActualDeviation | detectedAt, actualValue, expectedValue, differenceValue, differencePercent?, reason?, baselineCode, measurementUnitId, planTargetId?, trustedTelemetryReadingId, monitoringEvaluation, monitoringSeverity | none |
+| T_40_02_07 | OperationalState | stateAt, targetTypeCode, targetId, telemetryPointId?, monitoringEvaluation, monitoringOutcome | none |
+| T_40_02_08 | MonitoringAlertCandidate | candidateCode, createdAt, expiresAt?, summary, monitoringEvaluation, planActualDeviation?, monitoringSeverity | candidateCode |
+
+#### operation/planning
+
+| Table | Entity | Ordered fields after F_00 | Unique keys |
+|---|---|---|---|
+| T_40_03_01 | PlanStatus | code, nameAr?, nameFr?, nameEn?, descriptionAr?, descriptionFr?, descriptionEn?, active | code |
+| T_40_03_02 | PlanningPeriod | code, nameAr?, nameFr?, nameEn?, periodStart, periodEnd, timeZone, ownerOrganizationUnitId | ownerOrganizationUnitId+code |
+| T_40_03_03 | OperationalPlan | code, nameAr?, nameFr?, nameEn?, targetTypeCode, createdAt, productId?, targetId, ownerOrganizationUnitId, createdByActorId, planningPeriod | ownerOrganizationUnitId+code |
+| T_40_03_04 | PlanRevision | revisionNumber, scenarioCode?, notes?, changeReason?, createdAt, submittedAt?, approvedAt?, createdByActorId, submittedByActorId?, approvedByActorId?, workflowInstanceId?, operationalPlan, planStatus, previousPlanRevision? | operationalPlan+revisionNumber |
+| T_40_03_05 | PlanTarget | targetTypeCode, metricCode, targetValue, toleranceLow?, toleranceHigh?, validFrom, validTo, pressureBasis?, volumeBasis?, referenceTemperatureK?, referencePressureBarAbsolute?, targetId, telemetryPointId?, measurementUnitId, planRevision | none |
+| T_40_03_06 | PlanConstraint | constraintCode, targetTypeCode, description, lowValue?, highValue?, blocking, validFrom, validTo, targetId, measurementUnitId?, planRevision | none |
+| T_40_03_07 | Nomination | code, periodStart, periodEnd, quantity, rate?, priority?, sourceTypeCode, destinationTypeCode, referenceTemperatureK?, referencePressureBarAbsolute?, productId, quantityUnitId, rateUnitId?, sourceId, destinationId, shipperPartyId, counterpartyId?, planRevision | planRevision+code |
+| T_40_03_08 | ForecastSeries | code, targetTypeCode, generatedAt, methodCode, targetId, productId?, operationTypeId?, supervisorEmployeeId?, analyticsResultId?, planningPeriod | code |
+| T_40_03_09 | ForecastPoint | forecastAt, validFrom, validTo, predictedValue, adjustedValue?, adjustmentNotes?, confidence?, actualValue?, accuracy?, measurementUnitId, trustedTelemetryReadingId?, adjustedByActorId?, forecastSeries | forecastSeries+forecastAt+validFrom |
+
+#### operation/custody
+
+| Table | Entity | Ordered fields after F_00 | Unique keys |
+|---|---|---|---|
+| T_40_04_01 | CustodyStatus | scopeCode, code, nameAr?, nameFr?, nameEn?, descriptionAr?, descriptionFr?, descriptionEn?, active | scopeCode+code |
+| T_40_04_02 | CustodyDirection | code, nameAr?, nameFr?, nameEn?, descriptionAr?, descriptionFr?, descriptionEn?, active | code |
+| T_40_04_03 | CustodyTransferPoint | code, nameAr?, nameFr?, nameEn?, targetTypeCode, validFrom, validTo?, targetId, productId, ownerOrganizationUnitId, custodyDirection | code |
+| T_40_04_04 | CustodyAgreement | agreementNumber, title, description?, validFrom, validTo?, documentVersionId?, createdByActorId, custodyTransferPoint, custodyStatus | agreementNumber |
+| T_40_04_05 | CustodyAgreementParty | validFrom, validTo?, partyId, partyRoleId, custodyAgreement | custodyAgreement+partyId+partyRoleId+validFrom |
+| T_40_04_06 | CustodyMeteringSystem | code, name, validFrom, validTo?, equipmentId, calibrationDocumentVersionId?, custodyTransferPoint | code |
+| T_40_04_07 | CustodyMeasurementPeriod | periodCode, periodStart, periodEnd, lockedAt?, approvedAt?, lockedByActorId?, approvedByActorId?, workflowInstanceId?, custodyAgreement, custodyStatus | custodyAgreement+periodCode |
+| T_40_04_08 | CustodyMeasurementSnapshot | metricCode, measuredAt, observedValue, correctedValue?, referenceTemperatureK?, referencePressureBarAbsolute?, acceptedForCustody, qualityCodeSnapshot, observedUnitId, correctedUnitId?, trustedTelemetryReadingId, custodyMeasurementPeriod, custodyMeteringSystem | none |
+| T_40_04_09 | CustodyQuantityCalculation | calculationNumber, methodCode, calculatedAt, observedQuantity, correctedQuantity?, correctionFactor?, referenceTemperatureK?, referencePressureBarAbsolute?, evidenceFileId?, observedUnitId, correctedUnitId?, calculatedByActorId, custodyMeasurementPeriod | calculationNumber |
+| T_40_04_10 | CustodyTransferTicket | ticketNumber, issuedAt, approvedAt?, issuedByActorId, approvedByActorId?, workflowInstanceId?, custodyMeasurementPeriod, custodyQuantityCalculation, custodyStatus | ticketNumber |
+| T_40_04_11 | CustodyTicketLine | lineNumber, quantity, referenceTemperatureK?, referencePressureBarAbsolute?, description?, productId, measurementUnitId, custodyTransferTicket | custodyTransferTicket+lineNumber |
+| T_40_04_12 | CustodyReconciliation | reconciliationNumber, totalTicketQuantity, totalMeasuredQuantity, differenceQuantity, differencePercent?, reconciledAt, approvedAt?, measurementUnitId, reconciledByActorId, approvedByActorId?, workflowInstanceId?, custodyMeasurementPeriod, custodyStatus | reconciliationNumber |
+| T_40_04_13 | CustodyDiscrepancy | discrepancyNumber, differenceQuantity, description, rootCause?, resolution?, openedAt, resolvedAt?, measurementUnitId, assignedActorId?, resolvedByActorId?, custodyReconciliation, custodyStatus | discrepancyNumber |
+| T_40_04_14 | CustodyQualitySample | sampleCode, sampledAt, metricCode, measuredValue, measurementUnitId, certificateDocumentVersionId?, sampledByActorId, custodyMeasurementPeriod | custodyMeasurementPeriod+sampleCode+metricCode |
+
+#### operation/documents
+
+| Table | Entity | Ordered fields after F_00 | Unique keys |
+|---|---|---|---|
+| T_40_05_01 | DocumentType | code, nameAr?, nameFr?, nameEn?, descriptionAr?, descriptionFr?, descriptionEn?, active | code |
+| T_40_05_02 | DocumentClassification | code, nameAr?, nameFr?, nameEn?, descriptionAr?, descriptionFr?, descriptionEn?, active | code |
+| T_40_05_03 | DocumentStatus | scopeCode, code, nameAr?, nameFr?, nameEn?, descriptionAr?, descriptionFr?, descriptionEn?, active | scopeCode+code |
+| T_40_05_04 | Document | code, titleAr?, titleFr?, titleEn?, ownerModule, ownerTargetTypeCode, createdAt, archivedAt?, ownerTargetId, ownerOrganizationUnitId, createdByActorId, documentType, documentClassification, documentStatus | ownerOrganizationUnitId+code |
+| T_40_05_05 | DocumentVersion | versionNumber, titleAr?, titleFr?, titleEn?, description?, documentDate?, effectiveFrom?, effectiveTo?, uploadedAt, approvedAt?, contentHash, fileId, languageId?, uploadedByActorId, approvedByActorId?, workflowInstanceId?, document, documentStatus | document+versionNumber |
+| T_40_05_06 | DocumentTargetLink | targetModule, targetTypeCode, linkRoleCode, primaryLink, linkedAt, unlinkedAt?, targetId, linkedByActorId, document, documentVersion? | none |
+
+#### operation/reporting
+
+| Table | Entity | Ordered fields after F_00 | Unique keys |
+|---|---|---|---|
+| T_40_06_01 | ReportStatus | scopeCode, code, nameAr?, nameFr?, nameEn?, descriptionAr?, descriptionFr?, descriptionEn?, active | scopeCode+code |
+| T_40_06_02 | ReportDefinition | code, nameAr?, nameFr?, nameEn?, description?, ownerModule, active, ownerOrganizationUnitId | ownerOrganizationUnitId+code |
+| T_40_06_03 | ReportDefinitionRevision | revisionNumber, contentHash, createdAt, activatedAt?, retiredAt?, requiresApproval, restricted, templateFileId, createdByActorId, reportDefinition | reportDefinition+revisionNumber |
+| T_40_06_04 | ReportParameterDefinition | code, nameAr?, nameFr?, nameEn?, valueType, required, displayOrder, reportDefinitionRevision | reportDefinitionRevision+code |
+| T_40_06_05 | ReportRequest | purpose, correlationId, requestedAt, requestedByActorId, organizationUnitId, workflowInstanceId?, reportDefinitionRevision, reportStatus | correlationId |
+| T_40_06_06 | ReportParameterValue | textValue?, numericValue?, booleanValue?, dateValue?, instantValue?, reportRequest, reportParameterDefinition | reportRequest+reportParameterDefinition |
+| T_40_06_07 | ReportRun | runNumber, queuedAt, startedAt?, completedAt?, failedAt?, failureReason?, recordCount?, reportRequest, reportStatus | reportRequest+runNumber |
+| T_40_06_08 | ReportInputSnapshot | sourceModule, sourceTypeCode, sourceRevision?, contentHash, capturedAt, sourceId, evidenceFileId?, reportRun | none |
+| T_40_06_09 | ReportOutputArtifact | formatCode, fileName, contentHash, generatedAt, expiresAt?, fileId, documentVersionId?, reportRun | none |
+
+
+### Complete logical class diagrams
+
+All six module diagrams below contain the registered entity set and same-module cardinalities; scalar IDs represent cross-owner links without JPA foreign associations. Optional scalar fields indicated in inventory. The diagrams omit technical repository classes.
+
+#### telemetry class diagram
+
+```mermaid
+classDiagram
+direction LR
+class ReadingSourceNature {
+    Long id
+    String code
+    String nameAr
+    String nameFr
+    String nameEn
+    String descriptionAr
+    String descriptionFr
+    String descriptionEn
+    Boolean active
+}
+class DataSource {
+    Long id
+    String code
+    String nameAr
+    String nameFr
+    String nameEn
+    String descriptionAr
+    String descriptionFr
+    String descriptionEn
+    Boolean active
+    Long ownerOrganizationUnitId
+    Long externalSystemId
+}
+class ReadingSlot {
+    Long id
+    String code
+    String nameAr
+    String nameFr
+    String nameEn
+    LocalTime startTime
+    LocalTime endTime
+    Integer displayOrder
+    Boolean active
+}
+class QualityFlag {
+    Long id
+    String code
+    String nameAr
+    String nameFr
+    String nameEn
+    String descriptionAr
+    String descriptionFr
+    String descriptionEn
+    Boolean active
+    String severityLevel
+}
+class ValidationStatus {
+    Long id
+    String code
+    String nameAr
+    String nameFr
+    String nameEn
+    String descriptionAr
+    String descriptionFr
+    String descriptionEn
+    Boolean active
+}
+class OperationType {
+    Long id
+    String code
+    String nameAr
+    String nameFr
+    String nameEn
+    String descriptionAr
+    String descriptionFr
+    String descriptionEn
+    Boolean active
+}
+class MeasurementMetric {
+    Long id
+    String code
+    String nameAr
+    String nameFr
+    String nameEn
+    String descriptionAr
+    String descriptionFr
+    String descriptionEn
+    Boolean active
+    Long measurementDomainId
+}
+class TelemetryPoint {
+    Long id
+    String code
+    String nameAr
+    String nameFr
+    String nameEn
+    String valueType
+    Integer samplingPeriodSeconds
+    Boolean active
+    Long measurementUnitId
+}
+class TelemetryPointBinding {
+    Long id
+    String targetTypeCode
+    Instant effectiveFrom
+    Instant effectiveTo
+    Long targetId
+    Long topologyRevisionId
+}
+class TelemetryIngestionBatch {
+    Long id
+    Long correlationId
+    Instant startedAt
+    Instant completedAt
+    Integer receivedCount
+    Integer acceptedCount
+    Integer rejectedCount
+    Integer duplicateCount
+    Integer quarantinedCount
+    Long triggeredByActorId
+}
+class TelemetryReading {
+    Long id
+    LocalDate readingDate
+    Instant sourceTimestamp
+    Instant recordedAt
+    Instant receivedAt
+    Instant periodStart
+    Instant periodEnd
+    String sourceSequenceNumber
+    Long correlationId
+    BigDecimal numericValue
+    String textValue
+    Boolean booleanValue
+    String pressureBasis
+    String volumeBasis
+    BigDecimal referenceTemperatureK
+    BigDecimal referencePressureBarAbsolute
+    String notes
+    String calculationMethod
+    Instant calculatedAt
+    Long measurementUnitId
+    Long productId
+    Long recordedByActorId
+    Long recordedByEmployeeId
+}
+class TelemetryQualityAssessment {
+    Long id
+    Instant submittedAt
+    Instant assessedAt
+    String reason
+    Long assessedByActorId
+    Long assessedByEmployeeId
+    Long workflowInstanceId
+}
+class TrustedTelemetryReading {
+    Long id
+    Instant trustedAt
+    BigDecimal numericValue
+    String textValue
+    Boolean booleanValue
+    String pressureBasis
+    String volumeBasis
+    BigDecimal referenceTemperatureK
+    BigDecimal referencePressureBarAbsolute
+    Long measurementUnitId
+}
+ReadingSourceNature "1" -- "0..*" DataSource : readingSourceNature
+MeasurementMetric "1" -- "0..*" TelemetryPoint : measurementMetric
+TelemetryPoint "1" -- "0..*" TelemetryPointBinding : telemetryPoint
+DataSource "1" -- "0..*" TelemetryPointBinding : dataSource
+DataSource "1" -- "0..*" TelemetryIngestionBatch : dataSource
+TelemetryPointBinding "1" -- "0..*" TelemetryReading : telemetryPointBinding
+TelemetryIngestionBatch "0..1" -- "0..*" TelemetryReading : telemetryIngestionBatch
+ReadingSlot "0..1" -- "0..*" TelemetryReading : readingSlot
+QualityFlag "0..1" -- "0..*" TelemetryReading : qualityFlag
+OperationType "0..1" -- "0..*" TelemetryReading : operationType
+TelemetryReading "0..1" -- "0..*" TelemetryReading : sourceTelemetryReading
+TelemetryReading "1" -- "0..*" TelemetryQualityAssessment : telemetryReading
+ValidationStatus "1" -- "0..*" TelemetryQualityAssessment : validationStatus
+QualityFlag "1" -- "0..*" TelemetryQualityAssessment : qualityFlag
+TelemetryReading "1" -- "0..*" TrustedTelemetryReading : telemetryReading
+TelemetryQualityAssessment "1" -- "0..*" TrustedTelemetryReading : telemetryQualityAssessment
+```
+
+#### monitoring class diagram
+
+```mermaid
+classDiagram
+direction LR
+class MonitoringSeverity {
+    Long id
+    String code
+    String nameAr
+    String nameFr
+    String nameEn
+    String descriptionAr
+    String descriptionFr
+    String descriptionEn
+    Boolean active
+}
+class MonitoringOutcome {
+    Long id
+    String code
+    String nameAr
+    String nameFr
+    String nameEn
+    String descriptionAr
+    String descriptionFr
+    String descriptionEn
+    Boolean active
+}
+class MonitoringRule {
+    Long id
+    String code
+    String nameAr
+    String nameFr
+    String nameEn
+    String targetTypeCode
+    String metricCode
+    Boolean active
+    Long createdByActorId
+    Long targetId
+    Long telemetryPointId
+}
+class MonitoringThreshold {
+    Long id
+    Integer revisionNumber
+    BigDecimal lowValue
+    BigDecimal highValue
+    BigDecimal tolerance
+    String pressureBasis
+    String volumeBasis
+    BigDecimal referenceTemperatureK
+    BigDecimal referencePressureBarAbsolute
+    Instant validFrom
+    Instant validTo
+    Long measurementUnitId
+}
+class MonitoringEvaluation {
+    Long id
+    Instant evaluatedAt
+    Instant observedAt
+    BigDecimal actualValue
+    String pressureBasis
+    String volumeBasis
+    BigDecimal referenceTemperatureK
+    BigDecimal referencePressureBarAbsolute
+    Long correlationId
+    Long measurementUnitId
+    Long trustedTelemetryReadingId
+    Long planRevisionId
+}
+class PlanActualDeviation {
+    Long id
+    Instant detectedAt
+    BigDecimal actualValue
+    BigDecimal expectedValue
+    BigDecimal differenceValue
+    BigDecimal differencePercent
+    String reason
+    String baselineCode
+    Long measurementUnitId
+    Long planTargetId
+    Long trustedTelemetryReadingId
+}
+class OperationalState {
+    Long id
+    Instant stateAt
+    String targetTypeCode
+    Long targetId
+    Long telemetryPointId
+}
+class MonitoringAlertCandidate {
+    Long id
+    String candidateCode
+    Instant createdAt
+    Instant expiresAt
+    String summary
+}
+MonitoringRule "1" -- "0..*" MonitoringThreshold : monitoringRule
+MonitoringSeverity "1" -- "0..*" MonitoringThreshold : monitoringSeverity
+MonitoringThreshold "1" -- "0..*" MonitoringEvaluation : monitoringThreshold
+MonitoringOutcome "1" -- "0..*" MonitoringEvaluation : monitoringOutcome
+MonitoringEvaluation "1" -- "0..*" PlanActualDeviation : monitoringEvaluation
+MonitoringSeverity "1" -- "0..*" PlanActualDeviation : monitoringSeverity
+MonitoringEvaluation "1" -- "0..*" OperationalState : monitoringEvaluation
+MonitoringOutcome "1" -- "0..*" OperationalState : monitoringOutcome
+MonitoringEvaluation "1" -- "0..*" MonitoringAlertCandidate : monitoringEvaluation
+PlanActualDeviation "0..1" -- "0..*" MonitoringAlertCandidate : planActualDeviation
+MonitoringSeverity "1" -- "0..*" MonitoringAlertCandidate : monitoringSeverity
+```
+
+#### planning class diagram
+
+```mermaid
+classDiagram
+direction LR
+class PlanStatus {
+    Long id
+    String code
+    String nameAr
+    String nameFr
+    String nameEn
+    String descriptionAr
+    String descriptionFr
+    String descriptionEn
+    Boolean active
+}
+class PlanningPeriod {
+    Long id
+    String code
+    String nameAr
+    String nameFr
+    String nameEn
+    Instant periodStart
+    Instant periodEnd
+    String timeZone
+    Long ownerOrganizationUnitId
+}
+class OperationalPlan {
+    Long id
+    String code
+    String nameAr
+    String nameFr
+    String nameEn
+    String targetTypeCode
+    Instant createdAt
+    Long productId
+    Long targetId
+    Long ownerOrganizationUnitId
+    Long createdByActorId
+}
+class PlanRevision {
+    Long id
+    Integer revisionNumber
+    String scenarioCode
+    String notes
+    String changeReason
+    Instant createdAt
+    Instant submittedAt
+    Instant approvedAt
+    Long createdByActorId
+    Long submittedByActorId
+    Long approvedByActorId
+    Long workflowInstanceId
+}
+class PlanTarget {
+    Long id
+    String targetTypeCode
+    String metricCode
+    BigDecimal targetValue
+    BigDecimal toleranceLow
+    BigDecimal toleranceHigh
+    Instant validFrom
+    Instant validTo
+    String pressureBasis
+    String volumeBasis
+    BigDecimal referenceTemperatureK
+    BigDecimal referencePressureBarAbsolute
+    Long targetId
+    Long telemetryPointId
+    Long measurementUnitId
+}
+class PlanConstraint {
+    Long id
+    String constraintCode
+    String targetTypeCode
+    String description
+    BigDecimal lowValue
+    BigDecimal highValue
+    Boolean blocking
+    Instant validFrom
+    Instant validTo
+    Long targetId
+    Long measurementUnitId
+}
+class Nomination {
+    Long id
+    String code
+    Instant periodStart
+    Instant periodEnd
+    BigDecimal quantity
+    BigDecimal rate
+    Integer priority
+    String sourceTypeCode
+    String destinationTypeCode
+    BigDecimal referenceTemperatureK
+    BigDecimal referencePressureBarAbsolute
+    Long productId
+    Long quantityUnitId
+    Long rateUnitId
+    Long sourceId
+    Long destinationId
+    Long shipperPartyId
+    Long counterpartyId
+}
+class ForecastSeries {
+    Long id
+    String code
+    String targetTypeCode
+    Instant generatedAt
+    String methodCode
+    Long targetId
+    Long productId
+    Long operationTypeId
+    Long supervisorEmployeeId
+    Long analyticsResultId
+}
+class ForecastPoint {
+    Long id
+    Instant forecastAt
+    Instant validFrom
+    Instant validTo
+    BigDecimal predictedValue
+    BigDecimal adjustedValue
+    String adjustmentNotes
+    BigDecimal confidence
+    BigDecimal actualValue
+    BigDecimal accuracy
+    Long measurementUnitId
+    Long trustedTelemetryReadingId
+    Long adjustedByActorId
+}
+PlanningPeriod "1" -- "0..*" OperationalPlan : planningPeriod
+OperationalPlan "1" -- "0..*" PlanRevision : operationalPlan
+PlanStatus "1" -- "0..*" PlanRevision : planStatus
+PlanRevision "0..1" -- "0..*" PlanRevision : previousPlanRevision
+PlanRevision "1" -- "0..*" PlanTarget : planRevision
+PlanRevision "1" -- "0..*" PlanConstraint : planRevision
+PlanRevision "1" -- "0..*" Nomination : planRevision
+PlanningPeriod "1" -- "0..*" ForecastSeries : planningPeriod
+ForecastSeries "1" -- "0..*" ForecastPoint : forecastSeries
+```
+
+#### custody class diagram
+
+```mermaid
+classDiagram
+direction LR
+class CustodyStatus {
+    Long id
+    String scopeCode
+    String code
+    String nameAr
+    String nameFr
+    String nameEn
+    String descriptionAr
+    String descriptionFr
+    String descriptionEn
+    Boolean active
+}
+class CustodyDirection {
+    Long id
+    String code
+    String nameAr
+    String nameFr
+    String nameEn
+    String descriptionAr
+    String descriptionFr
+    String descriptionEn
+    Boolean active
+}
+class CustodyTransferPoint {
+    Long id
+    String code
+    String nameAr
+    String nameFr
+    String nameEn
+    String targetTypeCode
+    Instant validFrom
+    Instant validTo
+    Long targetId
+    Long productId
+    Long ownerOrganizationUnitId
+}
+class CustodyAgreement {
+    Long id
+    String agreementNumber
+    String title
+    String description
+    Instant validFrom
+    Instant validTo
+    Long documentVersionId
+    Long createdByActorId
+}
+class CustodyAgreementParty {
+    Long id
+    Instant validFrom
+    Instant validTo
+    Long partyId
+    Long partyRoleId
+}
+class CustodyMeteringSystem {
+    Long id
+    String code
+    String name
+    Instant validFrom
+    Instant validTo
+    Long equipmentId
+    Long calibrationDocumentVersionId
+}
+class CustodyMeasurementPeriod {
+    Long id
+    String periodCode
+    Instant periodStart
+    Instant periodEnd
+    Instant lockedAt
+    Instant approvedAt
+    Long lockedByActorId
+    Long approvedByActorId
+    Long workflowInstanceId
+}
+class CustodyMeasurementSnapshot {
+    Long id
+    String metricCode
+    Instant measuredAt
+    BigDecimal observedValue
+    BigDecimal correctedValue
+    BigDecimal referenceTemperatureK
+    BigDecimal referencePressureBarAbsolute
+    Boolean acceptedForCustody
+    String qualityCodeSnapshot
+    Long observedUnitId
+    Long correctedUnitId
+    Long trustedTelemetryReadingId
+}
+class CustodyQuantityCalculation {
+    Long id
+    String calculationNumber
+    String methodCode
+    Instant calculatedAt
+    BigDecimal observedQuantity
+    BigDecimal correctedQuantity
+    BigDecimal correctionFactor
+    BigDecimal referenceTemperatureK
+    BigDecimal referencePressureBarAbsolute
+    Long evidenceFileId
+    Long observedUnitId
+    Long correctedUnitId
+    Long calculatedByActorId
+}
+class CustodyTransferTicket {
+    Long id
+    String ticketNumber
+    Instant issuedAt
+    Instant approvedAt
+    Long issuedByActorId
+    Long approvedByActorId
+    Long workflowInstanceId
+}
+class CustodyTicketLine {
+    Long id
+    Integer lineNumber
+    BigDecimal quantity
+    BigDecimal referenceTemperatureK
+    BigDecimal referencePressureBarAbsolute
+    String description
+    Long productId
+    Long measurementUnitId
+}
+class CustodyReconciliation {
+    Long id
+    String reconciliationNumber
+    BigDecimal totalTicketQuantity
+    BigDecimal totalMeasuredQuantity
+    BigDecimal differenceQuantity
+    BigDecimal differencePercent
+    Instant reconciledAt
+    Instant approvedAt
+    Long measurementUnitId
+    Long reconciledByActorId
+    Long approvedByActorId
+    Long workflowInstanceId
+}
+class CustodyDiscrepancy {
+    Long id
+    String discrepancyNumber
+    BigDecimal differenceQuantity
+    String description
+    String rootCause
+    String resolution
+    Instant openedAt
+    Instant resolvedAt
+    Long measurementUnitId
+    Long assignedActorId
+    Long resolvedByActorId
+}
+class CustodyQualitySample {
+    Long id
+    String sampleCode
+    Instant sampledAt
+    String metricCode
+    BigDecimal measuredValue
+    Long measurementUnitId
+    Long certificateDocumentVersionId
+    Long sampledByActorId
+}
+CustodyDirection "1" -- "0..*" CustodyTransferPoint : custodyDirection
+CustodyTransferPoint "1" -- "0..*" CustodyAgreement : custodyTransferPoint
+CustodyStatus "1" -- "0..*" CustodyAgreement : custodyStatus
+CustodyAgreement "1" -- "0..*" CustodyAgreementParty : custodyAgreement
+CustodyTransferPoint "1" -- "0..*" CustodyMeteringSystem : custodyTransferPoint
+CustodyAgreement "1" -- "0..*" CustodyMeasurementPeriod : custodyAgreement
+CustodyStatus "1" -- "0..*" CustodyMeasurementPeriod : custodyStatus
+CustodyMeasurementPeriod "1" -- "0..*" CustodyMeasurementSnapshot : custodyMeasurementPeriod
+CustodyMeteringSystem "1" -- "0..*" CustodyMeasurementSnapshot : custodyMeteringSystem
+CustodyMeasurementPeriod "1" -- "0..*" CustodyQuantityCalculation : custodyMeasurementPeriod
+CustodyMeasurementPeriod "1" -- "0..*" CustodyTransferTicket : custodyMeasurementPeriod
+CustodyQuantityCalculation "1" -- "0..*" CustodyTransferTicket : custodyQuantityCalculation
+CustodyStatus "1" -- "0..*" CustodyTransferTicket : custodyStatus
+CustodyTransferTicket "1" -- "0..*" CustodyTicketLine : custodyTransferTicket
+CustodyMeasurementPeriod "1" -- "0..*" CustodyReconciliation : custodyMeasurementPeriod
+CustodyStatus "1" -- "0..*" CustodyReconciliation : custodyStatus
+CustodyReconciliation "1" -- "0..*" CustodyDiscrepancy : custodyReconciliation
+CustodyStatus "1" -- "0..*" CustodyDiscrepancy : custodyStatus
+CustodyMeasurementPeriod "1" -- "0..*" CustodyQualitySample : custodyMeasurementPeriod
+```
+
+#### documents class diagram
+
+```mermaid
+classDiagram
+direction LR
+class DocumentType {
+    Long id
+    String code
+    String nameAr
+    String nameFr
+    String nameEn
+    String descriptionAr
+    String descriptionFr
+    String descriptionEn
+    Boolean active
+}
+class DocumentClassification {
+    Long id
+    String code
+    String nameAr
+    String nameFr
+    String nameEn
+    String descriptionAr
+    String descriptionFr
+    String descriptionEn
+    Boolean active
+}
+class DocumentStatus {
+    Long id
+    String scopeCode
+    String code
+    String nameAr
+    String nameFr
+    String nameEn
+    String descriptionAr
+    String descriptionFr
+    String descriptionEn
+    Boolean active
+}
+class Document {
+    Long id
+    String code
+    String titleAr
+    String titleFr
+    String titleEn
+    String ownerModule
+    String ownerTargetTypeCode
+    Instant createdAt
+    Instant archivedAt
+    Long ownerTargetId
+    Long ownerOrganizationUnitId
+    Long createdByActorId
+}
+class DocumentVersion {
+    Long id
+    Integer versionNumber
+    String titleAr
+    String titleFr
+    String titleEn
+    String description
+    LocalDate documentDate
+    Instant effectiveFrom
+    Instant effectiveTo
+    Instant uploadedAt
+    Instant approvedAt
+    String contentHash
+    Long fileId
+    Long languageId
+    Long uploadedByActorId
+    Long approvedByActorId
+    Long workflowInstanceId
+}
+class DocumentTargetLink {
+    Long id
+    String targetModule
+    String targetTypeCode
+    String linkRoleCode
+    Boolean primaryLink
+    Instant linkedAt
+    Instant unlinkedAt
+    Long targetId
+    Long linkedByActorId
+}
+DocumentType "1" -- "0..*" Document : documentType
+DocumentClassification "1" -- "0..*" Document : documentClassification
+DocumentStatus "1" -- "0..*" Document : documentStatus
+Document "1" -- "0..*" DocumentVersion : document
+DocumentStatus "1" -- "0..*" DocumentVersion : documentStatus
+Document "1" -- "0..*" DocumentTargetLink : document
+DocumentVersion "0..1" -- "0..*" DocumentTargetLink : documentVersion
+```
+
+#### reporting class diagram
+
+```mermaid
+classDiagram
+direction LR
+class ReportStatus {
+    Long id
+    String scopeCode
+    String code
+    String nameAr
+    String nameFr
+    String nameEn
+    String descriptionAr
+    String descriptionFr
+    String descriptionEn
+    Boolean active
+}
+class ReportDefinition {
+    Long id
+    String code
+    String nameAr
+    String nameFr
+    String nameEn
+    String description
+    String ownerModule
+    Boolean active
+    Long ownerOrganizationUnitId
+}
+class ReportDefinitionRevision {
+    Long id
+    Integer revisionNumber
+    String contentHash
+    Instant createdAt
+    Instant activatedAt
+    Instant retiredAt
+    Boolean requiresApproval
+    Boolean restricted
+    Long templateFileId
+    Long createdByActorId
+}
+class ReportParameterDefinition {
+    Long id
+    String code
+    String nameAr
+    String nameFr
+    String nameEn
+    String valueType
+    Boolean required
+    Integer displayOrder
+}
+class ReportRequest {
+    Long id
+    String purpose
+    Long correlationId
+    Instant requestedAt
+    Long requestedByActorId
+    Long organizationUnitId
+    Long workflowInstanceId
+}
+class ReportParameterValue {
+    Long id
+    String textValue
+    BigDecimal numericValue
+    Boolean booleanValue
+    LocalDate dateValue
+    Instant instantValue
+}
+class ReportRun {
+    Long id
+    Integer runNumber
+    Instant queuedAt
+    Instant startedAt
+    Instant completedAt
+    Instant failedAt
+    String failureReason
+    Long recordCount
+}
+class ReportInputSnapshot {
+    Long id
+    String sourceModule
+    String sourceTypeCode
+    String sourceRevision
+    String contentHash
+    Instant capturedAt
+    Long sourceId
+    Long evidenceFileId
+}
+class ReportOutputArtifact {
+    Long id
+    String formatCode
+    String fileName
+    String contentHash
+    Instant generatedAt
+    Instant expiresAt
+    Long fileId
+    Long documentVersionId
+}
+ReportDefinition "1" -- "0..*" ReportDefinitionRevision : reportDefinition
+ReportDefinitionRevision "1" -- "0..*" ReportParameterDefinition : reportDefinitionRevision
+ReportDefinitionRevision "1" -- "0..*" ReportRequest : reportDefinitionRevision
+ReportStatus "1" -- "0..*" ReportRequest : reportStatus
+ReportRequest "1" -- "0..*" ReportParameterValue : reportRequest
+ReportParameterDefinition "1" -- "0..*" ReportParameterValue : reportParameterDefinition
+ReportRequest "1" -- "0..*" ReportRun : reportRequest
+ReportStatus "1" -- "0..*" ReportRun : reportStatus
+ReportRun "1" -- "0..*" ReportInputSnapshot : reportRun
+ReportRun "1" -- "0..*" ReportOutputArtifact : reportRun
+```
+
+
+### Cross-module reference map
+
+TelemetryPoint.metric/measurementUnit → Reference MeasurementDomain/MeasurementUnit through owner IDs; TelemetryPointBinding → C3 target + TopologyRevision, DataSource → Organization and Integration, TelemetryReading → Product/Identity/Employee, assessment → Workflow. MonitoringEvaluation/Deviation → Telemetry trusted reading, Planning revision/target and Reference unit; MonitoringAlertCandidate → later Alarm consumption. Planning → C3 target/Party, Reference Product/Unit, Telemetry point/trusted reading, Workflow/Identity; ForecastSeries → C6 Analytics evidence. Custody → C3 target/equipment/Party, C1 Product/Unit, Telemetry trusted reading, Documents version, Workflow/Identity. Documents → Infra File, Reference Language, Identity/Organization, Workflow, governed targets. Reporting → Infra File, Documents version, scoped owner evidence and Workflow. IDs not proof of physical FK or eligibility.
+
+### Exact implementation allowlist
+
+Create (120):
+- `src/main/java/dz/sh/hyflo/modules/operation/telemetry/domain/model/ReadingSourceNature.java`
+- `src/main/java/dz/sh/hyflo/modules/operation/telemetry/infrastructure/persistence/repository/ReadingSourceNatureRepository.java`
+- `src/main/java/dz/sh/hyflo/modules/operation/telemetry/domain/model/DataSource.java`
+- `src/main/java/dz/sh/hyflo/modules/operation/telemetry/infrastructure/persistence/repository/DataSourceRepository.java`
+- `src/main/java/dz/sh/hyflo/modules/operation/telemetry/domain/model/ReadingSlot.java`
+- `src/main/java/dz/sh/hyflo/modules/operation/telemetry/infrastructure/persistence/repository/ReadingSlotRepository.java`
+- `src/main/java/dz/sh/hyflo/modules/operation/telemetry/domain/model/QualityFlag.java`
+- `src/main/java/dz/sh/hyflo/modules/operation/telemetry/infrastructure/persistence/repository/QualityFlagRepository.java`
+- `src/main/java/dz/sh/hyflo/modules/operation/telemetry/domain/model/ValidationStatus.java`
+- `src/main/java/dz/sh/hyflo/modules/operation/telemetry/infrastructure/persistence/repository/ValidationStatusRepository.java`
+- `src/main/java/dz/sh/hyflo/modules/operation/telemetry/domain/model/OperationType.java`
+- `src/main/java/dz/sh/hyflo/modules/operation/telemetry/infrastructure/persistence/repository/OperationTypeRepository.java`
+- `src/main/java/dz/sh/hyflo/modules/operation/telemetry/domain/model/MeasurementMetric.java`
+- `src/main/java/dz/sh/hyflo/modules/operation/telemetry/infrastructure/persistence/repository/MeasurementMetricRepository.java`
+- `src/main/java/dz/sh/hyflo/modules/operation/telemetry/domain/model/TelemetryPoint.java`
+- `src/main/java/dz/sh/hyflo/modules/operation/telemetry/infrastructure/persistence/repository/TelemetryPointRepository.java`
+- `src/main/java/dz/sh/hyflo/modules/operation/telemetry/domain/model/TelemetryPointBinding.java`
+- `src/main/java/dz/sh/hyflo/modules/operation/telemetry/infrastructure/persistence/repository/TelemetryPointBindingRepository.java`
+- `src/main/java/dz/sh/hyflo/modules/operation/telemetry/domain/model/TelemetryIngestionBatch.java`
+- `src/main/java/dz/sh/hyflo/modules/operation/telemetry/infrastructure/persistence/repository/TelemetryIngestionBatchRepository.java`
+- `src/main/java/dz/sh/hyflo/modules/operation/telemetry/domain/model/TelemetryReading.java`
+- `src/main/java/dz/sh/hyflo/modules/operation/telemetry/infrastructure/persistence/repository/TelemetryReadingRepository.java`
+- `src/main/java/dz/sh/hyflo/modules/operation/telemetry/domain/model/TelemetryQualityAssessment.java`
+- `src/main/java/dz/sh/hyflo/modules/operation/telemetry/infrastructure/persistence/repository/TelemetryQualityAssessmentRepository.java`
+- `src/main/java/dz/sh/hyflo/modules/operation/telemetry/domain/model/TrustedTelemetryReading.java`
+- `src/main/java/dz/sh/hyflo/modules/operation/telemetry/infrastructure/persistence/repository/TrustedTelemetryReadingRepository.java`
+- `src/main/java/dz/sh/hyflo/modules/operation/monitoring/domain/model/MonitoringSeverity.java`
+- `src/main/java/dz/sh/hyflo/modules/operation/monitoring/infrastructure/persistence/repository/MonitoringSeverityRepository.java`
+- `src/main/java/dz/sh/hyflo/modules/operation/monitoring/domain/model/MonitoringOutcome.java`
+- `src/main/java/dz/sh/hyflo/modules/operation/monitoring/infrastructure/persistence/repository/MonitoringOutcomeRepository.java`
+- `src/main/java/dz/sh/hyflo/modules/operation/monitoring/domain/model/MonitoringRule.java`
+- `src/main/java/dz/sh/hyflo/modules/operation/monitoring/infrastructure/persistence/repository/MonitoringRuleRepository.java`
+- `src/main/java/dz/sh/hyflo/modules/operation/monitoring/domain/model/MonitoringThreshold.java`
+- `src/main/java/dz/sh/hyflo/modules/operation/monitoring/infrastructure/persistence/repository/MonitoringThresholdRepository.java`
+- `src/main/java/dz/sh/hyflo/modules/operation/monitoring/domain/model/MonitoringEvaluation.java`
+- `src/main/java/dz/sh/hyflo/modules/operation/monitoring/infrastructure/persistence/repository/MonitoringEvaluationRepository.java`
+- `src/main/java/dz/sh/hyflo/modules/operation/monitoring/domain/model/PlanActualDeviation.java`
+- `src/main/java/dz/sh/hyflo/modules/operation/monitoring/infrastructure/persistence/repository/PlanActualDeviationRepository.java`
+- `src/main/java/dz/sh/hyflo/modules/operation/monitoring/domain/model/OperationalState.java`
+- `src/main/java/dz/sh/hyflo/modules/operation/monitoring/infrastructure/persistence/repository/OperationalStateRepository.java`
+- `src/main/java/dz/sh/hyflo/modules/operation/monitoring/domain/model/MonitoringAlertCandidate.java`
+- `src/main/java/dz/sh/hyflo/modules/operation/monitoring/infrastructure/persistence/repository/MonitoringAlertCandidateRepository.java`
+- `src/main/java/dz/sh/hyflo/modules/operation/planning/domain/model/PlanStatus.java`
+- `src/main/java/dz/sh/hyflo/modules/operation/planning/infrastructure/persistence/repository/PlanStatusRepository.java`
+- `src/main/java/dz/sh/hyflo/modules/operation/planning/domain/model/PlanningPeriod.java`
+- `src/main/java/dz/sh/hyflo/modules/operation/planning/infrastructure/persistence/repository/PlanningPeriodRepository.java`
+- `src/main/java/dz/sh/hyflo/modules/operation/planning/domain/model/OperationalPlan.java`
+- `src/main/java/dz/sh/hyflo/modules/operation/planning/infrastructure/persistence/repository/OperationalPlanRepository.java`
+- `src/main/java/dz/sh/hyflo/modules/operation/planning/domain/model/PlanRevision.java`
+- `src/main/java/dz/sh/hyflo/modules/operation/planning/infrastructure/persistence/repository/PlanRevisionRepository.java`
+- `src/main/java/dz/sh/hyflo/modules/operation/planning/domain/model/PlanTarget.java`
+- `src/main/java/dz/sh/hyflo/modules/operation/planning/infrastructure/persistence/repository/PlanTargetRepository.java`
+- `src/main/java/dz/sh/hyflo/modules/operation/planning/domain/model/PlanConstraint.java`
+- `src/main/java/dz/sh/hyflo/modules/operation/planning/infrastructure/persistence/repository/PlanConstraintRepository.java`
+- `src/main/java/dz/sh/hyflo/modules/operation/planning/domain/model/Nomination.java`
+- `src/main/java/dz/sh/hyflo/modules/operation/planning/infrastructure/persistence/repository/NominationRepository.java`
+- `src/main/java/dz/sh/hyflo/modules/operation/planning/domain/model/ForecastSeries.java`
+- `src/main/java/dz/sh/hyflo/modules/operation/planning/infrastructure/persistence/repository/ForecastSeriesRepository.java`
+- `src/main/java/dz/sh/hyflo/modules/operation/planning/domain/model/ForecastPoint.java`
+- `src/main/java/dz/sh/hyflo/modules/operation/planning/infrastructure/persistence/repository/ForecastPointRepository.java`
+- `src/main/java/dz/sh/hyflo/modules/operation/custody/domain/model/CustodyStatus.java`
+- `src/main/java/dz/sh/hyflo/modules/operation/custody/infrastructure/persistence/repository/CustodyStatusRepository.java`
+- `src/main/java/dz/sh/hyflo/modules/operation/custody/domain/model/CustodyDirection.java`
+- `src/main/java/dz/sh/hyflo/modules/operation/custody/infrastructure/persistence/repository/CustodyDirectionRepository.java`
+- `src/main/java/dz/sh/hyflo/modules/operation/custody/domain/model/CustodyTransferPoint.java`
+- `src/main/java/dz/sh/hyflo/modules/operation/custody/infrastructure/persistence/repository/CustodyTransferPointRepository.java`
+- `src/main/java/dz/sh/hyflo/modules/operation/custody/domain/model/CustodyAgreement.java`
+- `src/main/java/dz/sh/hyflo/modules/operation/custody/infrastructure/persistence/repository/CustodyAgreementRepository.java`
+- `src/main/java/dz/sh/hyflo/modules/operation/custody/domain/model/CustodyAgreementParty.java`
+- `src/main/java/dz/sh/hyflo/modules/operation/custody/infrastructure/persistence/repository/CustodyAgreementPartyRepository.java`
+- `src/main/java/dz/sh/hyflo/modules/operation/custody/domain/model/CustodyMeteringSystem.java`
+- `src/main/java/dz/sh/hyflo/modules/operation/custody/infrastructure/persistence/repository/CustodyMeteringSystemRepository.java`
+- `src/main/java/dz/sh/hyflo/modules/operation/custody/domain/model/CustodyMeasurementPeriod.java`
+- `src/main/java/dz/sh/hyflo/modules/operation/custody/infrastructure/persistence/repository/CustodyMeasurementPeriodRepository.java`
+- `src/main/java/dz/sh/hyflo/modules/operation/custody/domain/model/CustodyMeasurementSnapshot.java`
+- `src/main/java/dz/sh/hyflo/modules/operation/custody/infrastructure/persistence/repository/CustodyMeasurementSnapshotRepository.java`
+- `src/main/java/dz/sh/hyflo/modules/operation/custody/domain/model/CustodyQuantityCalculation.java`
+- `src/main/java/dz/sh/hyflo/modules/operation/custody/infrastructure/persistence/repository/CustodyQuantityCalculationRepository.java`
+- `src/main/java/dz/sh/hyflo/modules/operation/custody/domain/model/CustodyTransferTicket.java`
+- `src/main/java/dz/sh/hyflo/modules/operation/custody/infrastructure/persistence/repository/CustodyTransferTicketRepository.java`
+- `src/main/java/dz/sh/hyflo/modules/operation/custody/domain/model/CustodyTicketLine.java`
+- `src/main/java/dz/sh/hyflo/modules/operation/custody/infrastructure/persistence/repository/CustodyTicketLineRepository.java`
+- `src/main/java/dz/sh/hyflo/modules/operation/custody/domain/model/CustodyReconciliation.java`
+- `src/main/java/dz/sh/hyflo/modules/operation/custody/infrastructure/persistence/repository/CustodyReconciliationRepository.java`
+- `src/main/java/dz/sh/hyflo/modules/operation/custody/domain/model/CustodyDiscrepancy.java`
+- `src/main/java/dz/sh/hyflo/modules/operation/custody/infrastructure/persistence/repository/CustodyDiscrepancyRepository.java`
+- `src/main/java/dz/sh/hyflo/modules/operation/custody/domain/model/CustodyQualitySample.java`
+- `src/main/java/dz/sh/hyflo/modules/operation/custody/infrastructure/persistence/repository/CustodyQualitySampleRepository.java`
+- `src/main/java/dz/sh/hyflo/modules/operation/documents/domain/model/DocumentType.java`
+- `src/main/java/dz/sh/hyflo/modules/operation/documents/infrastructure/persistence/repository/DocumentTypeRepository.java`
+- `src/main/java/dz/sh/hyflo/modules/operation/documents/domain/model/DocumentClassification.java`
+- `src/main/java/dz/sh/hyflo/modules/operation/documents/infrastructure/persistence/repository/DocumentClassificationRepository.java`
+- `src/main/java/dz/sh/hyflo/modules/operation/documents/domain/model/DocumentStatus.java`
+- `src/main/java/dz/sh/hyflo/modules/operation/documents/infrastructure/persistence/repository/DocumentStatusRepository.java`
+- `src/main/java/dz/sh/hyflo/modules/operation/documents/domain/model/Document.java`
+- `src/main/java/dz/sh/hyflo/modules/operation/documents/infrastructure/persistence/repository/DocumentRepository.java`
+- `src/main/java/dz/sh/hyflo/modules/operation/documents/domain/model/DocumentVersion.java`
+- `src/main/java/dz/sh/hyflo/modules/operation/documents/infrastructure/persistence/repository/DocumentVersionRepository.java`
+- `src/main/java/dz/sh/hyflo/modules/operation/documents/domain/model/DocumentTargetLink.java`
+- `src/main/java/dz/sh/hyflo/modules/operation/documents/infrastructure/persistence/repository/DocumentTargetLinkRepository.java`
+- `src/main/java/dz/sh/hyflo/modules/operation/reporting/domain/model/ReportStatus.java`
+- `src/main/java/dz/sh/hyflo/modules/operation/reporting/infrastructure/persistence/repository/ReportStatusRepository.java`
+- `src/main/java/dz/sh/hyflo/modules/operation/reporting/domain/model/ReportDefinition.java`
+- `src/main/java/dz/sh/hyflo/modules/operation/reporting/infrastructure/persistence/repository/ReportDefinitionRepository.java`
+- `src/main/java/dz/sh/hyflo/modules/operation/reporting/domain/model/ReportDefinitionRevision.java`
+- `src/main/java/dz/sh/hyflo/modules/operation/reporting/infrastructure/persistence/repository/ReportDefinitionRevisionRepository.java`
+- `src/main/java/dz/sh/hyflo/modules/operation/reporting/domain/model/ReportParameterDefinition.java`
+- `src/main/java/dz/sh/hyflo/modules/operation/reporting/infrastructure/persistence/repository/ReportParameterDefinitionRepository.java`
+- `src/main/java/dz/sh/hyflo/modules/operation/reporting/domain/model/ReportRequest.java`
+- `src/main/java/dz/sh/hyflo/modules/operation/reporting/infrastructure/persistence/repository/ReportRequestRepository.java`
+- `src/main/java/dz/sh/hyflo/modules/operation/reporting/domain/model/ReportParameterValue.java`
+- `src/main/java/dz/sh/hyflo/modules/operation/reporting/infrastructure/persistence/repository/ReportParameterValueRepository.java`
+- `src/main/java/dz/sh/hyflo/modules/operation/reporting/domain/model/ReportRun.java`
+- `src/main/java/dz/sh/hyflo/modules/operation/reporting/infrastructure/persistence/repository/ReportRunRepository.java`
+- `src/main/java/dz/sh/hyflo/modules/operation/reporting/domain/model/ReportInputSnapshot.java`
+- `src/main/java/dz/sh/hyflo/modules/operation/reporting/infrastructure/persistence/repository/ReportInputSnapshotRepository.java`
+- `src/main/java/dz/sh/hyflo/modules/operation/reporting/domain/model/ReportOutputArtifact.java`
+- `src/main/java/dz/sh/hyflo/modules/operation/reporting/infrastructure/persistence/repository/ReportOutputArtifactRepository.java`
+- `src/test/java/dz/sh/hyflo/OperationModelTest.java`
+- `src/test/java/dz/sh/hyflo/OperationPersistenceIT.java`
+
+Update (2):
+- `docs/ARCHITECTURE.md` — record actual physical inventory and ownership.
+- `docs/ROADMAP.md` — submission and acceptance evidence.
+
+Delete: none. Total 120 creates, 2 updates, 0 deletes. No existing Foundation/Coordination/Engineering tests modified. Registration modifies ROADMAP only. Commit `docs(operation): register C4 data model and implementation envelope`. Implementation commit `feat(operation): add initial operation data model`.
+
+Acceptance: verify exact registered file and column order, model constructors reject invalid basis/units, provenance, membership, periods, typed values, threshold bounds, deviation math, revision/approval, nomination and forecast adjustments, custody calculations/relationships, document links and report request/run evidence. MySQL 8.4 IT verifies all 59 entity mappings, typed owner repository discovery, exact named UK/FKs/columns and nullability, representative duplicate and dangling same-owner FK rejection in isolated transactions, synthetic round-trip of all six module aggregates including raw/qualified distinction, plan target and forecast, custody measured/corrected quantities, document version and report inputs/outputs. Preserve all existing C1–C3/Identity checks. Mandatory exact-SHA Java 25 clean verify, Surefire and real MySQL Failsafe zero failures/errors/skips, retained evidence and JAR. No production calculations, seed, API, deployment or live telemetry. Stop after registration CI begins; Next selects whole implementation after successful CI. DM-C5 unselected. Final design decisions deferred to DM-REV.
