@@ -1774,7 +1774,7 @@ Owner explicitly selected Option A and continued with Next/continue. This supers
 |---|---|---|
 | DM-C1 | Foundation data-model assessment and necessary completion | COMPLETED — assessment and MeasurementDomain accepted |
 | DM-C2 | Coordination: configuration, audit, workflow, notification, integration | COMPLETED — Build #104 passed |
-| DM-C3 | Engineering: topology, assets, party | IN PROGRESS — assessment selected; implementation not approved |
+| DM-C3 | Engineering: topology, assets, party | IN PROGRESS — implementation envelope registered; final review deferred to DM-REV |
 | DM-C4 | Operation: telemetry, monitoring, planning, custody, documents, reporting | PLANNED — not selected |
 | DM-C5 | Safety: alarm, incident, integrity, leakdetection, hse | PLANNED — not selected |
 | DM-C6 | Intelligence: analytics, risk, simulation data contracts only | PLANNED — not selected |
@@ -2085,3 +2085,169 @@ Initial inventory from historical HyFlo Java models:
 Assessment registration allowlist: create none; update `docs/ROADMAP.md` only; delete none. Commit: `docs(engineering): accept prior schemas and select C3 assessment`.
 
 Assessment deliverable: full C3 operational-field inventory (including inherited fields), historical/current HyFlo and relevant Hidra exact-revision comparison, proposed module-local entity catalog, complete class diagram for all three modules, relationships/cardinalities, cross-module references, data types/units/requiredness, lifecycle and validation rules, physical numeric mapping and explicit dispositions for missing/duplicate/deferred fields. Present diagram to owner before any implementation. Then register an exact implementation allowlist and focused model/MySQL acceptance tests; no Java implementation, REST, seed data, live OT, migrations or solver in this registration. DM-C4 remains unselected. Stop after registration CI is created/queued/started.
+
+### DM-C3 — Owner-approved accelerated horizontal execution and implementation envelope — 2026-11-28
+
+Status: PLANNED — implementation registered following owner agreement to defer detailed model discussion to DM-REV and Next. This supersedes the separate per-circle design discussion/approval gate only; it does not waive explicit task selection, exact file scope, validation, safety, data integrity, ownership or CI. For C3–C6, propose the whole-circle diagram and record provisional design decisions, register exact implementation envelope, implement after the next explicit Next and passing registration CI, then accept on exact-SHA hosted evidence. DM-REV resolves all deferred decisions, checks cross-circle consistency and registers any corrections before vertical development. Do not treat provisional choices as production approval.
+
+Baseline `54263a328459795ec8ee222f31dff9f17afb38c5`, parent `bbf0d002bc9e05f96dfbc23d4c59f9ab51bb9815`, tree `64d514086f59678c9966d7f927a8a82bf717fee0`, [Build #105 attempt 1](https://github.com/CHOUABBIA-AMINE/HyFloAPI/actions/runs/46170801435) completed/success. Historical HyFloAPI `ed68fdb1399c6e78c24909032d1cea58c8d941f8` primary; HidraAPI main `d72fc3a7e0b1b3c288e01b731b4bf0032f160410` complementary; current main contains no C3 entities. Scope: 34 Engineering entities plus two Reference prerequisites Product and Alloy. This is one task, not separate C1 or C3 subtasks.
+
+Historical field disposition: preserve nominal diameter and thickness designation separately from numeric physical geometry; retain pipeline/segment material, coatings, endpoints, length, roughness, pressure/capacity, ownership, manager, lifecycle and ordered coordinates. Preserve generic Facility with classification instead of historical joined station/terminal/plant/field inheritance; parent facility and product/party associations represent containment and partners, system-facility association represents network participation. ProcessingPlant/ProductionField processing relation is represented as a provisional parentFacility only where actually containment; non-containment process relationship is deferred to DM-REV, not silently inferred. Vendor/Partner types map to Party roles; CompanyType maps to PartyType where legal classification is intended. Manufacturer versus supplier is distinct. Equipment model and installation history represent model/serial/manufacturing/installation/commissioning; completed maintenance orders represent last maintenance (legacy date without evidence requires later migration treatment). Terrain stored on segment; historical environmental sensitivity, corrosion index and criticality deferred explicitly to C5 Safety/DM-REV. Shared Product retains historical properties with optional reference conditions (not an EOS); Alloy is provisional historical material/coating catalog. No historical unit or reference basis is inferred. Hidra comparison adopts graph, system lifecycle, role history, installation, attribute values, work orders and revision evidence; defers typed nodes, full graph authoring/publication, detailed survey/installed-unit characteristic contracts, qualification/legal history, condition records, maintenance plans/spares and performance curves to relevant later tasks or DM-REV. No duplicate physical master. The prior diagrams are the logical design; the ordered inventory below refines omissions (material IDs, pressure basis, endpoints and lifecycle fields). 
+
+### Physical mapping and invariants
+
+All generated Long IDs F_00; ordered fields below occupy F_01 onward. '?' optional; otherwise required. CAT catalogs have uppercase stable code max 64, at least one localized name max 120 and active. Ordinary codes bounded 64, names 160, descriptions/reasons 1000, external refs 160, contact value 254, hash 64 lowercase hex. IDs positive. LocalDate for calendar lifecycle and date values; Instant UTC for events and revision/effective instants. Sequence and revision positive int. Numeric engineering quantities BigDecimal precision 19 scale 6, latitude/longitude precision 10 scale 7, sulfur fraction 0..1; booleans Boolean where nullable, boolean otherwise. Product density kg/m³, dynamic viscosity Pa·s, flash point °C, temperature K, pressure bar absolute; values optional, no default zero; reference conditions when known. Length/chainage/elevation m; diameter/thickness/roughness mm; pressure bar absolute, conversion from gauge is an explicit later ingestion concern. Capacities use one explicit unit per record (both pipeline capacities share it), reference temperature/absolute pressure paired for standard gas volumetric flow when qualified. Unit domain checks, gas basis verification and external reference eligibility require owner application contracts before operational admission; no arbitrary default unit or pressure basis. No physical cross-module FK claim in this slice. Same-module associations lazy, named restrictive FK to F_00, numbered in association order; UKs numbered in listed order. Cross-module IDs scalar. No cascade deletion, orphan removal or generic CRUD. No new Java business enums; persisted catalogs above, technical value type strings NUMERIC/TEXT/BOOLEAN/DATE are code-enforced. Other provisional classification codes (terrain, maintenance status, lifecycle event and contact type) are bounded canonical strings pending catalog ownership review; do not hardcode customer values or treat them as validated business eligibility. 
+
+Enforce ordinary construction and mutation invariants: positive diameter/thickness/length, twice thickness less than OD; roughness nonnegative; nonnegative absolute pressure, min ≤ max, operating max ≤ design max and operating min ≥ design min when known; capacity positive if present and paired with unit, reference conditions paired and positive; lifecycle dates ordered when present; segment end > start and within parent's length, no invented route geometry; latitude/longitude bounds, nonnegative chainage, unique ordered sequence; connection endpoints distinct and optional segment belongs to system; supplier segment belongs to supplied pipeline; publication evidence immutable, publishedAt/workflowInstanceId/publishedByActorId all present together, content SHA-256; facility parent cannot be self, broader hierarchy cycles later owner transaction; installation requires facility or segment and ordered dates, not both forbidden, no overlapping active installations to be enforced transactionally in later workflow; equipment model type agrees with equipment, manufacturer agrees if both known; attribute type agreement and exactly one populated value, numeric requires unit, nonnumeric no unit, effective intervals ordered; asset lifecycle event exactly one equipment/facility, resulting status and actor/reason required; maintenance dates ordered; role validity half-open and ordered. Overlap checks requiring multiple persisted rows, actor authentication, workflow decision semantics, reference owner resolution and authorization explicitly remain later service gates; no claim they are enforced by storage alone. Use no live operational data.
+
+Current architecture ranges use T_10/T_20; the historical primary model uses T_02 for network and T_01 for geography. Five nonempty historical SQL dumps inspected contained no proposed T_30_01/02/03 or T_10_03_09/10 identifiers; two fetched SQL files returned empty and data-only dump was not inspected. Check complete historical Java mapping and remaining SQL before implementation; stop on actual collision, do not silently reallocate. Numeric allocations provisional until that check; retain existing accepted tables. 
+
+#### foundation/reference
+
+| Table | Entity | Ordered fields after F_00 | Unique keys |
+|---|---|---|---|
+| T_10_03_09 | Product | code, nameAr?, nameFr?, nameEn?, density?, dynamicViscosity?, flashPoint?, sulfurMassFraction?, hazardous?, active, propertyTemperatureK?, propertyPressureBarAbsolute? | code |
+| T_10_03_10 | Alloy | code, nameAr?, nameFr?, nameEn?, descriptionAr?, descriptionFr?, descriptionEn?, active | code |
+
+#### engineering/topology
+
+| Table | Entity | Ordered fields after F_00 | Unique keys |
+|---|---|---|---|
+| T_30_01_01 | PipelineSystemType | code, nameAr?, nameFr?, nameEn?, active | code |
+| T_30_01_02 | PipelineType | code, nameAr?, nameFr?, nameEn?, active | code |
+| T_30_01_03 | OperationalStatus | code, nameAr?, nameFr?, nameEn?, active | code |
+| T_30_01_04 | ConnectionType | code, nameAr?, nameFr?, nameEn?, active | code |
+| T_30_01_05 | FlowDirection | code, nameAr?, nameFr?, nameEn?, active | code |
+| T_30_01_06 | PipelineSystem | code, nameAr?, nameFr?, nameEn?, commissioningDate?, retirementDate?, productId?, ownerOrganizationUnitId, pipelineSystemType, operationalStatus | code |
+| T_30_01_07 | Pipeline | code, name, nominalDiameter, nominalThicknessDesignation?, outsideDiameterMm, wallThicknessMm, lengthM, roughnessMm?, designMaxPressureBarAbsolute?, designMinPressureBarAbsolute?, operatingMaxPressureBarAbsolute?, operatingMinPressureBarAbsolute?, designCapacity?, operatingCapacity?, capacityReferenceTemperatureK?, capacityReferencePressureBarAbsolute?, installationDate?, commissioningDate?, decommissioningDate?, retirementDate?, ownerOrganizationUnitId, managerOrganizationUnitId?, productId?, capacityUnitId?, constructionMaterialId?, exteriorCoatingId?, interiorCoatingId?, departureFacilityId?, arrivalFacilityId?, pipelineSystem, pipelineType, operationalStatus | code |
+| T_30_01_08 | PipelineSegment | code, name, outsideDiameterMm, wallThicknessMm, lengthM, roughnessMm?, startPointM, endPointM, installationDate?, commissioningDate?, decommissioningDate?, retirementDate?, terrainType?, ownerOrganizationUnitId, constructionMaterialId?, exteriorCoatingId?, interiorCoatingId?, departureFacilityId?, arrivalFacilityId?, pipeline, operationalStatus | pipeline+code |
+| T_30_01_09 | Coordinate | sequence, latitude, longitude, elevationM?, chainageM?, pipelineSegment | pipelineSegment+sequence |
+| T_30_01_10 | TopologyNode | code, name, locationId?, facilityId?, operationalStatus | code |
+| T_30_01_11 | TopologyConnection | code, nominalCapacity?, capacityUnitId?, pipelineSystem, fromTopologyNode, toTopologyNode, pipelineSegment?, connectionType, flowDirection, operationalStatus | pipelineSystem+code |
+| T_30_01_12 | PipelineSupplier | supplyDate?, contractReference?, batchReference?, partyId, pipeline, pipelineSegment? | none |
+| T_30_01_13 | PipelineSystemFacility | facilityId, pipelineSystem | pipelineSystem+facilityId |
+| T_30_01_14 | TopologyRevision | revisionNumber, contentHash, publishedAt?, snapshotFileId, workflowInstanceId?, publishedByActorId?, pipelineSystem | pipelineSystem+revisionNumber |
+
+#### engineering/assets
+
+| Table | Entity | Ordered fields after F_00 | Unique keys |
+|---|---|---|---|
+| T_30_02_01 | FacilityType | code, nameAr?, nameFr?, nameEn?, active | code |
+| T_30_02_02 | EquipmentType | code, nameAr?, nameFr?, nameEn?, active | code |
+| T_30_02_03 | AssetStatus | code, nameAr?, nameFr?, nameEn?, active | code |
+| T_30_02_04 | Facility | code, name, capacity?, installationDate?, commissioningDate?, decommissioningDate?, retirementDate?, capacityUnitId?, locationId?, ownerOrganizationUnitId, supplierPartyId?, facilityType, assetStatus, parentFacility? | code |
+| T_30_02_05 | Equipment | code, name, serialNumber?, batchNumber?, modelNumber?, manufacturingDate?, decommissioningDate?, retirementDate?, manufacturerPartyId?, ownerOrganizationUnitId, equipmentType, equipmentModel?, assetStatus | code |
+| T_30_02_06 | EquipmentModel | code, name, modelNumber, technicalDescription?, manufacturerPartyId, equipmentType | manufacturerPartyId+code |
+| T_30_02_07 | EquipmentInstallation | installationDate, commissioningDate?, removalDate?, pipelineSegmentId?, installerPartyId?, evidenceFileId?, equipment, facility? | equipment+installationDate |
+| T_30_02_08 | EquipmentAttributeDefinition | code, nameAr?, nameFr?, nameEn?, valueType, required, active, measurementDomainId?, equipmentType | equipmentType+code |
+| T_30_02_09 | EquipmentAttributeValue | numericValue?, textValue?, booleanValue?, dateValue?, effectiveFrom, effectiveTo?, measurementUnitId?, equipment, equipmentAttributeDefinition | equipment+equipmentAttributeDefinition+effectiveFrom |
+| T_30_02_10 | AssetLifecycleEvent | eventCode, occurredAt, reason, actorId, equipment?, facility?, previousAssetStatus?, resultingAssetStatus | none |
+| T_30_02_11 | MaintenanceWorkOrder | code, description, plannedAt?, startedAt?, completedAt?, statusCode, assignedOrganizationUnitId?, assignedActorId?, workflowInstanceId?, equipment | code |
+| T_30_02_12 | FacilityProduct | productId, facility | facility+productId |
+| T_30_02_13 | FacilityParty | partyId, partyRoleId, facility | facility+partyId+partyRoleId |
+
+#### engineering/party
+
+| Table | Entity | Ordered fields after F_00 | Unique keys |
+|---|---|---|---|
+| T_30_03_01 | PartyType | code, nameAr?, nameFr?, nameEn?, active | code |
+| T_30_03_02 | PartyStatus | code, nameAr?, nameFr?, nameEn?, active | code |
+| T_30_03_03 | PartyRole | code, nameAr?, nameFr?, nameEn?, active | code |
+| T_30_03_04 | Party | code, legalName, tradeName?, shortName?, registrationNumber?, taxIdentifier?, countryId?, partyType, partyStatus | code |
+| T_30_03_05 | PartyRoleAssignment | validFrom, validTo?, party, partyRole | party+partyRole+validFrom |
+| T_30_03_06 | PartyAddress | address, postalCode?, primaryAddress, countryId?, localityId?, party | none |
+| T_30_03_07 | PartyContactPoint | contactTypeCode, value, primaryContact, party | party+contactTypeCode+value |
+
+
+### Exact implementation allowlist
+
+Create (76):
+- `src/main/java/dz/sh/hyflo/modules/foundation/reference/domain/model/Product.java`
+- `src/main/java/dz/sh/hyflo/modules/foundation/reference/infrastructure/persistence/repository/ProductRepository.java`
+- `src/main/java/dz/sh/hyflo/modules/foundation/reference/application/service/ProductService.java`
+- `src/main/java/dz/sh/hyflo/modules/foundation/reference/domain/model/Alloy.java`
+- `src/main/java/dz/sh/hyflo/modules/foundation/reference/infrastructure/persistence/repository/AlloyRepository.java`
+- `src/main/java/dz/sh/hyflo/modules/foundation/reference/application/service/AlloyService.java`
+- `src/main/java/dz/sh/hyflo/modules/engineering/topology/domain/model/PipelineSystemType.java`
+- `src/main/java/dz/sh/hyflo/modules/engineering/topology/infrastructure/persistence/repository/PipelineSystemTypeRepository.java`
+- `src/main/java/dz/sh/hyflo/modules/engineering/topology/domain/model/PipelineType.java`
+- `src/main/java/dz/sh/hyflo/modules/engineering/topology/infrastructure/persistence/repository/PipelineTypeRepository.java`
+- `src/main/java/dz/sh/hyflo/modules/engineering/topology/domain/model/OperationalStatus.java`
+- `src/main/java/dz/sh/hyflo/modules/engineering/topology/infrastructure/persistence/repository/OperationalStatusRepository.java`
+- `src/main/java/dz/sh/hyflo/modules/engineering/topology/domain/model/ConnectionType.java`
+- `src/main/java/dz/sh/hyflo/modules/engineering/topology/infrastructure/persistence/repository/ConnectionTypeRepository.java`
+- `src/main/java/dz/sh/hyflo/modules/engineering/topology/domain/model/FlowDirection.java`
+- `src/main/java/dz/sh/hyflo/modules/engineering/topology/infrastructure/persistence/repository/FlowDirectionRepository.java`
+- `src/main/java/dz/sh/hyflo/modules/engineering/topology/domain/model/PipelineSystem.java`
+- `src/main/java/dz/sh/hyflo/modules/engineering/topology/infrastructure/persistence/repository/PipelineSystemRepository.java`
+- `src/main/java/dz/sh/hyflo/modules/engineering/topology/domain/model/Pipeline.java`
+- `src/main/java/dz/sh/hyflo/modules/engineering/topology/infrastructure/persistence/repository/PipelineRepository.java`
+- `src/main/java/dz/sh/hyflo/modules/engineering/topology/domain/model/PipelineSegment.java`
+- `src/main/java/dz/sh/hyflo/modules/engineering/topology/infrastructure/persistence/repository/PipelineSegmentRepository.java`
+- `src/main/java/dz/sh/hyflo/modules/engineering/topology/domain/model/Coordinate.java`
+- `src/main/java/dz/sh/hyflo/modules/engineering/topology/infrastructure/persistence/repository/CoordinateRepository.java`
+- `src/main/java/dz/sh/hyflo/modules/engineering/topology/domain/model/TopologyNode.java`
+- `src/main/java/dz/sh/hyflo/modules/engineering/topology/infrastructure/persistence/repository/TopologyNodeRepository.java`
+- `src/main/java/dz/sh/hyflo/modules/engineering/topology/domain/model/TopologyConnection.java`
+- `src/main/java/dz/sh/hyflo/modules/engineering/topology/infrastructure/persistence/repository/TopologyConnectionRepository.java`
+- `src/main/java/dz/sh/hyflo/modules/engineering/topology/domain/model/PipelineSupplier.java`
+- `src/main/java/dz/sh/hyflo/modules/engineering/topology/infrastructure/persistence/repository/PipelineSupplierRepository.java`
+- `src/main/java/dz/sh/hyflo/modules/engineering/topology/domain/model/PipelineSystemFacility.java`
+- `src/main/java/dz/sh/hyflo/modules/engineering/topology/infrastructure/persistence/repository/PipelineSystemFacilityRepository.java`
+- `src/main/java/dz/sh/hyflo/modules/engineering/topology/domain/model/TopologyRevision.java`
+- `src/main/java/dz/sh/hyflo/modules/engineering/topology/infrastructure/persistence/repository/TopologyRevisionRepository.java`
+- `src/main/java/dz/sh/hyflo/modules/engineering/assets/domain/model/FacilityType.java`
+- `src/main/java/dz/sh/hyflo/modules/engineering/assets/infrastructure/persistence/repository/FacilityTypeRepository.java`
+- `src/main/java/dz/sh/hyflo/modules/engineering/assets/domain/model/EquipmentType.java`
+- `src/main/java/dz/sh/hyflo/modules/engineering/assets/infrastructure/persistence/repository/EquipmentTypeRepository.java`
+- `src/main/java/dz/sh/hyflo/modules/engineering/assets/domain/model/AssetStatus.java`
+- `src/main/java/dz/sh/hyflo/modules/engineering/assets/infrastructure/persistence/repository/AssetStatusRepository.java`
+- `src/main/java/dz/sh/hyflo/modules/engineering/assets/domain/model/Facility.java`
+- `src/main/java/dz/sh/hyflo/modules/engineering/assets/infrastructure/persistence/repository/FacilityRepository.java`
+- `src/main/java/dz/sh/hyflo/modules/engineering/assets/domain/model/Equipment.java`
+- `src/main/java/dz/sh/hyflo/modules/engineering/assets/infrastructure/persistence/repository/EquipmentRepository.java`
+- `src/main/java/dz/sh/hyflo/modules/engineering/assets/domain/model/EquipmentModel.java`
+- `src/main/java/dz/sh/hyflo/modules/engineering/assets/infrastructure/persistence/repository/EquipmentModelRepository.java`
+- `src/main/java/dz/sh/hyflo/modules/engineering/assets/domain/model/EquipmentInstallation.java`
+- `src/main/java/dz/sh/hyflo/modules/engineering/assets/infrastructure/persistence/repository/EquipmentInstallationRepository.java`
+- `src/main/java/dz/sh/hyflo/modules/engineering/assets/domain/model/EquipmentAttributeDefinition.java`
+- `src/main/java/dz/sh/hyflo/modules/engineering/assets/infrastructure/persistence/repository/EquipmentAttributeDefinitionRepository.java`
+- `src/main/java/dz/sh/hyflo/modules/engineering/assets/domain/model/EquipmentAttributeValue.java`
+- `src/main/java/dz/sh/hyflo/modules/engineering/assets/infrastructure/persistence/repository/EquipmentAttributeValueRepository.java`
+- `src/main/java/dz/sh/hyflo/modules/engineering/assets/domain/model/AssetLifecycleEvent.java`
+- `src/main/java/dz/sh/hyflo/modules/engineering/assets/infrastructure/persistence/repository/AssetLifecycleEventRepository.java`
+- `src/main/java/dz/sh/hyflo/modules/engineering/assets/domain/model/MaintenanceWorkOrder.java`
+- `src/main/java/dz/sh/hyflo/modules/engineering/assets/infrastructure/persistence/repository/MaintenanceWorkOrderRepository.java`
+- `src/main/java/dz/sh/hyflo/modules/engineering/assets/domain/model/FacilityProduct.java`
+- `src/main/java/dz/sh/hyflo/modules/engineering/assets/infrastructure/persistence/repository/FacilityProductRepository.java`
+- `src/main/java/dz/sh/hyflo/modules/engineering/assets/domain/model/FacilityParty.java`
+- `src/main/java/dz/sh/hyflo/modules/engineering/assets/infrastructure/persistence/repository/FacilityPartyRepository.java`
+- `src/main/java/dz/sh/hyflo/modules/engineering/party/domain/model/PartyType.java`
+- `src/main/java/dz/sh/hyflo/modules/engineering/party/infrastructure/persistence/repository/PartyTypeRepository.java`
+- `src/main/java/dz/sh/hyflo/modules/engineering/party/domain/model/PartyStatus.java`
+- `src/main/java/dz/sh/hyflo/modules/engineering/party/infrastructure/persistence/repository/PartyStatusRepository.java`
+- `src/main/java/dz/sh/hyflo/modules/engineering/party/domain/model/PartyRole.java`
+- `src/main/java/dz/sh/hyflo/modules/engineering/party/infrastructure/persistence/repository/PartyRoleRepository.java`
+- `src/main/java/dz/sh/hyflo/modules/engineering/party/domain/model/Party.java`
+- `src/main/java/dz/sh/hyflo/modules/engineering/party/infrastructure/persistence/repository/PartyRepository.java`
+- `src/main/java/dz/sh/hyflo/modules/engineering/party/domain/model/PartyRoleAssignment.java`
+- `src/main/java/dz/sh/hyflo/modules/engineering/party/infrastructure/persistence/repository/PartyRoleAssignmentRepository.java`
+- `src/main/java/dz/sh/hyflo/modules/engineering/party/domain/model/PartyAddress.java`
+- `src/main/java/dz/sh/hyflo/modules/engineering/party/infrastructure/persistence/repository/PartyAddressRepository.java`
+- `src/main/java/dz/sh/hyflo/modules/engineering/party/domain/model/PartyContactPoint.java`
+- `src/main/java/dz/sh/hyflo/modules/engineering/party/infrastructure/persistence/repository/PartyContactPointRepository.java`
+- `src/test/java/dz/sh/hyflo/EngineeringModelTest.java`
+- `src/test/java/dz/sh/hyflo/EngineeringPersistenceIT.java`
+
+Update (3):
+- `src/test/java/dz/sh/hyflo/HyFloApiIT.java` — change the two Foundation entity discovery counts from 44 to 46, preserve existing cases.
+- `docs/ARCHITECTURE.md` — actual mapping and ownership inventory, record deferred gaps.
+- `docs/ROADMAP.md` — submission and acceptance evidence.
+
+Delete: none. Total 76 creates, 3 updates, 0 deletes. No C3 services (typed repository binding only); two Reference constructor-only services preserve existing Foundation contract. Registration updates ROADMAP only; no source edits. Registration commit: `docs(engineering): register C3 schema and deferred review`. Implementation commit: `feat(engineering): add initial engineering data model`.
+
+### Acceptance
+
+- Exact allowlist; model tests exercise geometry, pressure/units pairing, date/chainage/order, supplier membership, endpoint/system ownership, publication evidence, installation/model consistency, typed attribute exclusivity, lifecycle attribution and role intervals; reject invalid ordinary model paths, preserve existing checks.
+- MySQL 8.4 IT verifies all 36 new entity/repository bindings, exact columns/UK/FK target and nullability, two Reference services and 46 Foundation discovery count; round-trip synthetic product/alloy, pipeline/segment/coordinate, two nodes and connection, supplier and revision, facility/equipment/model/installation/attribute, lifecycle/work order, party/roles/address/contact. Check representative duplicate and dangling same-module FK with isolated transactions; no test suppression. Confirm cross-module references retained as IDs, not falsely claimed foreign keys. Existing C1/C2 and Identity suites unchanged except discovery counts.
+- Required exact-SHA Java 25 Maven clean verify with Surefire and real MySQL Failsafe, zero errors/failures/skips, evidence and JAR retained. Optional security scan separate. No REST, seeds, migrations, deployment, solver or production qualification. Stop after registration CI created/queued/started. Next selects the registered implementation after successful CI. DM-C4 remains unselected.
