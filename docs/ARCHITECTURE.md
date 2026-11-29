@@ -661,3 +661,16 @@ Engineering's framework-independent EngineeringTargetKind contract publishes the
 - PipelineSupplier stores whole-pipeline or segment-specific supply. The domain constructor checks that the segment belongs to the selected pipeline. The separate foreign keys enforce reference existence. Supplier identity belongs to Party and is independent of equipment manufacturer identity.
 - TrustedTelemetryReading retains the immutable qualified snapshot, including the original value, unit, basis and reference conditions, together with its raw reading, assessment and trust timestamp. The snapshot remains retained while full-period raw-read availability is unconfirmed.
 - Reporting owns ReportOutputArtifact.exportFileName, persisted in the existing immutable F_02. Infra owns File.originalName. The artifact retains its content hash and file, document version and run references. Audit and Identity retain their historical evidence.
+
+### DM-REV-05 generic topology, facility and product relationships
+
+Topology represents each network with PipelineSystem, Pipeline, PipelineSegment, TopologyNode and directed TopologyConnection records. An edge's optional segment belongs to a pipeline of the selected system. The same mappings support linear and branched graphs. Facility and Equipment configuration belongs to Assets. Fixture names and product codes label test data. The gas and liquid fixtures exercise persistence and exact reference readback.
+
+| Relationship | Cardinality and owner |
+|---|---|
+| Physical containment | Assets owns Facility.parentFacility. A facility may have zero or one physical parent and a parent may contain multiple facilities. |
+| Network association | Topology owns PipelineSystemFacility. Distinct link rows permit many-to-many association between systems and facilities. Facility IDs in those rows are scalar references. |
+| System and pipeline product | Reference owns Product identity. Topology owns the optional single scalar product ID on each PipelineSystem and Pipeline. |
+| Facility products | Assets owns FacilityProduct. A facility may have multiple product assignments, each unique for its facility and product ID. The product ID remains a scalar reference to Reference. |
+
+Processing, feed and service links require a concrete use case and a defined cardinality and lifecycle. Effective-dated product assignment, batching, composition and product-property revisions remain deferred. Topology owns typed-node and survey deferrals with Engineering as the survey evidence provider. Assets owns installed-unit characteristics, maintenance plans and spares, with Integrity consulted on condition history. Assets and Engineering own source performance curves, with Simulation as consumer.

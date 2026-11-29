@@ -36,6 +36,9 @@ import dz.sh.hyflo.modules.engineering.party.domain.model.Party;
 import dz.sh.hyflo.modules.engineering.party.domain.model.PartyRoleAssignment;
 import dz.sh.hyflo.modules.engineering.party.domain.model.PartyAddress;
 import dz.sh.hyflo.modules.engineering.party.domain.model.PartyContactPoint;
+import dz.sh.hyflo.modules.foundation.organization.domain.model.OrganizationUnit;
+import dz.sh.hyflo.modules.foundation.organization.domain.model.OrganizationUnitStatus;
+import dz.sh.hyflo.modules.foundation.organization.domain.model.OrganizationUnitType;
 import jakarta.persistence.Column;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.JoinColumn;
@@ -46,7 +49,10 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -435,6 +441,213 @@ class EngineeringPersistenceIT {
         assertThat(entityManager.find(EquipmentInstallation.class, equipmentInstallationId).getEquipment().getId()).isEqualTo(equipmentId);
         assertThat(entityManager.find(AssetLifecycleEvent.class, assetLifecycleEventId).getActorId()).isEqualTo(1L);
         assertThat(entityManager.find(PartyRoleAssignment.class, partyRoleAssignmentId).getParty().getId()).isEqualTo(partyId);
+    }
+
+    @Test
+    @Transactional
+    void roundTripsDistinctGasAndLiquidNetworksUsingSharedModels() {
+        var ownerStatus = entityManager.createQuery(
+                        "select s from OrganizationUnitStatus s where s.code = :code", OrganizationUnitStatus.class)
+                .setParameter("code", OrganizationUnitStatus.ACTIVE_CODE).getResultList().stream().findFirst()
+                .orElseGet(() -> persist(new OrganizationUnitStatus(OrganizationUnitStatus.ACTIVE_CODE,
+                        null, null, "Active")));
+        var gas = persistNetwork("REV05_GAS", List.of("S", "M", "T"),
+                List.of(new EdgeSpec("S", "M"), new EdgeSpec("M", "T")), true, ownerStatus);
+        var liquid = persistNetwork("REV05_LIQUID", List.of("S", "J", "E", "W"),
+                List.of(new EdgeSpec("S", "J"), new EdgeSpec("J", "E"), new EdgeSpec("J", "W")), false, ownerStatus);
+        entityManager.flush();
+        entityManager.clear();
+
+        assertThat(gas.systemId()).isNotEqualTo(liquid.systemId());
+        assertThat(gas.productId()).isNotEqualTo(liquid.productId());
+        assertThat(gas.nodeIds()).doesNotContainAnyElementsOf(liquid.nodeIds());
+        assertThat(gas.pipelineIds()).doesNotContainAnyElementsOf(liquid.pipelineIds());
+        assertThat(gas.edges().stream().map(PersistedEdge::segmentId).toList())
+                .doesNotContainAnyElementsOf(liquid.edges().stream().map(PersistedEdge::segmentId).toList());
+        assertThat(gas.facilityIds()).doesNotContainAnyElementsOf(liquid.facilityIds());
+        assertThat(gas.equipmentId()).isNotEqualTo(liquid.equipmentId());
+        assertThat(gas.equipmentTypeId()).isNotEqualTo(liquid.equipmentTypeId());
+
+        var gasEdges = assertNetworkRoundTrip(gas);
+        assertThat(gasEdges).hasSize(2);
+        assertThat(gasEdges.get(0).getPipelineSegment().getStartPointM()).isEqualByComparingTo(d("0"));
+        assertThat(gasEdges.get(0).getPipelineSegment().getEndPointM())
+                .isEqualByComparingTo(gasEdges.get(1).getPipelineSegment().getStartPointM());
+        assertThat(gasEdges.get(1).getPipelineSegment().getEndPointM()).isEqualByComparingTo(d("200"));
+
+        var liquidEdges = assertNetworkRoundTrip(liquid);
+        assertThat(liquidEdges).hasSize(3);
+        assertThat(liquidEdges.stream().filter(edge -> edge.getFromTopologyNode().getCode().equals("REV05_LIQUID_J")))
+                .hasSize(2);
+    }
+
+    private record EdgeSpec(String from, String to) { }
+
+    private record PersistedEdge(Long fromId, Long toId, Long segmentId, Long pipelineId) {
+        static PersistedEdge from(TopologyConnection connection) {
+            var segment = connection.getPipelineSegment();
+            return new PersistedEdge(connection.getFromTopologyNode().getId(),
+                    connection.getToTopologyNode().getId(), segment.getId(), segment.getPipeline().getId());
+        }
+    }
+
+    private record NetworkFixture(String prefix, Long systemId, Long productId, List<Long> nodeIds,
+            List<Long> pipelineIds, List<PersistedEdge> edges, List<Long> facilityIds, List<Long> networkFacilityIds,
+            Long productFacilityId, Long equipmentId, Long equipmentTypeId, Long equipmentModelId,
+            Long manufacturerId, String modelNumber) { }
+
+    private NetworkFixture persistNetwork(String prefix, List<String> nodeNames, List<EdgeSpec> route,
+            boolean linear, OrganizationUnitStatus ownerStatus) {
+        var product = persist(new Product(prefix + "_PRODUCT", null, null, prefix + " product",
+                null, null, null, null, null, true, null, null));
+        var ownerType = persist(new OrganizationUnitType(prefix + "_OWNER_TYPE", null, null, "Synthetic owner type"));
+        var owner = persist(new OrganizationUnit(prefix + "_OWNER", null, null, "Synthetic network owner",
+                ownerType, null, DAY, null, ownerStatus));
+        var systemType = persist(new PipelineSystemType(prefix + "_SYSTEM_TYPE", null, null, "Synthetic system type", true));
+        var pipelineType = persist(new PipelineType(prefix + "_PIPE_TYPE", null, null, "Synthetic pipeline type", true));
+        var status = persist(new OperationalStatus(prefix + "_OP_STATUS", null, null, "Synthetic status", true));
+        var connectionType = persist(new ConnectionType(prefix + "_LINK_TYPE", null, null, "Synthetic link type", true));
+        var direction = persist(new FlowDirection(prefix + "_FLOW", null, null, "Synthetic flow direction", true));
+        var system = persist(new PipelineSystem(prefix, null, null, prefix, DAY, null,
+                product.getId(), owner.getId(), systemType, status));
+
+        var facilityType = persist(new FacilityType(prefix + "_FACILITY_TYPE", null, null, "Synthetic facility type", true));
+        var assetStatus = persist(new AssetStatus(prefix + "_ASSET_STATUS", null, null, "Synthetic asset status", true));
+        var root = persist(new Facility(prefix + "_ROOT", "Synthetic root", null, null, null, null, null,
+                null, null, owner.getId(), null, facilityType, assetStatus, null));
+        var second = persist(new Facility(prefix + "_SECOND", "Synthetic second facility", null, null, null, null, null,
+                null, null, owner.getId(), null, facilityType, assetStatus, linear ? root : null));
+        var productFacility = linear ? second : root;
+        persist(new PipelineSystemFacility(root.getId(), system));
+        if (!linear) {
+            persist(new PipelineSystemFacility(second.getId(), system));
+        }
+        persist(new FacilityProduct(product.getId(), productFacility));
+
+        Map<String, TopologyNode> nodes = new LinkedHashMap<>();
+        for (String node : nodeNames) {
+            nodes.put(node, persist(new TopologyNode(prefix + "_" + node, "Synthetic node " + node,
+                    null, null, status)));
+        }
+
+        List<Long> pipeIds = new ArrayList<>();
+        List<PersistedEdge> edges = new ArrayList<>();
+        Pipeline pipeline = null;
+        for (int i = 0; i < route.size(); i++) {
+            if (!linear || i == 0) {
+                pipeline = persist(new Pipeline(prefix + "_PIPE_" + i, "Synthetic pipeline", "DN500", "10 mm",
+                        d("500"), d("10"), d(linear ? "200" : "100"), null, null, null, null, null,
+                        null, null, null, null, DAY, null, null, null, owner.getId(), null, product.getId(),
+                        null, null, null, null, null, null, system, pipelineType, status));
+                pipeIds.add(pipeline.getId());
+            }
+            long start = linear ? 100L * i : 0L;
+            var segment = persist(new PipelineSegment(prefix + "_SEG_" + i, "Synthetic segment",
+                    d("500"), d("10"), d("100"), null, BigDecimal.valueOf(start), BigDecimal.valueOf(start + 100),
+                    null, null, null, null, null, owner.getId(), null, null, null, null, null, pipeline, status));
+            var edge = route.get(i);
+            var from = nodes.get(edge.from());
+            var to = nodes.get(edge.to());
+            persist(new TopologyConnection(prefix + "_EDGE_" + i, null, null, system, from, to,
+                    segment, connectionType, direction, status));
+            edges.add(new PersistedEdge(from.getId(), to.getId(), segment.getId(), pipeline.getId()));
+        }
+
+        var partyType = persist(new PartyType(prefix + "_PARTY_TYPE", null, null, "Synthetic party type", true));
+        var partyStatus = persist(new PartyStatus(prefix + "_PARTY_STATUS", null, null, "Synthetic party status", true));
+        var manufacturer = persist(new Party(prefix + "_MANUFACTURER", "Synthetic manufacturer", null, null,
+                null, null, null, partyType, partyStatus));
+        var equipmentType = persist(new EquipmentType(prefix + "_EQUIPMENT_TYPE", null, null,
+                "Synthetic equipment type", true));
+        String modelNumber = prefix + "_MODEL_NUMBER";
+        var model = linear ? persist(new EquipmentModel(prefix + "_MODEL", "Synthetic catalog model", modelNumber,
+                null, manufacturer.getId(), equipmentType)) : null;
+        var equipment = persist(new Equipment(prefix + "_EQUIPMENT", "Synthetic installed equipment", null, null,
+                linear ? null : modelNumber, DAY, null, null, linear ? null : manufacturer.getId(),
+                owner.getId(), equipmentType, model, assetStatus));
+        persist(new EquipmentInstallation(DAY.plusDays(1), DAY.plusDays(2), null, null, null, null,
+                equipment, second));
+
+        return new NetworkFixture(prefix, system.getId(), product.getId(),
+                nodes.values().stream().map(TopologyNode::getId).toList(), pipeIds, edges,
+                List.of(root.getId(), second.getId()), linear ? List.of(root.getId()) : List.of(root.getId(), second.getId()),
+                productFacility.getId(), equipment.getId(), equipmentType.getId(),
+                model == null ? null : model.getId(), manufacturer.getId(), modelNumber);
+    }
+
+    private <T> T persist(T entity) {
+        entityManager.persist(entity);
+        return entity;
+    }
+
+    private List<TopologyConnection> assertNetworkRoundTrip(NetworkFixture fixture) {
+        var system = entityManager.find(PipelineSystem.class, fixture.systemId());
+        assertThat(system.getProductId()).isEqualTo(fixture.productId());
+        assertThat(entityManager.find(Product.class, system.getProductId()).getCode())
+                .isEqualTo(fixture.prefix() + "_PRODUCT");
+
+        var pipes = entityManager.createQuery(
+                        "select p from Pipeline p where p.pipelineSystem.id = :id", Pipeline.class)
+                .setParameter("id", fixture.systemId()).getResultList();
+        assertThat(pipes).extracting(Pipeline::getId).containsExactlyInAnyOrderElementsOf(fixture.pipelineIds());
+        assertThat(pipes).allSatisfy(pipe -> assertThat(pipe.getProductId()).isEqualTo(fixture.productId()));
+
+        var segments = entityManager.createQuery(
+                        "select s.id from PipelineSegment s where s.pipeline.pipelineSystem.id = :id", Long.class)
+                .setParameter("id", fixture.systemId()).getResultList();
+        assertThat(segments).containsExactlyInAnyOrderElementsOf(
+                fixture.edges().stream().map(PersistedEdge::segmentId).toList());
+
+        var connections = entityManager.createQuery(
+                        "select c from TopologyConnection c where c.pipelineSystem.id = :id order by c.code",
+                        TopologyConnection.class)
+                .setParameter("id", fixture.systemId()).getResultList();
+        assertThat(connections).extracting(PersistedEdge::from).containsExactlyElementsOf(fixture.edges());
+        assertThat(connections).allSatisfy(edge -> assertThat(edge.getPipelineSegment().getPipeline()
+                .getPipelineSystem().getId()).isEqualTo(fixture.systemId()));
+        var nodeIds = connections.stream()
+                .flatMap(edge -> Stream.of(edge.getFromTopologyNode().getId(), edge.getToTopologyNode().getId()))
+                .distinct().toList();
+        assertThat(nodeIds).containsExactlyInAnyOrderElementsOf(fixture.nodeIds());
+
+        var members = entityManager.createQuery(
+                        "select m.facilityId from PipelineSystemFacility m where m.pipelineSystem.id = :id", Long.class)
+                .setParameter("id", fixture.systemId()).getResultList();
+        assertThat(members).containsExactlyInAnyOrderElementsOf(fixture.networkFacilityIds());
+        var root = entityManager.find(Facility.class, fixture.facilityIds().get(0));
+        var second = entityManager.find(Facility.class, fixture.facilityIds().get(1));
+        assertThat(root.getParentFacility()).isNull();
+        if (fixture.networkFacilityIds().size() == 1) {
+            assertThat(second.getParentFacility().getId()).isEqualTo(root.getId());
+        } else {
+            assertThat(second.getParentFacility()).isNull();
+        }
+
+        var products = entityManager.createQuery(
+                        "select fp from FacilityProduct fp where fp.facility.id in :ids", FacilityProduct.class)
+                .setParameter("ids", fixture.facilityIds()).getResultList();
+        assertThat(products).singleElement().satisfies(assignment -> {
+            assertThat(assignment.getFacility().getId()).isEqualTo(fixture.productFacilityId());
+            assertThat(assignment.getProductId()).isEqualTo(fixture.productId());
+        });
+
+        var installations = entityManager.createQuery(
+                        "select i from EquipmentInstallation i where i.facility.id in :ids", EquipmentInstallation.class)
+                .setParameter("ids", fixture.facilityIds()).getResultList();
+        assertThat(installations).singleElement().satisfies(installation -> {
+            assertThat(installation.getFacility().getId()).isEqualTo(second.getId());
+            var equipment = installation.getEquipment();
+            assertThat(equipment.getId()).isEqualTo(fixture.equipmentId());
+            assertThat(equipment.getEquipmentType().getId()).isEqualTo(fixture.equipmentTypeId());
+            assertThat(equipment.getManufacturerPartyId()).isEqualTo(fixture.manufacturerId());
+            assertThat(equipment.getModelNumber()).isEqualTo(fixture.modelNumber());
+            if (fixture.equipmentModelId() == null) {
+                assertThat(equipment.getEquipmentModel()).isNull();
+            } else {
+                assertThat(equipment.getEquipmentModel().getId()).isEqualTo(fixture.equipmentModelId());
+            }
+        });
+        return connections;
     }
 
     @Test
