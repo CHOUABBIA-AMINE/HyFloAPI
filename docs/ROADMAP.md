@@ -1778,7 +1778,7 @@ Owner explicitly selected Option A and continued with Next/continue. This supers
 | DM-C4 | Operation: telemetry, monitoring, planning, custody, documents, reporting | COMPLETED — Build #110 passed for persistence |
 | DM-C5 | Safety: alarm, incident, integrity, leakdetection, hse | COMPLETED — Build #113 passed for persistence |
 | DM-C6 | Intelligence: analytics, risk, simulation data contracts only | COMPLETED — Build #116 passed for persistence |
-| DM-REV | Global ownership, relationships, schema and dependency consistency review | PLANNED — unselected, task proposals registered |
+| DM-REV | Global ownership, relationships, schema and dependency consistency review | IN PROGRESS — DM-REV-01 design record submitted |
 | Vertical development | Usable authorized business workflows through application and REST | PLANNED — after horizontal acceptance |
 | Optimization / production preparation | Separately selected performance, migration and operational readiness | DEFERRED |
 
@@ -4563,7 +4563,7 @@ This registration updates `docs/ROADMAP.md` only, with zero creates and deletes.
 
 | Task ID | Dependency | Circle(s) | Priority | Status | Review issues |
 |---|---|---|---|---|---|
-| DM-REV-01 | C1–C6 acceptance and explicit owner selection | C1–C6 | P0 | Planned | Decisions on 1–26 |
+| DM-REV-01 | C1–C6 acceptance and explicit owner selection | C1–C6 | P0 | In progress — CI pending | Decisions on 1–26 |
 | DM-REV-02 | DM-REV-01 | C1, C3–C6 | P0 | Proposed | 1–5 |
 | DM-REV-03 | DM-REV-01 and applicable DM-REV-02 catalog and target decisions | C1–C6 | P0 | Proposed | 6–8, 13 |
 | DM-REV-04 | DM-REV-01 and applicable DM-REV-03 reference rules | C1–C5 | P1 | Proposed | 9–12 |
@@ -4638,3 +4638,234 @@ Acceptance: source, owner and units or scale are documented where supported. Tes
 14. Correct the known C4/C5 correlation type discrepancies in diagrams. Reconcile class diagrams and inventories with actual types, optionality, cardinality, keys and owner references.
 
 Acceptance: all 26 decisions trace to current evidence, with synthetic MySQL and exact-SHA CI evidence for selected corrections. Deferred work retains an owner and rationale. Record remaining gates for vertical development. This registration authorizes no solver, production migration, release or deployment.
+
+### DM-REV-01 cross-circle design decision record — 2026-11-29
+
+Status: IN PROGRESS — documentation submitted for exact-SHA hosted acceptance. Owner selected DM-REV-01. Baseline `30fe97c93ee71c0dfcc31509744ff66c53909711`, parent `809470cb47c3f7f9839c363df8bb1d18714b43a9`, tree `949077762a22282e1b7d138c75884ec6b3dba030`. [HyFloAPI Build #118 attempt 1](https://github.com/CHOUABBIA-AMINE/HyFloAPI/actions/runs/46251223787) passed mandatory verify. Optional security scan skipped. C1–C6 persistence acceptance remains the baseline.
+
+Scope: update `docs/ROADMAP.md` only. Zero creates and deletes. Commit `docs(roadmap): record DM-REV cross-circle design decisions`. The dispositions below are technical proposals supported by the audited baseline. Statements requiring owner decisions remain pending. The diagrams show affected relationships. Dashed links denote proposed or logical evidence references.
+
+#### Decision register
+
+| Issue | Accountable owner | Affected consumers | Disposition | Decision or unresolved question | Baseline evidence |
+|---|---|---|---|---|---|
+| 1 | Reference | Telemetry, Integrity, Monitoring, Planning, Custody, Analytics, Simulation | Design decision | Keep MeasurementDomain, MeasurementUnit and MeasurementMetric distinct. A domain supplies a quantity kind, a unit represents a value, and a metric describes an observation or comparison. A point or subject supplies location. | Architecture reference and Telemetry mappings |
+| 2 | Reference, with Telemetry as current owner | Telemetry, Integrity, Monitoring, Planning, Custody, Analytics | Schema proposal requiring approval | Move MeasurementMetric with its identity and immutable code. Replace metricCode with measurementMetricId only where an approved mapping proves equivalent meaning. Scope-generic Simulation boundary quantity codes keep their technical role and use an explicit mapping where needed. | T_40_01_07, DefectMeasurement, five metricCode consumers |
+| 3 | Reference for dimensions and fixed conversion rules, each consuming owner for use | Telemetry, Monitoring, Planning, Custody, Analytics, Simulation | Owner validation and contract | Preserve original value/unit/basis. Require compatible domains and a complete standard reference-condition pair. Use Pa absolute and K in the proposed shared calculation contract. Convert fixed bar/Pa units at the consumer boundary. Change gauge/absolute or actual/standard basis only with qualified inputs. Preserve historical representations and do not silently reinterpret values. | TrustedTelemetryReading and AnalyticsMetricValue reference fields |
+| 4 | Reference, with Telemetry as current owner | Telemetry, Planning | Schema proposal requiring approval | Move OperationType where existing Planning references mean the same thing. Preserve current IDs and codes. Leave owner-specific classifications and permissions with their owners. Admit additional shared catalogs only when ownership, meaning and lifecycle match. | T_40_01_06 and ForecastSeries.operationTypeId |
+| 5 | Engineering | Alarm, Incident, HSE, Risk, Analytics and other users of Engineering subjects | Owner validation and contract | One published Engineering target-kind vocabulary. Each consumer retains its permitted kinds. Engineering validates target identity and exact revision membership. Preserve existing accepted kinds and their meaning. | Repeated engineering target predicates in Safety and Intelligence |
+| 6 | Each declaring module | All circles | Mapping proposal requiring approval | Preserve all 224 Long primary keys. Normalize genuine primitive internal references to boxed Long in the approved set, including embedded fields if applicable. Preserve NOT NULL, positive-value guards and optionality. Keep opaque identifiers separate. | Source audit: 224 PKs, 12 directly declared primitive reference fields |
+| 7 | Coordination, with Platform/Identity and source owners | Workflow, Audit, Notification, Integration, Operation, Safety, Intelligence | Contract and one unresolved decision | Keep correlation, manifest and external message keys opaque. Propose a shared maximum 160 characters for new cross-circle trace keys after checking compatibility. Existing evidence stays byte-exact. Inspect actual notification producers before deciding whether sourceEventId is an internal typed reference or an opaque sourceEventKey. | NotificationRequest and differing correlation column lengths |
+| 8 | Every reference target owner, with the referencing owner | All circles | Schema and owner validation | Classify targets by kind, owner, nullability and deletion policy. Select named restrictive physical FKs for stable single-owner relationships with a compatible lifecycle. Use typed owner resolution for polymorphic links. Preserve scalar cross-owner IDs and existing constraints. | 272 named mapped join columns, scalar references and User/Employee DB constraint |
+| 9 | Assets | Engineering and equipment consumers | Schema proposal requiring approval | EquipmentModel is the default authority for model number, manufacturer and type when linked. Exception: explicitly named as-marked identity or documented fallback for unidentified equipment. Require owner agreement on that exception before dropping any equipment field. | Equipment validation and EquipmentModel fields |
+| 10 | Topology, with Party owning supplier identity | Engineering and supply history users | Retain relationship and validate | Keep pipeline-level supply and optional segment detail. The segment's owning pipeline governs membership. Preserve the existing mismatch rejection and distinct supplier/manufacturer roles. | PipelineSupplier constructor and two local links |
+| 11 | Telemetry | Monitoring, Custody, Safety, Analytics and Simulation | Retention decision required | Prefer deriving unchanged trusted payload fields from immutable raw evidence. Keep the qualified snapshot where approved retention or transformation requires it. Decide raw-read availability and qualified-value retention before removing any fields. Preserve qualification and attribution evidence. | TrustedTelemetryReading enforces equality to the raw payload |
+| 12 | Audit and Identity for events, Reporting and Infra for files | Evidence readers and report consumers | Retain historical evidence; contract clarification | Preserve actor/role/group snapshots, content hashes and revision references. Clarify report fileName as export name versus Infra originalName. Keep a distinct export name, otherwise derive it from File. | AuditEvent, RoleDefinitionEvent, GroupDefinitionEvent and ReportOutputArtifact |
+| 13 | Analytics and Planning | Planning, Monitoring | Exact source decision required | Planning retains adoption and adjustment, and Monitoring retains observed deviations. Choose a typed Analytics source contract carrying the exact artifact and run or revision. Confirm approved producer semantics before replacing ForecastSeries.analyticsResultId. | ForecastSeries.analyticsResultId and versioned Analytics outputs |
+| 14 | Each circle owner | All circles and documentation readers | Documentation correction | Update affected diagrams from actual nullable types, named keys, cardinalities and references. Include the C4/C5 correlation String(160) diagram discrepancies. Keep accepted physical mappings as evidence. | C4 and C5 design and implementation submissions |
+| 15 | Topology and Assets | Operation, Safety and Intelligence | Regression proof | Retain generic asset and topology configuration. Add evidence using two different synthetic network structures and equipment configurations. Site labels remain fixture data. | Production entity scan and GZ2 test fixture |
+| 16 | Topology and Assets | Facility, Product and operational planning users | Separate use-case decision | Keep physical containment in parentFacility. Register a separate typed process, feed or service link only after a real relationship and its lifecycle have been confirmed. | C3 processing-plant and production-field disposition |
+| 17 | Reference for product identity; Topology/Operation for assignments | Custody, Analytics and Simulation | Regression proof and optional extensions | Keep Product as shared identity, prove gas and liquid portability, and leave effective-dated assignment, batching, composition, and property revisions to selected needs. Existing single product links retain their current semantics. | Product, Pipeline and PipelineSystem mappings |
+| 18 | Engineering and Assets | Integrity, Safety and Simulation | Deferred by use case | Retain generic facilities and configurable attributes. Record typed nodes, survey/installed-unit characteristics, condition history, maintenance plans, spares and performance curves for targeted future design when required. | C3 recorded deferrals |
+| 19 | Topology and Infra, with each source owner | Safety, Analytics, Reporting, Simulation | Owner validation and contract | Resolve exact owner record and published revision, retrieve snapshot/file, verify content hash and subject membership. Pin the source lineage and keep retrieval failure explicit. | TopologyRevision snapshotFileId and evidence references |
+| 20 | Telemetry | Monitoring, Custody, Alarm, Leak Detection, Analytics, Simulation | Owner validation | Check the relevant persisted assessment authorizes the intended purpose and belongs to the reading and scope. Reject missing, rejected, mismatched or ineligible evidence. | TrustedTelemetryReading and TelemetryQualityAssessment |
+| 21 | Workflow and authorizing business owner | Topology, Planning, Safety and Risk | Owner validation | Verify target kind, ID, exact revision, decision and actor authority within the relevant owner transaction. Retain independent approvals where required. A generic Workflow instance ID supplies a lookup key. | WorkflowInstance target revision and publication/approval fields |
+| 22 | Planning, Custody and each source owner | Operation and its authorized consumers | Owner transactions; execution deferred | Enforce cross-row eligibility and completeness in owning transactions. Custody conversion requires method, basis and source evidence. Report execution and other workflow execution remain separate selections. | C4 deferred admission, conversion and workflow checks |
+| 23 | Simulation, with Engineering and Telemetry as source owners | Analytics, Planning and later engine adapters | Owner validation; computation deferred | Check complete manifest, revision membership, qualification and measurement basis. Reject duplicate steady node/quantity pairs and invalid transient timing during admission. Keep scenario version, input, run, result and validation evidence separately traceable. | C6 SimulationInputSnapshot, SimulationBoundaryCondition and evidence classes |
+| 24 | Integrity, HSE and Risk by fact meaning | Engineering, Safety and Risk | Historical classification decision | Route observed corrosion to Integrity, environmental exposure to HSE where applicable, and method-derived criticality to Risk. Keep unresolved legacy meanings and source scales in evidence pending owner confirmation. | C3/C5 environmental sensitivity, corrosion index and criticality dispositions |
+| 25 | Incident/Safety evidence owner | Risk and Analytics | Retain unqualified history and validate use | Keep source values and uncertainty. Assign units and basis only with evidence. Block quantitative comparisons until the value is qualified. | C5 historical impact-unit disposition |
+| 26 | Risk | Safety and authorized risk consumers | Owner validation and contract | Pin matrix, cell, method revision and predecessor. Allow direct comparison when semantics match or an approved mapping establishes comparability. Preserve both results separately otherwise. | C6 RiskMatrixVersion, RiskMatrixCell and residual assessments |
+
+#### Proposed class diagrams by circle
+
+##### C1
+
+Proposed Reference catalog relationships after ownership approval.
+
+```mermaid
+classDiagram
+direction TB
+class MeasurementDomain
+class MeasurementUnit
+class MeasurementMetric
+class OperationType
+MeasurementDomain "1" <-- "0..*" MeasurementUnit : domain
+MeasurementDomain "0..1" <-- "0..*" MeasurementMetric : numeric metric domain
+```
+
+##### C2
+
+Workflow binds authorized actions to exact targets.
+
+```mermaid
+classDiagram
+direction TB
+class WorkflowDefinition
+class WorkflowInstance
+class WorkflowStateHistory
+class NotificationRequest
+class AuditEvent
+WorkflowDefinition "1" <-- "0..*" WorkflowInstance : pinned definition
+WorkflowInstance "1" <-- "0..*" WorkflowStateHistory : accountable event
+NotificationRequest ..> WorkflowStateHistory : proposed typed source when applicable
+AuditEvent ..> WorkflowInstance : typed target when applicable
+```
+
+##### C3
+
+Engineering ownership and authoritative linked equipment facts. A distinct process link awaits confirmation.
+
+```mermaid
+classDiagram
+direction TB
+class Pipeline
+class PipelineSegment
+class PipelineSupplier
+class Equipment
+class EquipmentModel
+class Facility
+Pipeline "1" <-- "0..*" PipelineSegment : parent pipeline
+Pipeline "1" <-- "0..*" PipelineSupplier : supply scope
+PipelineSegment "0..1" <-- "0..*" PipelineSupplier : segment detail
+EquipmentModel "0..1" <-- "0..*" Equipment : linked model facts
+Facility "0..1" <-- "0..*" Facility : containment
+```
+
+##### C4
+
+Retain raw and qualification provenance. Qualified payload retention and Analytics adoption rules await confirmation.
+
+```mermaid
+classDiagram
+direction TB
+class TelemetryReading
+class TelemetryQualityAssessment
+class TrustedTelemetryReading
+class ForecastSeries
+class PlanRevision
+TelemetryReading "1" <-- "0..*" TelemetryQualityAssessment : source reading
+TelemetryReading "1" <-- "0..*" TrustedTelemetryReading : immutable source
+TelemetryQualityAssessment "1" <-- "0..1" TrustedTelemetryReading : recorded assessment
+PlanRevision ..> ForecastSeries : proposed adoption provenance where required
+```
+
+##### C5
+
+Module-owned Safety facts and explicit escalation links.
+
+```mermaid
+classDiagram
+direction TB
+class Alarm
+class Incident
+class DefectMeasurement
+class PipelineDefect
+class HseCase
+Alarm ..> Incident : explicit escalation provenance
+DefectMeasurement "0..*" --> "1" PipelineDefect : observed defect
+HseCase ..> Incident : scoped incident evidence
+```
+
+##### C6
+
+Versioned Risk and Simulation evidence.
+
+```mermaid
+classDiagram
+direction TB
+class RiskMatrixVersion
+class RiskMatrixCell
+class RiskAssessment
+class RiskDecision
+class SimulationScenarioVersion
+class SimulationInputSnapshot
+class SimulationRun
+class SimulationResult
+class SimulationValidationFinding
+RiskMatrixVersion "1" <-- "0..*" RiskMatrixCell : versioned cell
+RiskMatrixCell "1" <-- "0..*" RiskAssessment : assessed cell
+RiskAssessment "1" <-- "0..*" RiskDecision : recorded rationale
+RiskAssessment "0..1" <-- "0..*" RiskAssessment : predecessor
+SimulationScenarioVersion "1" <-- "0..*" SimulationInputSnapshot : scenario revision
+SimulationInputSnapshot "1" <-- "0..*" SimulationRun : pinned manifest
+SimulationRun "1" <-- "0..1" SimulationResult : recorded result
+SimulationResult "1" <-- "0..*" SimulationValidationFinding : result evidence
+```
+
+##### Cross-owner evidence and shared vocabulary
+
+```mermaid
+flowchart TB
+  Reference["Reference catalogs"] --> Telemetry["Telemetry records"]
+  Reference --> Analytics["Analytics datasets and runs"]
+  Reference --> Scenario["Simulation scenarios and manifests"]
+  Engineering["Engineering topology revision"] --> Safety["Safety records"]
+  Engineering --> Scenario
+  Telemetry --> Safety
+  Telemetry --> Analytics
+  Telemetry --> Scenario
+  Analytics --> Planning["Planning adoption"]
+  Safety --> Risk["Risk assessments"]
+  Workflow["Workflow decisions"] --> Risk
+  Workflow --> Safety
+  Workflow --> Planning
+  Infra["Infra files and hashes"] --> Analytics
+  Infra --> Scenario
+```
+
+Arrows show the source owner and consuming owner. Cross-owner scalar references resolve through published owner contracts. Workflow checks qualify the actor, target and exact revision.
+
+#### First proposed correction envelope
+
+Candidate: DM-REV-02, measurement and shared catalogs. Proposed commit `feat(reference): reconcile shared measurement and operation catalogs`. Before selection, confirm Reference ownership of MeasurementMetric and OperationType, approve source-to-metric equivalences and the unit/basis contract, and confirm publication of the shared Engineering target-kind vocabulary. No correction has owner approval yet. Record existing-row compatibility before replacing codes. Proposed approach preserves existing catalog IDs, codes and physical T_40_01_06 and T_40_01_07 table identifiers, documenting their new owner. A consumer code with no unique approved equivalent retains its current meaning pending resolution. Keep legacy representations available where needed for history. Runtime configuration covers shared metric and operation catalog rows. Unit physics, stable IDs, and per-consumer target eligibility remain enforced constraints.
+
+Candidate creates:
+
+- `src/main/java/dz/sh/hyflo/modules/foundation/reference/domain/model/MeasurementMetric.java`
+- `src/main/java/dz/sh/hyflo/modules/foundation/reference/infrastructure/persistence/repository/MeasurementMetricRepository.java`
+- `src/main/java/dz/sh/hyflo/modules/foundation/reference/domain/model/OperationType.java`
+- `src/main/java/dz/sh/hyflo/modules/foundation/reference/infrastructure/persistence/repository/OperationTypeRepository.java`
+- `src/main/java/dz/sh/hyflo/modules/foundation/reference/application/service/MeasurementReferenceService.java`
+- `src/main/java/dz/sh/hyflo/modules/engineering/topology/application/contract/EngineeringTargetKind.java`
+- `src/test/java/dz/sh/hyflo/MeasurementReferenceTest.java`
+
+Candidate updates:
+
+- `src/main/java/dz/sh/hyflo/modules/intelligence/analytics/domain/model/AnalyticsMetricValue.java`
+- `src/main/java/dz/sh/hyflo/modules/operation/custody/domain/model/CustodyMeasurementSnapshot.java`
+- `src/main/java/dz/sh/hyflo/modules/operation/custody/domain/model/CustodyQualitySample.java`
+- `src/main/java/dz/sh/hyflo/modules/operation/monitoring/domain/model/MonitoringRule.java`
+- `src/main/java/dz/sh/hyflo/modules/operation/planning/domain/model/PlanTarget.java`
+- `src/main/java/dz/sh/hyflo/modules/operation/telemetry/domain/model/TelemetryPoint.java`
+- `src/main/java/dz/sh/hyflo/modules/operation/telemetry/domain/model/TelemetryReading.java`
+- `src/main/java/dz/sh/hyflo/modules/operation/planning/domain/model/ForecastSeries.java`
+- `src/main/java/dz/sh/hyflo/modules/safety/integrity/domain/model/DefectMeasurement.java`
+- `src/main/java/dz/sh/hyflo/modules/intelligence/simulation/domain/model/SimulationBoundaryCondition.java`
+- `src/main/java/dz/sh/hyflo/modules/intelligence/analytics/domain/model/AnalyticsInsight.java`
+- `src/main/java/dz/sh/hyflo/modules/intelligence/risk/domain/model/RiskAssessment.java`
+- `src/main/java/dz/sh/hyflo/modules/safety/alarm/domain/model/Alarm.java`
+- `src/main/java/dz/sh/hyflo/modules/safety/hse/domain/model/HseCase.java`
+- `src/main/java/dz/sh/hyflo/modules/safety/hse/domain/model/PermitToWork.java`
+- `src/main/java/dz/sh/hyflo/modules/safety/incident/domain/model/Incident.java`
+- `src/main/java/dz/sh/hyflo/modules/safety/incident/domain/model/IncidentImpact.java`
+- `src/test/java/dz/sh/hyflo/HyFloApiIT.java`
+- `src/test/java/dz/sh/hyflo/OperationModelTest.java`
+- `src/test/java/dz/sh/hyflo/OperationPersistenceIT.java`
+- `src/test/java/dz/sh/hyflo/SafetyModelTest.java`
+- `src/test/java/dz/sh/hyflo/SafetyPersistenceIT.java`
+- `src/test/java/dz/sh/hyflo/IntelligenceModelTest.java`
+- `src/test/java/dz/sh/hyflo/IntelligencePersistenceIT.java`
+- `docs/ARCHITECTURE.md`
+- `docs/MODULES.md`
+- `docs/ROADMAP.md`
+
+Candidate deletes after moves:
+
+- `src/main/java/dz/sh/hyflo/modules/operation/telemetry/domain/model/MeasurementMetric.java`
+- `src/main/java/dz/sh/hyflo/modules/operation/telemetry/infrastructure/persistence/repository/MeasurementMetricRepository.java`
+- `src/main/java/dz/sh/hyflo/modules/operation/telemetry/domain/model/OperationType.java`
+- `src/main/java/dz/sh/hyflo/modules/operation/telemetry/infrastructure/persistence/repository/OperationTypeRepository.java`
+
+Acceptance proposal: one Reference-owned definition per shared metric and operation type, identity preserved, consumer IDs matched against approved meaning, supported unit/basis conversions preserve original evidence, wrong domains and incomplete basis reject, and the Engineering vocabulary preserves each module's current eligibility subset. Use existing Reference, Operation, Safety and Intelligence model/MySQL fixtures and focused measurement cases. Verify named keys, FK compatibility and preserved physical identifiers on synthetic MySQL 8.4, followed by exact-SHA Java 25 Maven clean verify. Cross-owner FK rollout remains DM-REV-03. Defer operational admission workflows, seeds, production migration, solver and deployment.
+
+Remaining decisions for later tasks: notification source-event semantics, exact ForecastSeries source, equipment identity fallback, qualified telemetry retention, report export naming, need for a facility process link, and unresolved historical field meanings. DM-REV-02 remains the next proposed correction after DM-REV-01 acceptance and owner approval of its envelope.
