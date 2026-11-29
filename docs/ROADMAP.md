@@ -5122,3 +5122,44 @@ DM-REV-04: BLOCKED for source implementation. DM-REV-01 and applicable DM-REV-03
 Before source mutation, record equipment fallback, telemetry retention and export-name dispositions, confirm supplier-integrity scope, and register exact create/update/delete paths, test methods, commit message and compatibility rules. Keep audit and historical evidence intact. Run the selected acceptance cases on synthetic MySQL 8.4 with exact-SHA hosted verification. No production migration or live data is selected.
 
 Acceptance/preflight publication: append to `docs/ROADMAP.md` only (0 creates, 1 update, 0 deletes). Commit `docs(roadmap): record DM-REV-03 acceptance and DM-REV-04 preflight`. Verify evidence and append-only scope, then stop after observing the exact documentation SHA's build startup.
+
+
+### DM-REV-04 implementation registration - 2026-11-29
+
+Status: IN PROGRESS - implementation envelope registered, with source implementation gated on this registration's exact-SHA build and a subsequent Next. The owner repeated Next after the four proposed defaults were presented. This selects the registration stage using those defaults. DM-REV-03 remains accepted. Baseline `35ad15c7e43d4233132393f3497c62bce8fbc4ff`, parent `7820c4e10f76de4001702a5ba8251cc5bfbc5dca`, tree `206c181be324abc2a863cbc010a0be045ad9a884`. [HyFloAPI Build #128](https://github.com/CHOUABBIA-AMINE/HyFloAPI/actions/runs/46274589483) passed mandatory verify on that baseline. Optional security scan skipped.
+
+| Issue | Registered implementation contract |
+|---|---|
+| 9 - Assets | For linked Equipment, derive canonical model number, manufacturer ID and type from the exact associated EquipmentModel. Preserve the constructor signature. Preserve the current type identity check and the manufacturer guard, and reject a supplied non-null model number that differs from the model number using exact string equality. New linked instances store null in optional F_05/F_09 fallback columns, while F_11 remains a required, constructor-validated mirror for the existing FK. Unlinked instances retain the supplied optional model number and manufacturer ID and required type. Separate these by behavior using explicit existing getters. Legacy linked fallback values remain stored, with reads resolving canonical facts from EquipmentModel. Preserve physical mappings, F_11/F_12 named FKs, lifecycle, chronology and serial/batch evidence. |
+| 10 - Topology | Preserve the existing PipelineSupplier constructor membership check and the two named keys. Test the existing domain guard and verify whole-pipeline and segment-level supplier readback. Supplier Party identity remains distinct from model/equipment manufacturer identity. A database composite membership key and Party FK are outside this envelope. |
+| 11 - Telemetry | Retain the immutable qualified snapshot, exact original value/unit/basis and reference conditions, raw-reading and assessment links, qualification time and attribution. The snapshot remains retained while full-period raw-read availability is unconfirmed. Do not introduce new transformation or retention policies. Exercise existing invariants and prove persisted evidence readback. |
+| 12 - Reporting, Infra, Audit and Identity | Rename the Reporting Java field to exportFileName and provide getExportFileName. Retain getFileName as a compatibility delegate for existing Java callers. Keep T_40_06_09.F_02 required, immutable and 160 characters, with its existing validation and constructor parameter position. Preserve File.originalName under Infra, exact hash and file/document/run lineage. Keep existing audit and identity proof and evidence fields. |
+
+Registration publication: append only to `docs/ROADMAP.md` (0 creates, 1 update, 0 deletes). Commit `docs(roadmap): register DM-REV-04 evidence preservation envelope`. This stage validates scope and roadmap preservation. Stop after observing the exact registration SHA's build startup.
+
+#### DM-REV-04 implementation allowlist
+
+Commit `feat(data): reconcile equipment facts and preserve evidence`. 0 creates, 8 updates, 0 deletes. Update only the following paths.
+
+- `docs/ROADMAP.md` - append submission and exact validation evidence.
+- `docs/ARCHITECTURE.md` - record canonical Equipment access and unlinked fallback, the F_11 compatibility mirror, domain-only supplier membership, retained telemetry snapshot and export filename ownership. Update the Reporting inventory's logical field name and keep physical inventories accurate.
+- `src/main/java/dz/sh/hyflo/modules/engineering/assets/domain/model/Equipment.java` - implement the linked authority and fallback contract.
+- `src/main/java/dz/sh/hyflo/modules/operation/reporting/domain/model/ReportOutputArtifact.java` - implement explicit export naming and compatibility access.
+- `src/test/java/dz/sh/hyflo/EngineeringModelTest.java` - verify linked authority, unlinked fallback and supplier membership.
+- `src/test/java/dz/sh/hyflo/EngineeringPersistenceIT.java` - verify linked/unlinked persisted equipment and pipeline/segment supplier evidence.
+- `src/test/java/dz/sh/hyflo/OperationModelTest.java` - verify export name contract and retain telemetry qualification rejections.
+- `src/test/java/dz/sh/hyflo/OperationPersistenceIT.java` - verify distinct persisted report/file names and trusted evidence readback.
+
+#### DM-REV-04 acceptance
+
+| Exact case | Required evidence |
+|---|---|
+| `EngineeringModelTest.enforcesRegisteredEngineeringInvariants` | Linked equipment reads model number, manufacturer and type from its exact model with matching or omitted optional claims. Reject a conflicting model number, manufacturer or type. Unlinked equipment reads its own supplied fallback and preserves optional nulls. Accept supplier construction for a whole pipeline and for a segment of that pipeline. Reject a segment of a second pipeline while preserving existing checks. |
+| `EngineeringPersistenceIT.roundTripsSyntheticEngineeringRecords` | Flush, clear and reload linked and unlinked Equipment on MySQL 8.4. Verify canonical linked getters and unlinked fallback. Query linked F_05/F_09 for null and F_11/F_12 for exact IDs. Verify whole-pipeline supply with null segment and segment supply with the exact parent link, Party, contract and batch evidence. Use distinct supplier and manufacturer Party IDs. |
+| `EngineeringPersistenceIT.mapsEveryEngineeringTableConstraintAndOwnerRepository` | Preserve exact existing tables, columns, requiredness, named keys and owner repositories. |
+| `OperationModelTest.enforcesRegisteredOperationInvariants` | Export name round-trips in the model and both accessors agree. Preserve exact nonblank input up to 160 characters and reject blank or 161 characters. Retain raw value, unit, time and mismatched assessment rejection coverage. |
+| `OperationPersistenceIT.roundTripsAllOperationModelsUsingSyntheticEvidence` | Persist a synthetic Infra File with originalName distinct from the report export name. After flush/clear verify both names, file/document/run identity and content hash. Read back the exact qualified Telemetry payload, unit, basis, applicable reference conditions and raw/assessment links. Use a synthetic standard-volume reading to verify the condition pair if the existing pressure fixture cannot prove it. Retain pre-existing Operation and forecast assertions. |
+| Existing evidence suites | Require `CoordinationPersistenceIT.roundTripsSyntheticRecordsAcrossAllFiveOwners`, `IdentityBootstrapIT.managesRoleLifecycleWithLiveAuthorityAndAtomicEvidence` and `IdentityBootstrapIT.consultsAuthorizedSecurityHistoryWithoutDisclosingOtherScopes` to pass alongside the full existing suites. |
+| Hosted gate | Require `HyFloAPI Build` on the exact implementation SHA using Java 25 Maven clean verify, Surefire and Failsafe with real isolated MySQL 8.4, zero failures/errors/skips, and mandatory report/SBOM/JAR evidence. Confirm the registered named cases are present in the reports. |
+
+Equipment linking and fallback data remain owner-configured. The qualified snapshot and report export name keep their owner-specific meanings. Schema migrations, FK expansion, raw retention policy, new external APIs, deployment, and DM-REV-05 are outside this implementation.
