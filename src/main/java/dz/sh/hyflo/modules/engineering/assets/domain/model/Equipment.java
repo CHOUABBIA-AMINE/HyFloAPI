@@ -140,18 +140,34 @@ public class Equipment {
         if (equipmentModel != null && manufacturerPartyId != null && !manufacturerPartyId.equals(equipmentModel.getManufacturerPartyId())) {
             throw new IllegalArgumentException("Equipment manufacturer disagrees with model");
         }
+        if (equipmentModel != null && modelNumber != null
+                && !modelNumber.equals(equipmentModel.getModelNumber())) {
+            throw new IllegalArgumentException("Equipment model number disagrees with model");
+        }
         this.code = code;
         this.name = name;
         this.serialNumber = serialNumber;
         this.batchNumber = batchNumber;
-        this.modelNumber = modelNumber;
+        this.modelNumber = equipmentModel == null ? modelNumber : null;
         this.manufacturingDate = manufacturingDate;
         this.decommissioningDate = decommissioningDate;
         this.retirementDate = retirementDate;
-        this.manufacturerPartyId = manufacturerPartyId;
+        this.manufacturerPartyId = equipmentModel == null ? manufacturerPartyId : null;
         this.ownerOrganizationUnitId = ownerOrganizationUnitId;
         this.equipmentType = equipmentType;
         this.equipmentModel = equipmentModel;
         this.assetStatus = assetStatus;
+    }
+
+    public String getModelNumber() {
+        return equipmentModel == null ? modelNumber : equipmentModel.getModelNumber();
+    }
+
+    public Long getManufacturerPartyId() {
+        return equipmentModel == null ? manufacturerPartyId : equipmentModel.getManufacturerPartyId();
+    }
+
+    public EquipmentType getEquipmentType() {
+        return equipmentModel == null ? equipmentType : equipmentModel.getEquipmentType();
     }
 }

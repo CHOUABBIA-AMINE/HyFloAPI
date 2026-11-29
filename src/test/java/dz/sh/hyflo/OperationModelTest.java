@@ -141,7 +141,17 @@ class OperationModelTest {
         var reportParameterValue = new ReportParameterValue(null, d("10"), null, null, null, reportRequest, reportParameterDefinition);
         var reportRun = new ReportRun(1, NOW.plusSeconds(3), NOW.plusSeconds(4), NOW.plusSeconds(10), null, null, 1L, reportRequest, runStatus);
         var reportInputSnapshot = new ReportInputSnapshot("Synthetic sourceModule", "SYNTHETIC_REPORTINPUTSNAPSHOT", null, "a".repeat(64), NOW.plusSeconds(5), 1L, null, reportRun);
-        var reportOutputArtifact = new ReportOutputArtifact("SYNTHETIC_REPORTOUTPUTARTIFACT", "Synthetic fileName", "a".repeat(64), NOW.plusSeconds(8), END, 1L, 1L, reportRun);
+        String exportName = " " + "Export".repeat(26) + ".x ";
+        var reportOutputArtifact = new ReportOutputArtifact("SYNTHETIC_REPORTOUTPUTARTIFACT", exportName,
+                "a".repeat(64), NOW.plusSeconds(8), END, 1L, 1L, reportRun);
+        assertThat(exportName).hasSize(160);
+        assertThat(reportOutputArtifact.getExportFileName()).isEqualTo(exportName);
+        assertThat(reportOutputArtifact.getFileName()).isEqualTo(exportName);
+        for (String invalid : java.util.List.of(" ", exportName + "x")) {
+            assertThatIllegalArgumentException().isThrownBy(() -> new ReportOutputArtifact(
+                    "SYNTHETIC_REPORTOUTPUTARTIFACT", invalid, "a".repeat(64), NOW.plusSeconds(8),
+                    END, 1L, 1L, reportRun));
+        }
         var otherSource = new DataSource("OTHER_SOURCE", null, null, "Synthetic DataSource", null, null, null, true, 1L, null, readingSourceNature);
         var otherBatch = new TelemetryIngestionBatch("batch-1", NOW, NOW.plusSeconds(300), 1, 1, 0, 0, 0, null, otherSource);
         assertThat(telemetryPoint.getMeasurementMetricId()).isEqualTo(1L);

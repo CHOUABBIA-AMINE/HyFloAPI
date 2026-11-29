@@ -51,7 +51,7 @@ public class ReportOutputArtifact {
     @Size(max = 160)
     @NotBlank
     @Column(name = "F_02", nullable = false, updatable = false, length = 160)
-    private String fileName;
+    private String exportFileName;
 
     @Size(max = 64)
     @NotBlank
@@ -74,7 +74,7 @@ public class ReportOutputArtifact {
     @JoinColumn(name = "F_08", referencedColumnName = "F_00", nullable = false, updatable = false, foreignKey = @ForeignKey(name = "T_40_06_09_FK_01"))
     private ReportRun reportRun;
 
-    public ReportOutputArtifact(String formatCode, String fileName, String contentHash, Instant generatedAt, Instant expiresAt, Long fileId, Long documentVersionId, ReportRun reportRun) {
+    public ReportOutputArtifact(String formatCode, String exportFileName, String contentHash, Instant generatedAt, Instant expiresAt, Long fileId, Long documentVersionId, ReportRun reportRun) {
         if (formatCode != null) {
             formatCode = formatCode.strip().toUpperCase(Locale.ROOT);
         }
@@ -84,8 +84,8 @@ public class ReportOutputArtifact {
         if (formatCode != null && !formatCode.matches("[A-Z][A-Z0-9_.-]{0,63}")) {
             throw new IllegalArgumentException("Invalid stable formatCode");
         }
-        if (fileName == null || (fileName.isBlank() || fileName.length() > 160)) {
-            throw new IllegalArgumentException("Invalid fileName");
+        if (exportFileName == null || (exportFileName.isBlank() || exportFileName.length() > 160)) {
+            throw new IllegalArgumentException("Invalid exportFileName");
         }
         if (contentHash == null || (contentHash.isBlank() || contentHash.length() > 64)) {
             throw new IllegalArgumentException("Invalid contentHash");
@@ -112,12 +112,17 @@ public class ReportOutputArtifact {
             throw new IllegalArgumentException("Invalid order: generatedAt / expiresAt");
         }
         this.formatCode = formatCode;
-        this.fileName = fileName;
+        this.exportFileName = exportFileName;
         this.contentHash = contentHash;
         this.generatedAt = generatedAt;
         this.expiresAt = expiresAt;
         this.fileId = fileId;
         this.documentVersionId = documentVersionId;
         this.reportRun = reportRun;
+    }
+
+    /** Compatibility accessor for the report export name. */
+    public String getFileName() {
+        return getExportFileName();
     }
 }

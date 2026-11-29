@@ -234,8 +234,22 @@ class EngineeringPersistenceIT {
         entityManager.persist(secondNode);
         var topologyConnection = new TopologyConnection("SYNTHETIC_TOPOLOGYCONNECTION", d("100"), 1L, pipelineSystem, topologyNode, secondNode, pipelineSegment, connectionType, flowDirection, operationalStatus);
         entityManager.persist(topologyConnection);
-        var pipelineSupplier = new PipelineSupplier(DAY, null, "BATCH-1", 1L, pipeline, pipelineSegment);
+        var partyType = new PartyType("SYNTHETIC_PARTYTYPE", null, null, "Synthetic PartyType", true);
+        entityManager.persist(partyType);
+        var partyStatus = new PartyStatus("SYNTHETIC_PARTYSTATUS", null, null, "Synthetic PartyStatus", true);
+        entityManager.persist(partyStatus);
+        var partyRole = new PartyRole("SYNTHETIC_PARTYROLE", null, null, "Synthetic PartyRole", true);
+        entityManager.persist(partyRole);
+        var party = new Party("SYNTHETIC_PARTY", "Synthetic legalName", null, "SYNTHETIC", null, null, 1L, partyType, partyStatus);
+        entityManager.persist(party);
+        var manufacturer = new Party("SYNTHETIC_MANUFACTURER", "Synthetic manufacturer", null,
+                null, null, null, 1L, partyType, partyStatus);
+        entityManager.persist(manufacturer);
+        var pipelineSupplier = new PipelineSupplier(DAY, "SEGMENT-CONTRACT", "BATCH-1", party.getId(), pipeline, pipelineSegment);
         entityManager.persist(pipelineSupplier);
+        var wholePipelineSupplier = new PipelineSupplier(DAY, "PIPELINE-CONTRACT", "BATCH-2",
+                party.getId(), pipeline, null);
+        entityManager.persist(wholePipelineSupplier);
         var pipelineSystemFacility = new PipelineSystemFacility(1L, pipelineSystem);
         entityManager.persist(pipelineSystemFacility);
         var topologyRevision = new TopologyRevision(1, "a".repeat(64), NOW, 1L, 1L, 1L, pipelineSystem);
@@ -248,10 +262,13 @@ class EngineeringPersistenceIT {
         entityManager.persist(assetStatus);
         var facility = new Facility("SYNTHETIC_FACILITY", "Synthetic name", d("100"), DAY, DAY.plusDays(1), null, null, 1L, 1L, 1L, 1L, facilityType, assetStatus, null);
         entityManager.persist(facility);
-        var equipmentModel = new EquipmentModel("SYNTHETIC_EQUIPMENTMODEL", "Synthetic name", "MODEL-1", null, 1L, equipmentType);
+        var equipmentModel = new EquipmentModel("SYNTHETIC_EQUIPMENTMODEL", "Synthetic name", "MODEL-1", null, manufacturer.getId(), equipmentType);
         entityManager.persist(equipmentModel);
-        var equipment = new Equipment("SYNTHETIC_EQUIPMENT", "Synthetic name", "SERIAL-1", null, "MODEL-1", DAY, null, null, 1L, 1L, equipmentType, equipmentModel, assetStatus);
+        var equipment = new Equipment("SYNTHETIC_EQUIPMENT", "Synthetic name", "SERIAL-1", null, "MODEL-1", DAY, null, null, manufacturer.getId(), 1L, equipmentType, equipmentModel, assetStatus);
         entityManager.persist(equipment);
+        var unlinkedEquipment = new Equipment("UNLINKED_EQUIPMENT", "Unlinked equipment", null, null,
+                "FALLBACK", DAY, null, null, manufacturer.getId(), 1L, equipmentType, null, assetStatus);
+        entityManager.persist(unlinkedEquipment);
         var equipmentInstallation = new EquipmentInstallation(DAY.plusDays(1), DAY.plusDays(2), null, 1L, null, null, equipment, facility);
         entityManager.persist(equipmentInstallation);
         var equipmentAttributeDefinition = new EquipmentAttributeDefinition("SYNTHETIC_EQUIPMENTATTRIBUTEDEFINITION", null, null, "Synthetic EquipmentAttributeDefinition", "NUMERIC", true, true, 1L, equipmentType);
@@ -266,14 +283,6 @@ class EngineeringPersistenceIT {
         entityManager.persist(facilityProduct);
         var facilityParty = new FacilityParty(1L, 1L, facility);
         entityManager.persist(facilityParty);
-        var partyType = new PartyType("SYNTHETIC_PARTYTYPE", null, null, "Synthetic PartyType", true);
-        entityManager.persist(partyType);
-        var partyStatus = new PartyStatus("SYNTHETIC_PARTYSTATUS", null, null, "Synthetic PartyStatus", true);
-        entityManager.persist(partyStatus);
-        var partyRole = new PartyRole("SYNTHETIC_PARTYROLE", null, null, "Synthetic PartyRole", true);
-        entityManager.persist(partyRole);
-        var party = new Party("SYNTHETIC_PARTY", "Synthetic legalName", null, "SYNTHETIC", null, null, 1L, partyType, partyStatus);
-        entityManager.persist(party);
         var partyRoleAssignment = new PartyRoleAssignment(DAY, DAY.plusYears(1), party, partyRole);
         entityManager.persist(partyRoleAssignment);
         var partyAddress = new PartyAddress("Synthetic address", null, true, null, null, party);
@@ -393,7 +402,33 @@ class EngineeringPersistenceIT {
         var savedPipeline = entityManager.find(Pipeline.class, pipelineId);
         assertThat(savedPipeline.getWallThicknessMm()).isEqualByComparingTo(d("10"));
         assertThat(savedPipeline.getConstructionMaterialId()).isEqualTo(1L);
-        assertThat(entityManager.find(PipelineSupplier.class, pipelineSupplierId).getPipelineSegment().getId()).isEqualTo(pipelineSegmentId);
+        var segmentSupply = entityManager.find(PipelineSupplier.class, pipelineSupplierId);
+        assertThat(segmentSupply.getPipelineSegment().getId()).isEqualTo(pipelineSegmentId);
+        assertThat(segmentSupply.getPipelineSegment().getPipeline().getId()).isEqualTo(pipelineId);
+        assertThat(segmentSupply.getPipeline().getId()).isEqualTo(pipelineId);
+        assertThat(segmentSupply.getPartyId()).isEqualTo(partyId).isNotEqualTo(manufacturer.getId());
+        assertThat(segmentSupply.getContractReference()).isEqualTo("SEGMENT-CONTRACT");
+        assertThat(segmentSupply.getBatchReference()).isEqualTo("BATCH-1");
+        var wholeSupply = entityManager.find(PipelineSupplier.class, wholePipelineSupplier.getId());
+        assertThat(wholeSupply.getPipeline().getId()).isEqualTo(pipelineId);
+        assertThat(wholeSupply.getPipelineSegment()).isNull();
+        assertThat(wholeSupply.getPartyId()).isEqualTo(partyId);
+        assertThat(wholeSupply.getContractReference()).isEqualTo("PIPELINE-CONTRACT");
+        assertThat(wholeSupply.getBatchReference()).isEqualTo("BATCH-2");
+
+        var linked = entityManager.find(Equipment.class, equipmentId);
+        assertThat(linked.getModelNumber()).isEqualTo("MODEL-1");
+        assertThat(linked.getManufacturerPartyId()).isEqualTo(manufacturer.getId());
+        assertThat(linked.getEquipmentType().getId()).isEqualTo(equipmentTypeId);
+        var fallback = entityManager.find(Equipment.class, unlinkedEquipment.getId());
+        assertThat(fallback.getEquipmentModel()).isNull();
+        assertThat(fallback.getModelNumber()).isEqualTo("FALLBACK");
+        assertThat(fallback.getManufacturerPartyId()).isEqualTo(manufacturer.getId());
+        assertThat(fallback.getEquipmentType().getId()).isEqualTo(equipmentTypeId);
+        assertThat(jdbc.queryForObject("""
+                SELECT COUNT(*) FROM T_30_02_05
+                WHERE F_00=? AND F_05 IS NULL AND F_09 IS NULL AND F_11=? AND F_12=?
+                """, Long.class, equipmentId, equipmentTypeId, equipmentModelId)).isEqualTo(1L);
         assertThat(entityManager.find(TopologyConnection.class, topologyConnectionId).getToTopologyNode().getId()).isEqualTo(secondNode.getId());
         assertThat(entityManager.find(TopologyRevision.class, topologyRevisionId).getContentHash()).isEqualTo("a".repeat(64));
         assertThat(entityManager.find(EquipmentAttributeValue.class, equipmentAttributeValueId).getNumericValue()).isEqualByComparingTo(d("10"));

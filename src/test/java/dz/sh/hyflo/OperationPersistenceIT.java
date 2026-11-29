@@ -84,6 +84,7 @@ import dz.sh.hyflo.modules.intelligence.analytics.domain.model.AnalyticsDefiniti
 import dz.sh.hyflo.modules.intelligence.analytics.domain.model.AnalyticsDefinitionVersion;
 import dz.sh.hyflo.modules.intelligence.analytics.domain.model.AnalyticsRun;
 import dz.sh.hyflo.modules.operation.planning.application.service.ForecastSeriesRegistrationService;
+import dz.sh.hyflo.modules.foundation.infra.domain.model.File;
 import jakarta.persistence.Column;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.JoinColumn;
@@ -363,6 +364,23 @@ class OperationPersistenceIT {
         entityManager.persist(telemetryQualityAssessment);
         var trustedTelemetryReading = new TrustedTelemetryReading(NOW.plusSeconds(180), d("12"), null, null, "ABSOLUTE", null, null, null, pressureUnit.getId(), telemetryReading, telemetryQualityAssessment);
         entityManager.persist(trustedTelemetryReading);
+
+        var volumePoint = new TelemetryPoint("SYNTHETIC_STANDARD_POINT", null, null, "Standard volume",
+                "NUMERIC", 60, true, volumeUnit.getId(), volumeReference);
+        entityManager.persist(volumePoint);
+        var volumeBinding = new TelemetryPointBinding("PIPELINE", NOW, END, 1L, null, volumePoint, dataSource);
+        entityManager.persist(volumeBinding);
+        var volumeReading = new TelemetryReading(DAY, NOW.plusSeconds(60), NOW.plusSeconds(90),
+                NOW.plusSeconds(120), NOW, END, null, "standard-volume", d("98.25"), null, null,
+                null, "STANDARD", d("288.15"), d("1.01325"), null, null, null, volumeUnit.getId(), null,
+                1L, 1L, volumeBinding, telemetryIngestionBatch, readingSlot, qualityFlag, null, null, volumeReference);
+        entityManager.persist(volumeReading);
+        var volumeAssessment = new TelemetryQualityAssessment(NOW.plusSeconds(130), NOW.plusSeconds(150),
+                "Synthetic standard-volume assessment", 2L, 3L, null, volumeReading, validationStatus, qualityFlag);
+        entityManager.persist(volumeAssessment);
+        var trustedVolume = new TrustedTelemetryReading(NOW.plusSeconds(180), d("98.25"), null, null, null,
+                "STANDARD", d("288.15"), d("1.01325"), volumeUnit.getId(), volumeReading, volumeAssessment);
+        entityManager.persist(trustedVolume);
         var monitoringSeverity = new MonitoringSeverity("SYNTHETIC_MONITORINGSEVERITY", null, null, "Synthetic MonitoringSeverity", null, null, null, true);
         entityManager.persist(monitoringSeverity);
         var monitoringOutcome = new MonitoringOutcome("SYNTHETIC_MONITORINGOUTCOME", null, null, "Synthetic MonitoringOutcome", null, null, null, true);
@@ -474,7 +492,10 @@ class OperationPersistenceIT {
         entityManager.persist(reportRun);
         var reportInputSnapshot = new ReportInputSnapshot("Synthetic sourceModule", "SYNTHETIC_REPORTINPUTSNAPSHOT", null, "a".repeat(64), NOW.plusSeconds(5), 1L, null, reportRun);
         entityManager.persist(reportInputSnapshot);
-        var reportOutputArtifact = new ReportOutputArtifact("SYNTHETIC_REPORTOUTPUTARTIFACT", "Synthetic fileName", "a".repeat(64), NOW.plusSeconds(8), END, 1L, 1L, reportRun);
+        var reportFile = new File("synthetic/report-output", "stored-source.csv", "text/csv", 64L, NOW.plusSeconds(7));
+        entityManager.persist(reportFile);
+        var reportOutputArtifact = new ReportOutputArtifact("SYNTHETIC_REPORTOUTPUTARTIFACT", "operator-export.csv",
+                "a".repeat(64), NOW.plusSeconds(8), END, reportFile.getId(), documentVersion.getId(), reportRun);
         entityManager.persist(reportOutputArtifact);
         entityManager.flush();
         var readingSourceNatureId = readingSourceNature.getId();
@@ -677,7 +698,30 @@ class OperationPersistenceIT {
                 .formatHex(reportCorrelation.getBytes(StandardCharsets.UTF_8)));
         assertThat(entityManager.find(ReportInputSnapshot.class, reportInputSnapshotId)).isNotNull();
         assertThat(entityManager.find(ReportOutputArtifact.class, reportOutputArtifactId)).isNotNull();
-        assertThat(entityManager.find(TrustedTelemetryReading.class, trustedTelemetryReadingId).getTelemetryReading().getId()).isEqualTo(telemetryReadingId);
+        var savedPressure = entityManager.find(TrustedTelemetryReading.class, trustedTelemetryReadingId);
+        assertThat(savedPressure.getTelemetryReading().getId()).isEqualTo(telemetryReadingId);
+        assertThat(savedPressure.getTelemetryQualityAssessment().getId()).isEqualTo(telemetryQualityAssessment.getId());
+        assertThat(savedPressure.getNumericValue()).isEqualByComparingTo(d("12"));
+        assertThat(savedPressure.getPressureBasis()).isEqualTo("ABSOLUTE");
+        assertThat(savedPressure.getMeasurementUnitId()).isEqualTo(pressureUnit.getId());
+
+        var savedVolume = entityManager.find(TrustedTelemetryReading.class, trustedVolume.getId());
+        assertThat(savedVolume.getNumericValue()).isEqualByComparingTo(d("98.25"));
+        assertThat(savedVolume.getTextValue()).isNull();
+        assertThat(savedVolume.getBooleanValue()).isNull();
+        assertThat(savedVolume.getMeasurementUnitId()).isEqualTo(volumeUnit.getId());
+        assertThat(savedVolume.getPressureBasis()).isNull();
+        assertThat(savedVolume.getVolumeBasis()).isEqualTo("STANDARD");
+        assertThat(savedVolume.getReferenceTemperatureK()).isEqualByComparingTo(d("288.15"));
+        assertThat(savedVolume.getReferencePressureBarAbsolute()).isEqualByComparingTo(d("1.01325"));
+        assertThat(savedVolume.getTrustedAt()).isEqualTo(NOW.plusSeconds(180));
+        assertThat(savedVolume.getTelemetryReading().getId()).isEqualTo(volumeReading.getId());
+        var savedAssessment = savedVolume.getTelemetryQualityAssessment();
+        assertThat(savedAssessment.getId()).isEqualTo(volumeAssessment.getId());
+        assertThat(savedAssessment.getTelemetryReading().getId()).isEqualTo(volumeReading.getId());
+        assertThat(savedAssessment.getAssessedAt()).isEqualTo(NOW.plusSeconds(150));
+        assertThat(savedAssessment.getAssessedByActorId()).isEqualTo(2L);
+        assertThat(savedAssessment.getAssessedByEmployeeId()).isEqualTo(3L);
         assertThatThrownBy(() -> jdbc.update("UPDATE T_40_01_08 SET F_09=? WHERE F_00=?", Long.MAX_VALUE, telemetryPointId))
                 .isInstanceOf(DataIntegrityViolationException.class);
         assertThatThrownBy(() -> jdbc.update("UPDATE T_40_01_11 SET F_23=? WHERE F_00=?", Long.MAX_VALUE, telemetryReadingId))
@@ -715,7 +759,15 @@ class OperationPersistenceIT {
         assertThat(entityManager.find(CustodyTransferTicket.class, custodyTransferTicketId).getCustodyQuantityCalculation().getId()).isEqualTo(custodyQuantityCalculationId);
         assertThat(entityManager.find(DocumentVersion.class, documentVersionId).getFileId()).isEqualTo(1L);
         assertThat(entityManager.find(ReportInputSnapshot.class, reportInputSnapshotId).getReportRun().getId()).isEqualTo(reportRunId);
-        assertThat(entityManager.find(ReportOutputArtifact.class, reportOutputArtifactId).getReportRun().getId()).isEqualTo(reportRunId);
+        var savedReport = entityManager.find(ReportOutputArtifact.class, reportOutputArtifactId);
+        assertThat(savedReport.getReportRun().getId()).isEqualTo(reportRunId);
+        assertThat(savedReport.getFileId()).isEqualTo(reportFile.getId());
+        assertThat(savedReport.getDocumentVersionId()).isEqualTo(documentVersionId);
+        assertThat(savedReport.getContentHash()).isEqualTo("a".repeat(64));
+        assertThat(savedReport.getExportFileName()).isEqualTo("operator-export.csv");
+        assertThat(savedReport.getFileName()).isEqualTo(savedReport.getExportFileName());
+        assertThat(entityManager.find(File.class, savedReport.getFileId()).getOriginalName())
+                .isEqualTo("stored-source.csv");
     }
 
     @Test

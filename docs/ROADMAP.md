@@ -5163,3 +5163,11 @@ Commit `feat(data): reconcile equipment facts and preserve evidence`. 0 creates,
 | Hosted gate | Require `HyFloAPI Build` on the exact implementation SHA using Java 25 Maven clean verify, Surefire and Failsafe with real isolated MySQL 8.4, zero failures/errors/skips, and mandatory report/SBOM/JAR evidence. Confirm the registered named cases are present in the reports. |
 
 Equipment linking and fallback data remain owner-configured. The qualified snapshot and report export name keep their owner-specific meanings. Schema migrations, FK expansion, raw retention policy, new external APIs, deployment, and DM-REV-05 are outside this implementation.
+
+### DM-REV-04 source implementation submission - 2026-11-29
+
+Status: IN PROGRESS - implementation submitted for hosted acceptance. The owner selected this stage with Next. Registration `7f739736310ee5dfeed23f3733f8805fde716357`, parent `35ad15c7e43d4233132393f3497c62bce8fbc4ff`, tree `00b59ce8fb11183550d52072a1fd5c7802f2f496`. [HyFloAPI Build #129](https://github.com/CHOUABBIA-AMINE/HyFloAPI/actions/runs/46289433118) passed mandatory verify on the exact registration SHA. Optional security scan skipped.
+
+Applied the eight registered updates. Linked Equipment reads model number, manufacturer and type through EquipmentModel. Conflicting constructor claims are rejected. New linked rows leave the optional fallback columns empty and retain the validated type FK. Unlinked equipment preserves its fallback. Reporting stores the export name in the existing physical column and retains the Java compatibility accessor. Extended the named Engineering and Operation tests for linked/unlinked facts, whole-pipeline and segment-level supply, independent report/file names, and qualified pressure and standard-volume evidence with attribution. Supplier membership remains a domain invariant with the existing physical foreign keys. The trusted snapshot and audit history remain preserved.
+
+Verified the exact allowlist, byte-preserved roadmap prefix, unchanged JPA mappings for both edited models and Java syntax parsing of all six changed Java files. The local Maven wrapper reports Java 21, and Docker is unavailable. Java 25 compilation, synthetic MySQL 8.4 behavior, the registered acceptance cases and mandatory artifacts await exact-SHA hosted verification. DM-REV-05 remains proposed.

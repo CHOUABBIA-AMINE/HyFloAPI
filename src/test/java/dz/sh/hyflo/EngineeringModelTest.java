@@ -65,6 +65,10 @@ class EngineeringModelTest {
         var secondNode = new TopologyNode("SECOND_NODE", "Second node", 1L, 1L, operationalStatus);
         var topologyConnection = new TopologyConnection("SYNTHETIC_TOPOLOGYCONNECTION", d("100"), 1L, pipelineSystem, topologyNode, secondNode, pipelineSegment, connectionType, flowDirection, operationalStatus);
         var pipelineSupplier = new PipelineSupplier(DAY, null, "BATCH-1", 1L, pipeline, pipelineSegment);
+        assertThat(pipelineSupplier.getPipelineSegment()).isSameAs(pipelineSegment);
+        var wholePipelineSupplier = new PipelineSupplier(DAY, "CONTRACT", null, 2L, pipeline, null);
+        assertThat(wholePipelineSupplier.getPipeline()).isSameAs(pipeline);
+        assertThat(wholePipelineSupplier.getPipelineSegment()).isNull();
         var pipelineSystemFacility = new PipelineSystemFacility(1L, pipelineSystem);
         var topologyRevision = new TopologyRevision(1, "a".repeat(64), NOW, 1L, 1L, 1L, pipelineSystem);
         var facilityType = new FacilityType("SYNTHETIC_FACILITYTYPE", null, null, "Synthetic FacilityType", true);
@@ -74,6 +78,24 @@ class EngineeringModelTest {
         var equipmentModel = new EquipmentModel("SYNTHETIC_EQUIPMENTMODEL", "Synthetic name", "MODEL-1", null, 1L, equipmentType);
         var equipment = new Equipment("SYNTHETIC_EQUIPMENT", "Synthetic name", "SERIAL-1", null, "MODEL-1", DAY, null, null, 1L, 1L, equipmentType, equipmentModel, assetStatus);
         var equipmentInstallation = new EquipmentInstallation(DAY.plusDays(1), DAY.plusDays(2), null, 1L, null, null, equipment, facility);
+        var linkedWithNoClaims = new Equipment("LINKED_WITH_NO_CLAIMS", "Linked equipment", null, null,
+                null, DAY, null, null, null, 1L, equipmentType, equipmentModel, assetStatus);
+        for (var linked : java.util.List.of(equipment, linkedWithNoClaims)) {
+            assertThat(linked.getModelNumber()).isEqualTo("MODEL-1");
+            assertThat(linked.getManufacturerPartyId()).isEqualTo(1L);
+            assertThat(linked.getEquipmentType()).isSameAs(equipmentModel.getEquipmentType());
+        }
+        var unlinked = new Equipment("UNLINKED", "Unlinked equipment", null, null,
+                "FALLBACK", DAY, null, null, 2L, 1L, equipmentType, null, assetStatus);
+        assertThat(unlinked.getModelNumber()).isEqualTo("FALLBACK");
+        assertThat(unlinked.getManufacturerPartyId()).isEqualTo(2L);
+        assertThat(unlinked.getEquipmentType()).isSameAs(equipmentType);
+        var unmarked = new Equipment("UNMARKED", "Unmarked equipment", null, null,
+                null, DAY, null, null, null, 1L, equipmentType, null, assetStatus);
+        assertThat(unmarked.getModelNumber()).isNull();
+        assertThat(unmarked.getManufacturerPartyId()).isNull();
+        assertThatIllegalArgumentException().isThrownBy(() -> new Equipment("BAD_MODEL", "Conflicting model",
+                null, null, "model-1", DAY, null, null, 1L, 1L, equipmentType, equipmentModel, assetStatus));
         var equipmentAttributeDefinition = new EquipmentAttributeDefinition("SYNTHETIC_EQUIPMENTATTRIBUTEDEFINITION", null, null, "Synthetic EquipmentAttributeDefinition", "NUMERIC", true, true, 1L, equipmentType);
         var equipmentAttributeValue = new EquipmentAttributeValue(d("10"), null, null, null, NOW, NOW.plusSeconds(60), 1L, equipment, equipmentAttributeDefinition);
         var assetLifecycleEvent = new AssetLifecycleEvent("REGISTERED", NOW, "Synthetic reason", 1L, equipment, null, null, assetStatus);
