@@ -1,0 +1,594 @@
+package dz.sh.hyflo;
+
+import dz.sh.hyflo.modules.operation.telemetry.domain.model.ReadingSourceNature;
+import dz.sh.hyflo.modules.operation.telemetry.domain.model.DataSource;
+import dz.sh.hyflo.modules.operation.telemetry.domain.model.ReadingSlot;
+import dz.sh.hyflo.modules.operation.telemetry.domain.model.QualityFlag;
+import dz.sh.hyflo.modules.operation.telemetry.domain.model.ValidationStatus;
+import dz.sh.hyflo.modules.operation.telemetry.domain.model.OperationType;
+import dz.sh.hyflo.modules.operation.telemetry.domain.model.MeasurementMetric;
+import dz.sh.hyflo.modules.operation.telemetry.domain.model.TelemetryPoint;
+import dz.sh.hyflo.modules.operation.telemetry.domain.model.TelemetryPointBinding;
+import dz.sh.hyflo.modules.operation.telemetry.domain.model.TelemetryIngestionBatch;
+import dz.sh.hyflo.modules.operation.telemetry.domain.model.TelemetryReading;
+import dz.sh.hyflo.modules.operation.telemetry.domain.model.TelemetryQualityAssessment;
+import dz.sh.hyflo.modules.operation.telemetry.domain.model.TrustedTelemetryReading;
+import dz.sh.hyflo.modules.operation.monitoring.domain.model.MonitoringSeverity;
+import dz.sh.hyflo.modules.operation.monitoring.domain.model.MonitoringOutcome;
+import dz.sh.hyflo.modules.operation.monitoring.domain.model.MonitoringRule;
+import dz.sh.hyflo.modules.operation.monitoring.domain.model.MonitoringThreshold;
+import dz.sh.hyflo.modules.operation.monitoring.domain.model.MonitoringEvaluation;
+import dz.sh.hyflo.modules.operation.monitoring.domain.model.PlanActualDeviation;
+import dz.sh.hyflo.modules.operation.monitoring.domain.model.OperationalState;
+import dz.sh.hyflo.modules.operation.monitoring.domain.model.MonitoringAlertCandidate;
+import dz.sh.hyflo.modules.operation.planning.domain.model.PlanStatus;
+import dz.sh.hyflo.modules.operation.planning.domain.model.PlanningPeriod;
+import dz.sh.hyflo.modules.operation.planning.domain.model.OperationalPlan;
+import dz.sh.hyflo.modules.operation.planning.domain.model.PlanRevision;
+import dz.sh.hyflo.modules.operation.planning.domain.model.PlanTarget;
+import dz.sh.hyflo.modules.operation.planning.domain.model.PlanConstraint;
+import dz.sh.hyflo.modules.operation.planning.domain.model.Nomination;
+import dz.sh.hyflo.modules.operation.planning.domain.model.ForecastSeries;
+import dz.sh.hyflo.modules.operation.planning.domain.model.ForecastPoint;
+import dz.sh.hyflo.modules.operation.custody.domain.model.CustodyStatus;
+import dz.sh.hyflo.modules.operation.custody.domain.model.CustodyDirection;
+import dz.sh.hyflo.modules.operation.custody.domain.model.CustodyTransferPoint;
+import dz.sh.hyflo.modules.operation.custody.domain.model.CustodyAgreement;
+import dz.sh.hyflo.modules.operation.custody.domain.model.CustodyAgreementParty;
+import dz.sh.hyflo.modules.operation.custody.domain.model.CustodyMeteringSystem;
+import dz.sh.hyflo.modules.operation.custody.domain.model.CustodyMeasurementPeriod;
+import dz.sh.hyflo.modules.operation.custody.domain.model.CustodyMeasurementSnapshot;
+import dz.sh.hyflo.modules.operation.custody.domain.model.CustodyQuantityCalculation;
+import dz.sh.hyflo.modules.operation.custody.domain.model.CustodyTransferTicket;
+import dz.sh.hyflo.modules.operation.custody.domain.model.CustodyTicketLine;
+import dz.sh.hyflo.modules.operation.custody.domain.model.CustodyReconciliation;
+import dz.sh.hyflo.modules.operation.custody.domain.model.CustodyDiscrepancy;
+import dz.sh.hyflo.modules.operation.custody.domain.model.CustodyQualitySample;
+import dz.sh.hyflo.modules.operation.documents.domain.model.DocumentType;
+import dz.sh.hyflo.modules.operation.documents.domain.model.DocumentClassification;
+import dz.sh.hyflo.modules.operation.documents.domain.model.DocumentStatus;
+import dz.sh.hyflo.modules.operation.documents.domain.model.Document;
+import dz.sh.hyflo.modules.operation.documents.domain.model.DocumentVersion;
+import dz.sh.hyflo.modules.operation.documents.domain.model.DocumentTargetLink;
+import dz.sh.hyflo.modules.operation.reporting.domain.model.ReportStatus;
+import dz.sh.hyflo.modules.operation.reporting.domain.model.ReportDefinition;
+import dz.sh.hyflo.modules.operation.reporting.domain.model.ReportDefinitionRevision;
+import dz.sh.hyflo.modules.operation.reporting.domain.model.ReportParameterDefinition;
+import dz.sh.hyflo.modules.operation.reporting.domain.model.ReportRequest;
+import dz.sh.hyflo.modules.operation.reporting.domain.model.ReportParameterValue;
+import dz.sh.hyflo.modules.operation.reporting.domain.model.ReportRun;
+import dz.sh.hyflo.modules.operation.reporting.domain.model.ReportInputSnapshot;
+import dz.sh.hyflo.modules.operation.reporting.domain.model.ReportOutputArtifact;
+import jakarta.persistence.Column;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.PersistenceContext;
+import jakarta.persistence.Table;
+import java.math.BigDecimal;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.LocalTime;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Map;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.context.ApplicationContext;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.data.repository.support.Repositories;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.annotation.DirtiesContext;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
+import org.testcontainers.junit.jupiter.Container;
+import org.testcontainers.junit.jupiter.Testcontainers;
+import org.testcontainers.mysql.MySQLContainer;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+@Testcontainers
+@ActiveProfiles("test")
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
+@DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
+class OperationPersistenceIT {
+    private static final LocalDate DAY = LocalDate.of(2026, 11, 29);
+    private static final Instant NOW = Instant.parse("2026-11-29T08:00:00Z");
+    private static final Instant END = NOW.plusSeconds(3600);
+    private static BigDecimal d(String value) { return new BigDecimal(value); }
+    private static final Map<Class<?>, String> TABLES = Map.ofEntries(
+        Map.entry(ReadingSourceNature.class, "T_40_01_01"),
+        Map.entry(DataSource.class, "T_40_01_02"),
+        Map.entry(ReadingSlot.class, "T_40_01_03"),
+        Map.entry(QualityFlag.class, "T_40_01_04"),
+        Map.entry(ValidationStatus.class, "T_40_01_05"),
+        Map.entry(OperationType.class, "T_40_01_06"),
+        Map.entry(MeasurementMetric.class, "T_40_01_07"),
+        Map.entry(TelemetryPoint.class, "T_40_01_08"),
+        Map.entry(TelemetryPointBinding.class, "T_40_01_09"),
+        Map.entry(TelemetryIngestionBatch.class, "T_40_01_10"),
+        Map.entry(TelemetryReading.class, "T_40_01_11"),
+        Map.entry(TelemetryQualityAssessment.class, "T_40_01_12"),
+        Map.entry(TrustedTelemetryReading.class, "T_40_01_13"),
+        Map.entry(MonitoringSeverity.class, "T_40_02_01"),
+        Map.entry(MonitoringOutcome.class, "T_40_02_02"),
+        Map.entry(MonitoringRule.class, "T_40_02_03"),
+        Map.entry(MonitoringThreshold.class, "T_40_02_04"),
+        Map.entry(MonitoringEvaluation.class, "T_40_02_05"),
+        Map.entry(PlanActualDeviation.class, "T_40_02_06"),
+        Map.entry(OperationalState.class, "T_40_02_07"),
+        Map.entry(MonitoringAlertCandidate.class, "T_40_02_08"),
+        Map.entry(PlanStatus.class, "T_40_03_01"),
+        Map.entry(PlanningPeriod.class, "T_40_03_02"),
+        Map.entry(OperationalPlan.class, "T_40_03_03"),
+        Map.entry(PlanRevision.class, "T_40_03_04"),
+        Map.entry(PlanTarget.class, "T_40_03_05"),
+        Map.entry(PlanConstraint.class, "T_40_03_06"),
+        Map.entry(Nomination.class, "T_40_03_07"),
+        Map.entry(ForecastSeries.class, "T_40_03_08"),
+        Map.entry(ForecastPoint.class, "T_40_03_09"),
+        Map.entry(CustodyStatus.class, "T_40_04_01"),
+        Map.entry(CustodyDirection.class, "T_40_04_02"),
+        Map.entry(CustodyTransferPoint.class, "T_40_04_03"),
+        Map.entry(CustodyAgreement.class, "T_40_04_04"),
+        Map.entry(CustodyAgreementParty.class, "T_40_04_05"),
+        Map.entry(CustodyMeteringSystem.class, "T_40_04_06"),
+        Map.entry(CustodyMeasurementPeriod.class, "T_40_04_07"),
+        Map.entry(CustodyMeasurementSnapshot.class, "T_40_04_08"),
+        Map.entry(CustodyQuantityCalculation.class, "T_40_04_09"),
+        Map.entry(CustodyTransferTicket.class, "T_40_04_10"),
+        Map.entry(CustodyTicketLine.class, "T_40_04_11"),
+        Map.entry(CustodyReconciliation.class, "T_40_04_12"),
+        Map.entry(CustodyDiscrepancy.class, "T_40_04_13"),
+        Map.entry(CustodyQualitySample.class, "T_40_04_14"),
+        Map.entry(DocumentType.class, "T_40_05_01"),
+        Map.entry(DocumentClassification.class, "T_40_05_02"),
+        Map.entry(DocumentStatus.class, "T_40_05_03"),
+        Map.entry(Document.class, "T_40_05_04"),
+        Map.entry(DocumentVersion.class, "T_40_05_05"),
+        Map.entry(DocumentTargetLink.class, "T_40_05_06"),
+        Map.entry(ReportStatus.class, "T_40_06_01"),
+        Map.entry(ReportDefinition.class, "T_40_06_02"),
+        Map.entry(ReportDefinitionRevision.class, "T_40_06_03"),
+        Map.entry(ReportParameterDefinition.class, "T_40_06_04"),
+        Map.entry(ReportRequest.class, "T_40_06_05"),
+        Map.entry(ReportParameterValue.class, "T_40_06_06"),
+        Map.entry(ReportRun.class, "T_40_06_07"),
+        Map.entry(ReportInputSnapshot.class, "T_40_06_08"),
+        Map.entry(ReportOutputArtifact.class, "T_40_06_09")
+    );
+
+    @SuppressWarnings("resource")
+    @Container
+    static final MySQLContainer MYSQL = new MySQLContainer("mysql:8.4")
+            .withDatabaseName("hyflo_operation_test")
+            .withUsername("hyflo_test")
+            .withPassword("synthetic-db-password");
+
+    @DynamicPropertySource
+    static void databaseProperties(DynamicPropertyRegistry registry) {
+        registry.add("spring.datasource.url", MYSQL::getJdbcUrl);
+        registry.add("spring.datasource.username", MYSQL::getUsername);
+        registry.add("spring.datasource.password", MYSQL::getPassword);
+    }
+
+    @PersistenceContext
+    EntityManager entityManager;
+
+    @Autowired
+    ApplicationContext applicationContext;
+
+    @Autowired
+    JdbcTemplate jdbc;
+
+    @Autowired
+    PlatformTransactionManager transactions;
+
+    @Test
+    void mapsEveryOperationTableConstraintAndOwnerRepository() {
+        var metamodel = entityManager.getMetamodel().getEntities().stream()
+                .<Class<?>>map(entity -> entity.getJavaType())
+                .filter(type -> type.getPackageName().startsWith("dz.sh.hyflo.modules.operation."))
+                .toList();
+        assertThat(metamodel).containsExactlyInAnyOrderElementsOf(TABLES.keySet());
+        var repositories = new Repositories(applicationContext);
+        for (var mapping : TABLES.entrySet()) {
+            var model = mapping.getKey();
+            var table = mapping.getValue();
+            assertThat(model.getAnnotation(Table.class).name()).isEqualTo(table);
+            var repository = repositories.getRepositoryInformationFor(model).orElseThrow();
+            assertThat(repository.getIdType()).isEqualTo(Long.class);
+            assertThat(applicationContext.getBeansOfType(repository.getRepositoryInterface())).hasSize(1);
+            assertThat(repository.getRepositoryInterface().getName()).isEqualTo(
+                    model.getPackageName().replace(".domain.model", ".infrastructure.persistence.repository")
+                            + "." + model.getSimpleName() + "Repository");
+            assertThat(repositories.getRepositoryFor(model)).isPresent();
+            assertPhysicalMapping(model, table);
+        }
+    }
+
+    private void assertPhysicalMapping(Class<?> model, String table) {
+        var columns = new ArrayList<String>();
+        var foreignKeys = new ArrayList<String>();
+        for (var field : model.getDeclaredFields()) {
+            var column = field.getAnnotation(Column.class);
+            if (column != null) {
+                columns.add(column.name());
+                assertThat(jdbc.queryForObject("SELECT IS_NULLABLE FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND BINARY TABLE_NAME = BINARY ? AND COLUMN_NAME = ?", String.class, table, column.name())).isEqualTo(column.name().equals("F_00") || !column.nullable() ? "NO" : "YES");
+            }
+            var join = field.getAnnotation(JoinColumn.class);
+            if (join != null) {
+                columns.add(join.name());
+                foreignKeys.add(join.foreignKey().name() + ":" + join.name() + ":"
+                        + TABLES.get(field.getType()) + ":F_00:" + (join.nullable() ? "YES" : "NO"));
+            }
+        }
+        for (int i = 0; i < columns.size(); i++) {
+            assertThat(columns.get(i)).isEqualTo(String.format(java.util.Locale.ROOT, "F_%02d", i));
+        }
+        assertThat(jdbc.queryForList("""
+                SELECT COLUMN_NAME FROM information_schema.COLUMNS
+                WHERE TABLE_SCHEMA = DATABASE() AND BINARY TABLE_NAME = BINARY ?
+                """, String.class, table)).containsExactlyInAnyOrderElementsOf(columns);
+        assertThat(jdbc.queryForList("""
+                SELECT CONCAT(K.CONSTRAINT_NAME, ':', K.COLUMN_NAME, ':', K.REFERENCED_TABLE_NAME,
+                    ':', K.REFERENCED_COLUMN_NAME, ':', C.IS_NULLABLE)
+                FROM information_schema.KEY_COLUMN_USAGE K
+                JOIN information_schema.COLUMNS C ON C.TABLE_SCHEMA = K.TABLE_SCHEMA
+                    AND BINARY C.TABLE_NAME = BINARY K.TABLE_NAME AND C.COLUMN_NAME = K.COLUMN_NAME
+                WHERE K.TABLE_SCHEMA = DATABASE() AND BINARY K.TABLE_NAME = BINARY ?
+                    AND K.REFERENCED_TABLE_NAME IS NOT NULL
+                """, String.class, table)).containsExactlyInAnyOrderElementsOf(foreignKeys);
+        var uniqueKeys = Arrays.stream(model.getAnnotation(Table.class).uniqueConstraints())
+                .map(key -> key.name() + ":" + String.join(",", key.columnNames())).toList();
+        assertThat(jdbc.queryForList("""
+                SELECT CONCAT(INDEX_NAME, ':', GROUP_CONCAT(COLUMN_NAME ORDER BY SEQ_IN_INDEX))
+                FROM information_schema.STATISTICS
+                WHERE TABLE_SCHEMA = DATABASE() AND BINARY TABLE_NAME = BINARY ?
+                    AND NON_UNIQUE = 0 AND INDEX_NAME <> 'PRIMARY'
+                GROUP BY INDEX_NAME
+                """, String.class, table)).containsExactlyInAnyOrderElementsOf(uniqueKeys);
+    }
+
+    @Test
+    @Transactional
+    void roundTripsAllOperationModelsUsingSyntheticEvidence() {
+        var readingSourceNature = new ReadingSourceNature("SYNTHETIC_READINGSOURCENATURE", null, null, "Synthetic ReadingSourceNature", null, null, null, true);
+        entityManager.persist(readingSourceNature);
+        var dataSource = new DataSource("SYNTHETIC_DATASOURCE", null, null, "Synthetic DataSource", null, null, null, true, 1L, null, readingSourceNature);
+        entityManager.persist(dataSource);
+        var readingSlot = new ReadingSlot("SYNTHETIC_READINGSLOT", null, null, "Synthetic ReadingSlot", LocalTime.MIDNIGHT, LocalTime.NOON, 1, true);
+        entityManager.persist(readingSlot);
+        var qualityFlag = new QualityFlag("SYNTHETIC_QUALITYFLAG", null, null, "Synthetic QualityFlag", null, null, null, true, "SYNTHETIC_QUALITYFLAG");
+        entityManager.persist(qualityFlag);
+        var validationStatus = new ValidationStatus("SYNTHETIC_VALIDATIONSTATUS", null, null, "Synthetic ValidationStatus", null, null, null, true);
+        entityManager.persist(validationStatus);
+        var operationType = new OperationType("SYNTHETIC_OPERATIONTYPE", null, null, "Synthetic OperationType", null, null, null, true);
+        entityManager.persist(operationType);
+        var measurementMetric = new MeasurementMetric("SYNTHETIC_MEASUREMENTMETRIC", null, null, "Synthetic MeasurementMetric", null, null, null, true, 1L);
+        entityManager.persist(measurementMetric);
+        var telemetryPoint = new TelemetryPoint("SYNTHETIC_TELEMETRYPOINT", null, null, "Synthetic TelemetryPoint", "NUMERIC", 60, true, 1L, measurementMetric);
+        entityManager.persist(telemetryPoint);
+        var telemetryPointBinding = new TelemetryPointBinding("PIPELINE", NOW, END, 1L, null, telemetryPoint, dataSource);
+        entityManager.persist(telemetryPointBinding);
+        var telemetryIngestionBatch = new TelemetryIngestionBatch("batch-1", NOW, NOW.plusSeconds(300), 1, 1, 0, 0, 0, null, dataSource);
+        entityManager.persist(telemetryIngestionBatch);
+        var telemetryReading = new TelemetryReading(DAY, NOW.plusSeconds(60), NOW.plusSeconds(90), NOW.plusSeconds(120), NOW, END, null, "reading-1", d("12"), null, null, "ABSOLUTE", null, null, null, null, null, null, 1L, null, 1L, 1L, telemetryPointBinding, telemetryIngestionBatch, readingSlot, qualityFlag, operationType, null);
+        entityManager.persist(telemetryReading);
+        var telemetryQualityAssessment = new TelemetryQualityAssessment(NOW.plusSeconds(130), NOW.plusSeconds(150), null, 1L, null, 1L, telemetryReading, validationStatus, qualityFlag);
+        entityManager.persist(telemetryQualityAssessment);
+        var trustedTelemetryReading = new TrustedTelemetryReading(NOW.plusSeconds(180), d("12"), null, null, "ABSOLUTE", null, null, null, 1L, telemetryReading, telemetryQualityAssessment);
+        entityManager.persist(trustedTelemetryReading);
+        var monitoringSeverity = new MonitoringSeverity("SYNTHETIC_MONITORINGSEVERITY", null, null, "Synthetic MonitoringSeverity", null, null, null, true);
+        entityManager.persist(monitoringSeverity);
+        var monitoringOutcome = new MonitoringOutcome("SYNTHETIC_MONITORINGOUTCOME", null, null, "Synthetic MonitoringOutcome", null, null, null, true);
+        entityManager.persist(monitoringOutcome);
+        var monitoringRule = new MonitoringRule("SYNTHETIC_MONITORINGRULE", null, null, "Synthetic MonitoringRule", "SYNTHETIC_MONITORINGRULE", "SYNTHETIC_MONITORINGRULE", true, 1L, 1L, null);
+        entityManager.persist(monitoringRule);
+        var monitoringThreshold = new MonitoringThreshold(1, d("5"), d("15"), d("1"), "ABSOLUTE", null, null, null, NOW, END, 1L, monitoringRule, monitoringSeverity);
+        entityManager.persist(monitoringThreshold);
+        var monitoringEvaluation = new MonitoringEvaluation(NOW.plusSeconds(200), NOW.plusSeconds(60), d("12"), "ABSOLUTE", null, null, null, "evaluation-1", 1L, 1L, 1L, monitoringThreshold, monitoringOutcome);
+        entityManager.persist(monitoringEvaluation);
+        var planActualDeviation = new PlanActualDeviation(NOW.plusSeconds(210), d("12"), d("10"), d("2"), d("20"), null, "PLAN", 1L, 1L, 1L, monitoringEvaluation, monitoringSeverity);
+        entityManager.persist(planActualDeviation);
+        var operationalState = new OperationalState(NOW.plusSeconds(220), "SYNTHETIC_OPERATIONALSTATE", 1L, null, monitoringEvaluation, monitoringOutcome);
+        entityManager.persist(operationalState);
+        var monitoringAlertCandidate = new MonitoringAlertCandidate("SYNTHETIC_MONITORINGALERTCANDIDATE", NOW.plusSeconds(230), END, "Synthetic summary", monitoringEvaluation, planActualDeviation, monitoringSeverity);
+        entityManager.persist(monitoringAlertCandidate);
+        var planStatus = new PlanStatus("SYNTHETIC_PLANSTATUS", null, null, "Synthetic PlanStatus", null, null, null, true);
+        entityManager.persist(planStatus);
+        var planningPeriod = new PlanningPeriod("SYNTHETIC_PLANNINGPERIOD", null, null, "Synthetic PlanningPeriod", NOW, END, "Africa/Algiers", 1L);
+        entityManager.persist(planningPeriod);
+        var operationalPlan = new OperationalPlan("SYNTHETIC_OPERATIONALPLAN", null, null, "Synthetic OperationalPlan", "SYNTHETIC_OPERATIONALPLAN", NOW, null, 1L, 1L, 1L, planningPeriod);
+        entityManager.persist(operationalPlan);
+        var planRevision = new PlanRevision(1, null, null, null, NOW, NOW.plusSeconds(1), NOW.plusSeconds(2), 1L, 1L, 2L, 1L, operationalPlan, planStatus, null);
+        entityManager.persist(planRevision);
+        var planTarget = new PlanTarget("SYNTHETIC_PLANTARGET", "SYNTHETIC_PLANTARGET", d("10"), d("1"), d("1"), NOW, END, "ABSOLUTE", null, null, null, 1L, null, 1L, planRevision);
+        entityManager.persist(planTarget);
+        var planConstraint = new PlanConstraint("SYNTHETIC_PLANCONSTRAINT", "SYNTHETIC_PLANCONSTRAINT", "Synthetic description", d("5"), d("15"), true, NOW, END, 1L, 1L, planRevision);
+        entityManager.persist(planConstraint);
+        var nomination = new Nomination("SYNTHETIC_NOMINATION", NOW, END, d("100"), d("10"), null, "NODE", "NODE", d("288.15"), d("1.01325"), 1L, 1L, 2L, 1L, 2L, 1L, null, planRevision);
+        entityManager.persist(nomination);
+        var forecastSeries = new ForecastSeries("SYNTHETIC_FORECASTSERIES", "PIPELINE", NOW.minusSeconds(120), "SYNTHETIC_FORECASTSERIES", 1L, null, null, null, null, planningPeriod);
+        entityManager.persist(forecastSeries);
+        var forecastPoint = new ForecastPoint(NOW.minusSeconds(60), NOW, END, d("10"), d("11"), "Synthetic adjustment", d("0.8"), d("12"), d("0.9"), 1L, 1L, 1L, forecastSeries);
+        entityManager.persist(forecastPoint);
+        var custodyStatus = new CustodyStatus("AGREEMENT", "SYNTHETIC_CUSTODYSTATUS", null, null, "Synthetic CustodyStatus", null, null, null, true);
+        entityManager.persist(custodyStatus);
+        var periodStatus = new CustodyStatus("PERIOD", "SYNTHETIC_CUSTODYSTATUS", null, null, "Synthetic CustodyStatus", null, null, null, true);
+        entityManager.persist(periodStatus);
+        var ticketStatus = new CustodyStatus("TICKET", "SYNTHETIC_CUSTODYSTATUS", null, null, "Synthetic CustodyStatus", null, null, null, true);
+        entityManager.persist(ticketStatus);
+        var reconciliationStatus = new CustodyStatus("RECONCILIATION", "SYNTHETIC_CUSTODYSTATUS", null, null, "Synthetic CustodyStatus", null, null, null, true);
+        entityManager.persist(reconciliationStatus);
+        var discrepancyStatus = new CustodyStatus("DISCREPANCY", "SYNTHETIC_CUSTODYSTATUS", null, null, "Synthetic CustodyStatus", null, null, null, true);
+        entityManager.persist(discrepancyStatus);
+        var custodyDirection = new CustodyDirection("SYNTHETIC_CUSTODYDIRECTION", null, null, "Synthetic CustodyDirection", null, null, null, true);
+        entityManager.persist(custodyDirection);
+        var custodyTransferPoint = new CustodyTransferPoint("SYNTHETIC_CUSTODYTRANSFERPOINT", null, null, "Synthetic CustodyTransferPoint", "SYNTHETIC_CUSTODYTRANSFERPOINT", NOW, END, 1L, 1L, 1L, custodyDirection);
+        entityManager.persist(custodyTransferPoint);
+        var custodyAgreement = new CustodyAgreement("Synthetic agreementNumber", "Synthetic title", null, NOW, END, null, 1L, custodyTransferPoint, custodyStatus);
+        entityManager.persist(custodyAgreement);
+        var custodyAgreementParty = new CustodyAgreementParty(NOW, END, 1L, 1L, custodyAgreement);
+        entityManager.persist(custodyAgreementParty);
+        var custodyMeteringSystem = new CustodyMeteringSystem("SYNTHETIC_CUSTODYMETERINGSYSTEM", "Synthetic name", NOW, END, 1L, null, custodyTransferPoint);
+        entityManager.persist(custodyMeteringSystem);
+        var custodyMeasurementPeriod = new CustodyMeasurementPeriod("SYNTHETIC_CUSTODYMEASUREMENTPERIOD", NOW, END, END, END.plusSeconds(1), 1L, 2L, 1L, custodyAgreement, periodStatus);
+        entityManager.persist(custodyMeasurementPeriod);
+        var custodyMeasurementSnapshot = new CustodyMeasurementSnapshot("SYNTHETIC_CUSTODYMEASUREMENTSNAPSHOT", NOW.plusSeconds(60), d("100"), d("98"), d("288.15"), d("1.01325"), true, "Synthetic qualityCodeSnapshot", 1L, 1L, 1L, custodyMeasurementPeriod, custodyMeteringSystem);
+        entityManager.persist(custodyMeasurementSnapshot);
+        var custodyQuantityCalculation = new CustodyQuantityCalculation("Synthetic calculationNumber", "SYNTHETIC_CUSTODYQUANTITYCALCULATION", END.plusSeconds(2), d("100"), d("98"), d("0.98"), d("288.15"), d("1.01325"), null, 1L, 1L, 1L, custodyMeasurementPeriod);
+        entityManager.persist(custodyQuantityCalculation);
+        var custodyTransferTicket = new CustodyTransferTicket("Synthetic ticketNumber", END.plusSeconds(3), END.plusSeconds(4), 1L, 2L, 1L, custodyMeasurementPeriod, custodyQuantityCalculation, ticketStatus);
+        entityManager.persist(custodyTransferTicket);
+        var custodyTicketLine = new CustodyTicketLine(1, d("98"), null, null, null, 1L, 1L, custodyTransferTicket);
+        entityManager.persist(custodyTicketLine);
+        var custodyReconciliation = new CustodyReconciliation("Synthetic reconciliationNumber", d("98"), d("100"), d("-2"), d("-2"), END.plusSeconds(5), END.plusSeconds(6), 1L, 1L, 2L, 1L, custodyMeasurementPeriod, reconciliationStatus);
+        entityManager.persist(custodyReconciliation);
+        var custodyDiscrepancy = new CustodyDiscrepancy("Synthetic discrepancyNumber", d("-2"), "Synthetic description", null, "Synthetic resolution", END.plusSeconds(7), END.plusSeconds(8), 1L, null, 1L, custodyReconciliation, discrepancyStatus);
+        entityManager.persist(custodyDiscrepancy);
+        var custodyQualitySample = new CustodyQualitySample("SYNTHETIC_CUSTODYQUALITYSAMPLE", NOW.plusSeconds(60), "SYNTHETIC_CUSTODYQUALITYSAMPLE", d("10"), 1L, null, 1L, custodyMeasurementPeriod);
+        entityManager.persist(custodyQualitySample);
+        var documentType = new DocumentType("SYNTHETIC_DOCUMENTTYPE", null, null, "Synthetic DocumentType", null, null, null, true);
+        entityManager.persist(documentType);
+        var documentClassification = new DocumentClassification("SYNTHETIC_DOCUMENTCLASSIFICATION", null, null, "Synthetic DocumentClassification", null, null, null, true);
+        entityManager.persist(documentClassification);
+        var documentStatus = new DocumentStatus("DOCUMENT", "SYNTHETIC_DOCUMENTSTATUS", null, null, "Synthetic DocumentStatus", null, null, null, true);
+        entityManager.persist(documentStatus);
+        var versionStatus = new DocumentStatus("VERSION", "SYNTHETIC_DOCUMENTSTATUS", null, null, "Synthetic DocumentStatus", null, null, null, true);
+        entityManager.persist(versionStatus);
+        var document = new Document("SYNTHETIC_DOCUMENT", null, null, "Synthetic Document", "Synthetic ownerModule", "SYNTHETIC_DOCUMENT", NOW, null, 1L, 1L, 1L, documentType, documentClassification, documentStatus);
+        entityManager.persist(document);
+        var documentVersion = new DocumentVersion(1, null, null, "Synthetic DocumentVersion", null, null, NOW, END, NOW.plusSeconds(1), NOW.plusSeconds(2), "a".repeat(64), 1L, null, 1L, 1L, 1L, document, versionStatus);
+        entityManager.persist(documentVersion);
+        var documentTargetLink = new DocumentTargetLink("Synthetic targetModule", "SYNTHETIC_DOCUMENTTARGETLINK", "SYNTHETIC_DOCUMENTTARGETLINK", true, NOW.plusSeconds(3), END, 1L, 1L, document, documentVersion);
+        entityManager.persist(documentTargetLink);
+        var reportStatus = new ReportStatus("REQUEST", "SYNTHETIC_REPORTSTATUS", null, null, "Synthetic ReportStatus", null, null, null, true);
+        entityManager.persist(reportStatus);
+        var runStatus = new ReportStatus("RUN", "SYNTHETIC_REPORTSTATUS", null, null, "Synthetic ReportStatus", null, null, null, true);
+        entityManager.persist(runStatus);
+        var reportDefinition = new ReportDefinition("SYNTHETIC_REPORTDEFINITION", null, null, "Synthetic ReportDefinition", null, "Synthetic ownerModule", true, 1L);
+        entityManager.persist(reportDefinition);
+        var reportDefinitionRevision = new ReportDefinitionRevision(1, "a".repeat(64), NOW, NOW.plusSeconds(1), null, true, true, 1L, 1L, reportDefinition);
+        entityManager.persist(reportDefinitionRevision);
+        var reportParameterDefinition = new ReportParameterDefinition("SYNTHETIC_REPORTPARAMETERDEFINITION", null, null, "Synthetic ReportParameterDefinition", "NUMERIC", true, 1, reportDefinitionRevision);
+        entityManager.persist(reportParameterDefinition);
+        var reportRequest = new ReportRequest("Synthetic purpose", "request-1", NOW.plusSeconds(2), 1L, 1L, null, reportDefinitionRevision, reportStatus);
+        entityManager.persist(reportRequest);
+        var reportParameterValue = new ReportParameterValue(null, d("10"), null, null, null, reportRequest, reportParameterDefinition);
+        entityManager.persist(reportParameterValue);
+        var reportRun = new ReportRun(1, NOW.plusSeconds(3), NOW.plusSeconds(4), NOW.plusSeconds(10), null, null, 1L, reportRequest, runStatus);
+        entityManager.persist(reportRun);
+        var reportInputSnapshot = new ReportInputSnapshot("Synthetic sourceModule", "SYNTHETIC_REPORTINPUTSNAPSHOT", null, "a".repeat(64), NOW.plusSeconds(5), 1L, null, reportRun);
+        entityManager.persist(reportInputSnapshot);
+        var reportOutputArtifact = new ReportOutputArtifact("SYNTHETIC_REPORTOUTPUTARTIFACT", "Synthetic fileName", "a".repeat(64), NOW.plusSeconds(8), END, 1L, 1L, reportRun);
+        entityManager.persist(reportOutputArtifact);
+        entityManager.flush();
+        var readingSourceNatureId = readingSourceNature.getId();
+        assertThat(readingSourceNatureId).isPositive();
+        var dataSourceId = dataSource.getId();
+        assertThat(dataSourceId).isPositive();
+        var readingSlotId = readingSlot.getId();
+        assertThat(readingSlotId).isPositive();
+        var qualityFlagId = qualityFlag.getId();
+        assertThat(qualityFlagId).isPositive();
+        var validationStatusId = validationStatus.getId();
+        assertThat(validationStatusId).isPositive();
+        var operationTypeId = operationType.getId();
+        assertThat(operationTypeId).isPositive();
+        var measurementMetricId = measurementMetric.getId();
+        assertThat(measurementMetricId).isPositive();
+        var telemetryPointId = telemetryPoint.getId();
+        assertThat(telemetryPointId).isPositive();
+        var telemetryPointBindingId = telemetryPointBinding.getId();
+        assertThat(telemetryPointBindingId).isPositive();
+        var telemetryIngestionBatchId = telemetryIngestionBatch.getId();
+        assertThat(telemetryIngestionBatchId).isPositive();
+        var telemetryReadingId = telemetryReading.getId();
+        assertThat(telemetryReadingId).isPositive();
+        var telemetryQualityAssessmentId = telemetryQualityAssessment.getId();
+        assertThat(telemetryQualityAssessmentId).isPositive();
+        var trustedTelemetryReadingId = trustedTelemetryReading.getId();
+        assertThat(trustedTelemetryReadingId).isPositive();
+        var monitoringSeverityId = monitoringSeverity.getId();
+        assertThat(monitoringSeverityId).isPositive();
+        var monitoringOutcomeId = monitoringOutcome.getId();
+        assertThat(monitoringOutcomeId).isPositive();
+        var monitoringRuleId = monitoringRule.getId();
+        assertThat(monitoringRuleId).isPositive();
+        var monitoringThresholdId = monitoringThreshold.getId();
+        assertThat(monitoringThresholdId).isPositive();
+        var monitoringEvaluationId = monitoringEvaluation.getId();
+        assertThat(monitoringEvaluationId).isPositive();
+        var planActualDeviationId = planActualDeviation.getId();
+        assertThat(planActualDeviationId).isPositive();
+        var operationalStateId = operationalState.getId();
+        assertThat(operationalStateId).isPositive();
+        var monitoringAlertCandidateId = monitoringAlertCandidate.getId();
+        assertThat(monitoringAlertCandidateId).isPositive();
+        var planStatusId = planStatus.getId();
+        assertThat(planStatusId).isPositive();
+        var planningPeriodId = planningPeriod.getId();
+        assertThat(planningPeriodId).isPositive();
+        var operationalPlanId = operationalPlan.getId();
+        assertThat(operationalPlanId).isPositive();
+        var planRevisionId = planRevision.getId();
+        assertThat(planRevisionId).isPositive();
+        var planTargetId = planTarget.getId();
+        assertThat(planTargetId).isPositive();
+        var planConstraintId = planConstraint.getId();
+        assertThat(planConstraintId).isPositive();
+        var nominationId = nomination.getId();
+        assertThat(nominationId).isPositive();
+        var forecastSeriesId = forecastSeries.getId();
+        assertThat(forecastSeriesId).isPositive();
+        var forecastPointId = forecastPoint.getId();
+        assertThat(forecastPointId).isPositive();
+        var custodyStatusId = custodyStatus.getId();
+        assertThat(custodyStatusId).isPositive();
+        var custodyDirectionId = custodyDirection.getId();
+        assertThat(custodyDirectionId).isPositive();
+        var custodyTransferPointId = custodyTransferPoint.getId();
+        assertThat(custodyTransferPointId).isPositive();
+        var custodyAgreementId = custodyAgreement.getId();
+        assertThat(custodyAgreementId).isPositive();
+        var custodyAgreementPartyId = custodyAgreementParty.getId();
+        assertThat(custodyAgreementPartyId).isPositive();
+        var custodyMeteringSystemId = custodyMeteringSystem.getId();
+        assertThat(custodyMeteringSystemId).isPositive();
+        var custodyMeasurementPeriodId = custodyMeasurementPeriod.getId();
+        assertThat(custodyMeasurementPeriodId).isPositive();
+        var custodyMeasurementSnapshotId = custodyMeasurementSnapshot.getId();
+        assertThat(custodyMeasurementSnapshotId).isPositive();
+        var custodyQuantityCalculationId = custodyQuantityCalculation.getId();
+        assertThat(custodyQuantityCalculationId).isPositive();
+        var custodyTransferTicketId = custodyTransferTicket.getId();
+        assertThat(custodyTransferTicketId).isPositive();
+        var custodyTicketLineId = custodyTicketLine.getId();
+        assertThat(custodyTicketLineId).isPositive();
+        var custodyReconciliationId = custodyReconciliation.getId();
+        assertThat(custodyReconciliationId).isPositive();
+        var custodyDiscrepancyId = custodyDiscrepancy.getId();
+        assertThat(custodyDiscrepancyId).isPositive();
+        var custodyQualitySampleId = custodyQualitySample.getId();
+        assertThat(custodyQualitySampleId).isPositive();
+        var documentTypeId = documentType.getId();
+        assertThat(documentTypeId).isPositive();
+        var documentClassificationId = documentClassification.getId();
+        assertThat(documentClassificationId).isPositive();
+        var documentStatusId = documentStatus.getId();
+        assertThat(documentStatusId).isPositive();
+        var documentId = document.getId();
+        assertThat(documentId).isPositive();
+        var documentVersionId = documentVersion.getId();
+        assertThat(documentVersionId).isPositive();
+        var documentTargetLinkId = documentTargetLink.getId();
+        assertThat(documentTargetLinkId).isPositive();
+        var reportStatusId = reportStatus.getId();
+        assertThat(reportStatusId).isPositive();
+        var reportDefinitionId = reportDefinition.getId();
+        assertThat(reportDefinitionId).isPositive();
+        var reportDefinitionRevisionId = reportDefinitionRevision.getId();
+        assertThat(reportDefinitionRevisionId).isPositive();
+        var reportParameterDefinitionId = reportParameterDefinition.getId();
+        assertThat(reportParameterDefinitionId).isPositive();
+        var reportRequestId = reportRequest.getId();
+        assertThat(reportRequestId).isPositive();
+        var reportParameterValueId = reportParameterValue.getId();
+        assertThat(reportParameterValueId).isPositive();
+        var reportRunId = reportRun.getId();
+        assertThat(reportRunId).isPositive();
+        var reportInputSnapshotId = reportInputSnapshot.getId();
+        assertThat(reportInputSnapshotId).isPositive();
+        var reportOutputArtifactId = reportOutputArtifact.getId();
+        assertThat(reportOutputArtifactId).isPositive();
+        entityManager.clear();
+        assertThat(entityManager.find(ReadingSourceNature.class, readingSourceNatureId)).isNotNull();
+        assertThat(entityManager.find(DataSource.class, dataSourceId)).isNotNull();
+        assertThat(entityManager.find(ReadingSlot.class, readingSlotId)).isNotNull();
+        assertThat(entityManager.find(QualityFlag.class, qualityFlagId)).isNotNull();
+        assertThat(entityManager.find(ValidationStatus.class, validationStatusId)).isNotNull();
+        assertThat(entityManager.find(OperationType.class, operationTypeId)).isNotNull();
+        assertThat(entityManager.find(MeasurementMetric.class, measurementMetricId)).isNotNull();
+        assertThat(entityManager.find(TelemetryPoint.class, telemetryPointId)).isNotNull();
+        assertThat(entityManager.find(TelemetryPointBinding.class, telemetryPointBindingId)).isNotNull();
+        assertThat(entityManager.find(TelemetryIngestionBatch.class, telemetryIngestionBatchId)).isNotNull();
+        assertThat(entityManager.find(TelemetryReading.class, telemetryReadingId)).isNotNull();
+        assertThat(entityManager.find(TelemetryQualityAssessment.class, telemetryQualityAssessmentId)).isNotNull();
+        assertThat(entityManager.find(TrustedTelemetryReading.class, trustedTelemetryReadingId)).isNotNull();
+        assertThat(entityManager.find(MonitoringSeverity.class, monitoringSeverityId)).isNotNull();
+        assertThat(entityManager.find(MonitoringOutcome.class, monitoringOutcomeId)).isNotNull();
+        assertThat(entityManager.find(MonitoringRule.class, monitoringRuleId)).isNotNull();
+        assertThat(entityManager.find(MonitoringThreshold.class, monitoringThresholdId)).isNotNull();
+        assertThat(entityManager.find(MonitoringEvaluation.class, monitoringEvaluationId)).isNotNull();
+        assertThat(entityManager.find(PlanActualDeviation.class, planActualDeviationId)).isNotNull();
+        assertThat(entityManager.find(OperationalState.class, operationalStateId)).isNotNull();
+        assertThat(entityManager.find(MonitoringAlertCandidate.class, monitoringAlertCandidateId)).isNotNull();
+        assertThat(entityManager.find(PlanStatus.class, planStatusId)).isNotNull();
+        assertThat(entityManager.find(PlanningPeriod.class, planningPeriodId)).isNotNull();
+        assertThat(entityManager.find(OperationalPlan.class, operationalPlanId)).isNotNull();
+        assertThat(entityManager.find(PlanRevision.class, planRevisionId)).isNotNull();
+        assertThat(entityManager.find(PlanTarget.class, planTargetId)).isNotNull();
+        assertThat(entityManager.find(PlanConstraint.class, planConstraintId)).isNotNull();
+        assertThat(entityManager.find(Nomination.class, nominationId)).isNotNull();
+        assertThat(entityManager.find(ForecastSeries.class, forecastSeriesId)).isNotNull();
+        assertThat(entityManager.find(ForecastPoint.class, forecastPointId)).isNotNull();
+        assertThat(entityManager.find(CustodyStatus.class, custodyStatusId)).isNotNull();
+        assertThat(entityManager.find(CustodyDirection.class, custodyDirectionId)).isNotNull();
+        assertThat(entityManager.find(CustodyTransferPoint.class, custodyTransferPointId)).isNotNull();
+        assertThat(entityManager.find(CustodyAgreement.class, custodyAgreementId)).isNotNull();
+        assertThat(entityManager.find(CustodyAgreementParty.class, custodyAgreementPartyId)).isNotNull();
+        assertThat(entityManager.find(CustodyMeteringSystem.class, custodyMeteringSystemId)).isNotNull();
+        assertThat(entityManager.find(CustodyMeasurementPeriod.class, custodyMeasurementPeriodId)).isNotNull();
+        assertThat(entityManager.find(CustodyMeasurementSnapshot.class, custodyMeasurementSnapshotId)).isNotNull();
+        assertThat(entityManager.find(CustodyQuantityCalculation.class, custodyQuantityCalculationId)).isNotNull();
+        assertThat(entityManager.find(CustodyTransferTicket.class, custodyTransferTicketId)).isNotNull();
+        assertThat(entityManager.find(CustodyTicketLine.class, custodyTicketLineId)).isNotNull();
+        assertThat(entityManager.find(CustodyReconciliation.class, custodyReconciliationId)).isNotNull();
+        assertThat(entityManager.find(CustodyDiscrepancy.class, custodyDiscrepancyId)).isNotNull();
+        assertThat(entityManager.find(CustodyQualitySample.class, custodyQualitySampleId)).isNotNull();
+        assertThat(entityManager.find(DocumentType.class, documentTypeId)).isNotNull();
+        assertThat(entityManager.find(DocumentClassification.class, documentClassificationId)).isNotNull();
+        assertThat(entityManager.find(DocumentStatus.class, documentStatusId)).isNotNull();
+        assertThat(entityManager.find(Document.class, documentId)).isNotNull();
+        assertThat(entityManager.find(DocumentVersion.class, documentVersionId)).isNotNull();
+        assertThat(entityManager.find(DocumentTargetLink.class, documentTargetLinkId)).isNotNull();
+        assertThat(entityManager.find(ReportStatus.class, reportStatusId)).isNotNull();
+        assertThat(entityManager.find(ReportDefinition.class, reportDefinitionId)).isNotNull();
+        assertThat(entityManager.find(ReportDefinitionRevision.class, reportDefinitionRevisionId)).isNotNull();
+        assertThat(entityManager.find(ReportParameterDefinition.class, reportParameterDefinitionId)).isNotNull();
+        assertThat(entityManager.find(ReportRequest.class, reportRequestId)).isNotNull();
+        assertThat(entityManager.find(ReportParameterValue.class, reportParameterValueId)).isNotNull();
+        assertThat(entityManager.find(ReportRun.class, reportRunId)).isNotNull();
+        assertThat(entityManager.find(ReportInputSnapshot.class, reportInputSnapshotId)).isNotNull();
+        assertThat(entityManager.find(ReportOutputArtifact.class, reportOutputArtifactId)).isNotNull();
+        assertThat(entityManager.find(TrustedTelemetryReading.class, trustedTelemetryReadingId).getTelemetryReading().getId()).isEqualTo(telemetryReadingId);
+        assertThat(entityManager.find(TelemetryReading.class, telemetryReadingId).getNumericValue()).isEqualByComparingTo(d("12"));
+        assertThat(entityManager.find(PlanTarget.class, planTargetId).getPlanRevision().getId()).isEqualTo(planRevisionId);
+        assertThat(entityManager.find(PlanActualDeviation.class, planActualDeviationId).getDifferenceValue()).isEqualByComparingTo(d("2"));
+        assertThat(entityManager.find(ForecastPoint.class, forecastPointId).getPredictedValue()).isEqualByComparingTo(d("10"));
+        assertThat(entityManager.find(ForecastPoint.class, forecastPointId).getAdjustedValue()).isEqualByComparingTo(d("11"));
+        assertThat(entityManager.find(CustodyMeasurementSnapshot.class, custodyMeasurementSnapshotId).getObservedValue()).isEqualByComparingTo(d("100"));
+        assertThat(entityManager.find(CustodyMeasurementSnapshot.class, custodyMeasurementSnapshotId).getCorrectedValue()).isEqualByComparingTo(d("98"));
+        assertThat(entityManager.find(CustodyTransferTicket.class, custodyTransferTicketId).getCustodyQuantityCalculation().getId()).isEqualTo(custodyQuantityCalculationId);
+        assertThat(entityManager.find(DocumentVersion.class, documentVersionId).getFileId()).isEqualTo(1L);
+        assertThat(entityManager.find(ReportInputSnapshot.class, reportInputSnapshotId).getReportRun().getId()).isEqualTo(reportRunId);
+        assertThat(entityManager.find(ReportOutputArtifact.class, reportOutputArtifactId).getReportRun().getId()).isEqualTo(reportRunId);
+    }
+
+    @Test
+    void rejectsDuplicateSourceNatureAndDanglingSourceNatureReference() {
+        var tx = new TransactionTemplate(transactions);
+        assertThatThrownBy(() -> tx.executeWithoutResult(status -> {
+            jdbc.update("INSERT INTO T_40_01_01 (F_01,F_04,F_08) VALUES (?,?,?)", "DUPLICATE", "First", true);
+            jdbc.update("INSERT INTO T_40_01_01 (F_01,F_04,F_08) VALUES (?,?,?)", "DUPLICATE", "Second", true);
+        })).isInstanceOf(DataIntegrityViolationException.class);
+        assertThatThrownBy(() -> tx.executeWithoutResult(status ->
+            jdbc.update("INSERT INTO T_40_01_02 (F_01,F_04,F_08,F_09,F_11) VALUES (?,?,?,?,?)", "DANGLING", "Source", true, 1L, Long.MAX_VALUE)
+        )).isInstanceOf(DataIntegrityViolationException.class);
+    }
+}

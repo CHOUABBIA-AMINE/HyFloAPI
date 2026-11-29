@@ -429,3 +429,98 @@ The 34 C3 models and two Reference prerequisites use generated Long identifiers,
 | T_30_03_05 | PartyRoleAssignment | validFrom, validTo?, party, partyRole | party+partyRole+validFrom |
 | T_30_03_06 | PartyAddress | address, postalCode?, primaryAddress, countryId?, localityId?, party | none |
 | T_30_03_07 | PartyContactPoint | contactTypeCode, value, primaryContact, party | party+contactTypeCode+value |
+
+## DM-C4 initial Operation persistence inventory
+
+59 owner-local models and typed repositories; 162 business entities across C1–C4. F_00 generated Long, F_01 onward by the listed field order, '?' nullable, explicit same-module restrictive FK and UK names, scalar cross-owner IDs. No extra Reference catalog or duplicate unit master. MeasurementMetric remains Telemetry-owned for this registered slice; the proposed Reference ownership and metric-code/ID normalization will be evaluated in DM-REV. Raw observations, qualified observations, planning targets, custody evidence, documents and reports have separate ownership. No runtime acquisition, evaluation, approval, fiscal calculation or report generation is implied. See ROADMAP.md DM-C4 for field types, conditions and owner eligibility gates.
+
+#### operation/telemetry
+
+| Table | Entity | Ordered fields after F_00 | Unique keys |
+|---|---|---|---|
+| T_40_01_01 | ReadingSourceNature | code, nameAr?, nameFr?, nameEn?, descriptionAr?, descriptionFr?, descriptionEn?, active | code |
+| T_40_01_02 | DataSource | code, nameAr?, nameFr?, nameEn?, descriptionAr?, descriptionFr?, descriptionEn?, active, ownerOrganizationUnitId, externalSystemId?, readingSourceNature | code |
+| T_40_01_03 | ReadingSlot | code, nameAr?, nameFr?, nameEn?, startTime, endTime, displayOrder, active | code |
+| T_40_01_04 | QualityFlag | code, nameAr?, nameFr?, nameEn?, descriptionAr?, descriptionFr?, descriptionEn?, active, severityLevel | code |
+| T_40_01_05 | ValidationStatus | code, nameAr?, nameFr?, nameEn?, descriptionAr?, descriptionFr?, descriptionEn?, active | code |
+| T_40_01_06 | OperationType | code, nameAr?, nameFr?, nameEn?, descriptionAr?, descriptionFr?, descriptionEn?, active | code |
+| T_40_01_07 | MeasurementMetric | code, nameAr?, nameFr?, nameEn?, descriptionAr?, descriptionFr?, descriptionEn?, active, measurementDomainId? | code |
+| T_40_01_08 | TelemetryPoint | code, nameAr?, nameFr?, nameEn?, valueType, samplingPeriodSeconds?, active, measurementUnitId?, measurementMetric | code |
+| T_40_01_09 | TelemetryPointBinding | targetTypeCode, effectiveFrom, effectiveTo?, targetId, topologyRevisionId?, telemetryPoint, dataSource | telemetryPoint+effectiveFrom |
+| T_40_01_10 | TelemetryIngestionBatch | correlationId, startedAt, completedAt?, receivedCount, acceptedCount, rejectedCount, duplicateCount, quarantinedCount, triggeredByActorId?, dataSource | dataSource+correlationId |
+| T_40_01_11 | TelemetryReading | readingDate, sourceTimestamp, recordedAt, receivedAt, periodStart?, periodEnd?, sourceSequenceNumber?, correlationId, numericValue?, textValue?, booleanValue?, pressureBasis?, volumeBasis?, referenceTemperatureK?, referencePressureBarAbsolute?, notes?, calculationMethod?, calculatedAt?, measurementUnitId?, productId?, recordedByActorId?, recordedByEmployeeId?, telemetryPointBinding, telemetryIngestionBatch?, readingSlot?, qualityFlag?, operationType?, sourceTelemetryReading? | none |
+| T_40_01_12 | TelemetryQualityAssessment | submittedAt?, assessedAt, reason?, assessedByActorId, assessedByEmployeeId?, workflowInstanceId?, telemetryReading, validationStatus, qualityFlag | none |
+| T_40_01_13 | TrustedTelemetryReading | trustedAt, numericValue?, textValue?, booleanValue?, pressureBasis?, volumeBasis?, referenceTemperatureK?, referencePressureBarAbsolute?, measurementUnitId?, telemetryReading, telemetryQualityAssessment | telemetryQualityAssessment |
+
+#### operation/monitoring
+
+| Table | Entity | Ordered fields after F_00 | Unique keys |
+|---|---|---|---|
+| T_40_02_01 | MonitoringSeverity | code, nameAr?, nameFr?, nameEn?, descriptionAr?, descriptionFr?, descriptionEn?, active | code |
+| T_40_02_02 | MonitoringOutcome | code, nameAr?, nameFr?, nameEn?, descriptionAr?, descriptionFr?, descriptionEn?, active | code |
+| T_40_02_03 | MonitoringRule | code, nameAr?, nameFr?, nameEn?, targetTypeCode, metricCode, active, createdByActorId, targetId, telemetryPointId? | code |
+| T_40_02_04 | MonitoringThreshold | revisionNumber, lowValue?, highValue?, tolerance?, pressureBasis?, volumeBasis?, referenceTemperatureK?, referencePressureBarAbsolute?, validFrom, validTo?, measurementUnitId, monitoringRule, monitoringSeverity | monitoringRule+revisionNumber |
+| T_40_02_05 | MonitoringEvaluation | evaluatedAt, observedAt, actualValue, pressureBasis?, volumeBasis?, referenceTemperatureK?, referencePressureBarAbsolute?, correlationId, measurementUnitId, trustedTelemetryReadingId, planRevisionId?, monitoringThreshold, monitoringOutcome | none |
+| T_40_02_06 | PlanActualDeviation | detectedAt, actualValue, expectedValue, differenceValue, differencePercent?, reason?, baselineCode, measurementUnitId, planTargetId?, trustedTelemetryReadingId, monitoringEvaluation, monitoringSeverity | none |
+| T_40_02_07 | OperationalState | stateAt, targetTypeCode, targetId, telemetryPointId?, monitoringEvaluation, monitoringOutcome | none |
+| T_40_02_08 | MonitoringAlertCandidate | candidateCode, createdAt, expiresAt?, summary, monitoringEvaluation, planActualDeviation?, monitoringSeverity | candidateCode |
+
+#### operation/planning
+
+| Table | Entity | Ordered fields after F_00 | Unique keys |
+|---|---|---|---|
+| T_40_03_01 | PlanStatus | code, nameAr?, nameFr?, nameEn?, descriptionAr?, descriptionFr?, descriptionEn?, active | code |
+| T_40_03_02 | PlanningPeriod | code, nameAr?, nameFr?, nameEn?, periodStart, periodEnd, timeZone, ownerOrganizationUnitId | ownerOrganizationUnitId+code |
+| T_40_03_03 | OperationalPlan | code, nameAr?, nameFr?, nameEn?, targetTypeCode, createdAt, productId?, targetId, ownerOrganizationUnitId, createdByActorId, planningPeriod | ownerOrganizationUnitId+code |
+| T_40_03_04 | PlanRevision | revisionNumber, scenarioCode?, notes?, changeReason?, createdAt, submittedAt?, approvedAt?, createdByActorId, submittedByActorId?, approvedByActorId?, workflowInstanceId?, operationalPlan, planStatus, previousPlanRevision? | operationalPlan+revisionNumber |
+| T_40_03_05 | PlanTarget | targetTypeCode, metricCode, targetValue, toleranceLow?, toleranceHigh?, validFrom, validTo, pressureBasis?, volumeBasis?, referenceTemperatureK?, referencePressureBarAbsolute?, targetId, telemetryPointId?, measurementUnitId, planRevision | none |
+| T_40_03_06 | PlanConstraint | constraintCode, targetTypeCode, description, lowValue?, highValue?, blocking, validFrom, validTo, targetId, measurementUnitId?, planRevision | none |
+| T_40_03_07 | Nomination | code, periodStart, periodEnd, quantity, rate?, priority?, sourceTypeCode, destinationTypeCode, referenceTemperatureK?, referencePressureBarAbsolute?, productId, quantityUnitId, rateUnitId?, sourceId, destinationId, shipperPartyId, counterpartyId?, planRevision | planRevision+code |
+| T_40_03_08 | ForecastSeries | code, targetTypeCode, generatedAt, methodCode, targetId, productId?, operationTypeId?, supervisorEmployeeId?, analyticsResultId?, planningPeriod | code |
+| T_40_03_09 | ForecastPoint | forecastAt, validFrom, validTo, predictedValue, adjustedValue?, adjustmentNotes?, confidence?, actualValue?, accuracy?, measurementUnitId, trustedTelemetryReadingId?, adjustedByActorId?, forecastSeries | forecastSeries+forecastAt+validFrom |
+
+#### operation/custody
+
+| Table | Entity | Ordered fields after F_00 | Unique keys |
+|---|---|---|---|
+| T_40_04_01 | CustodyStatus | scopeCode, code, nameAr?, nameFr?, nameEn?, descriptionAr?, descriptionFr?, descriptionEn?, active | scopeCode+code |
+| T_40_04_02 | CustodyDirection | code, nameAr?, nameFr?, nameEn?, descriptionAr?, descriptionFr?, descriptionEn?, active | code |
+| T_40_04_03 | CustodyTransferPoint | code, nameAr?, nameFr?, nameEn?, targetTypeCode, validFrom, validTo?, targetId, productId, ownerOrganizationUnitId, custodyDirection | code |
+| T_40_04_04 | CustodyAgreement | agreementNumber, title, description?, validFrom, validTo?, documentVersionId?, createdByActorId, custodyTransferPoint, custodyStatus | agreementNumber |
+| T_40_04_05 | CustodyAgreementParty | validFrom, validTo?, partyId, partyRoleId, custodyAgreement | custodyAgreement+partyId+partyRoleId+validFrom |
+| T_40_04_06 | CustodyMeteringSystem | code, name, validFrom, validTo?, equipmentId, calibrationDocumentVersionId?, custodyTransferPoint | code |
+| T_40_04_07 | CustodyMeasurementPeriod | periodCode, periodStart, periodEnd, lockedAt?, approvedAt?, lockedByActorId?, approvedByActorId?, workflowInstanceId?, custodyAgreement, custodyStatus | custodyAgreement+periodCode |
+| T_40_04_08 | CustodyMeasurementSnapshot | metricCode, measuredAt, observedValue, correctedValue?, referenceTemperatureK?, referencePressureBarAbsolute?, acceptedForCustody, qualityCodeSnapshot, observedUnitId, correctedUnitId?, trustedTelemetryReadingId, custodyMeasurementPeriod, custodyMeteringSystem | none |
+| T_40_04_09 | CustodyQuantityCalculation | calculationNumber, methodCode, calculatedAt, observedQuantity, correctedQuantity?, correctionFactor?, referenceTemperatureK?, referencePressureBarAbsolute?, evidenceFileId?, observedUnitId, correctedUnitId?, calculatedByActorId, custodyMeasurementPeriod | calculationNumber |
+| T_40_04_10 | CustodyTransferTicket | ticketNumber, issuedAt, approvedAt?, issuedByActorId, approvedByActorId?, workflowInstanceId?, custodyMeasurementPeriod, custodyQuantityCalculation, custodyStatus | ticketNumber |
+| T_40_04_11 | CustodyTicketLine | lineNumber, quantity, referenceTemperatureK?, referencePressureBarAbsolute?, description?, productId, measurementUnitId, custodyTransferTicket | custodyTransferTicket+lineNumber |
+| T_40_04_12 | CustodyReconciliation | reconciliationNumber, totalTicketQuantity, totalMeasuredQuantity, differenceQuantity, differencePercent?, reconciledAt, approvedAt?, measurementUnitId, reconciledByActorId, approvedByActorId?, workflowInstanceId?, custodyMeasurementPeriod, custodyStatus | reconciliationNumber |
+| T_40_04_13 | CustodyDiscrepancy | discrepancyNumber, differenceQuantity, description, rootCause?, resolution?, openedAt, resolvedAt?, measurementUnitId, assignedActorId?, resolvedByActorId?, custodyReconciliation, custodyStatus | discrepancyNumber |
+| T_40_04_14 | CustodyQualitySample | sampleCode, sampledAt, metricCode, measuredValue, measurementUnitId, certificateDocumentVersionId?, sampledByActorId, custodyMeasurementPeriod | custodyMeasurementPeriod+sampleCode+metricCode |
+
+#### operation/documents
+
+| Table | Entity | Ordered fields after F_00 | Unique keys |
+|---|---|---|---|
+| T_40_05_01 | DocumentType | code, nameAr?, nameFr?, nameEn?, descriptionAr?, descriptionFr?, descriptionEn?, active | code |
+| T_40_05_02 | DocumentClassification | code, nameAr?, nameFr?, nameEn?, descriptionAr?, descriptionFr?, descriptionEn?, active | code |
+| T_40_05_03 | DocumentStatus | scopeCode, code, nameAr?, nameFr?, nameEn?, descriptionAr?, descriptionFr?, descriptionEn?, active | scopeCode+code |
+| T_40_05_04 | Document | code, titleAr?, titleFr?, titleEn?, ownerModule, ownerTargetTypeCode, createdAt, archivedAt?, ownerTargetId, ownerOrganizationUnitId, createdByActorId, documentType, documentClassification, documentStatus | ownerOrganizationUnitId+code |
+| T_40_05_05 | DocumentVersion | versionNumber, titleAr?, titleFr?, titleEn?, description?, documentDate?, effectiveFrom?, effectiveTo?, uploadedAt, approvedAt?, contentHash, fileId, languageId?, uploadedByActorId, approvedByActorId?, workflowInstanceId?, document, documentStatus | document+versionNumber |
+| T_40_05_06 | DocumentTargetLink | targetModule, targetTypeCode, linkRoleCode, primaryLink, linkedAt, unlinkedAt?, targetId, linkedByActorId, document, documentVersion? | none |
+
+#### operation/reporting
+
+| Table | Entity | Ordered fields after F_00 | Unique keys |
+|---|---|---|---|
+| T_40_06_01 | ReportStatus | scopeCode, code, nameAr?, nameFr?, nameEn?, descriptionAr?, descriptionFr?, descriptionEn?, active | scopeCode+code |
+| T_40_06_02 | ReportDefinition | code, nameAr?, nameFr?, nameEn?, description?, ownerModule, active, ownerOrganizationUnitId | ownerOrganizationUnitId+code |
+| T_40_06_03 | ReportDefinitionRevision | revisionNumber, contentHash, createdAt, activatedAt?, retiredAt?, requiresApproval, restricted, templateFileId, createdByActorId, reportDefinition | reportDefinition+revisionNumber |
+| T_40_06_04 | ReportParameterDefinition | code, nameAr?, nameFr?, nameEn?, valueType, required, displayOrder, reportDefinitionRevision | reportDefinitionRevision+code |
+| T_40_06_05 | ReportRequest | purpose, correlationId, requestedAt, requestedByActorId, organizationUnitId, workflowInstanceId?, reportDefinitionRevision, reportStatus | correlationId |
+| T_40_06_06 | ReportParameterValue | textValue?, numericValue?, booleanValue?, dateValue?, instantValue?, reportRequest, reportParameterDefinition | reportRequest+reportParameterDefinition |
+| T_40_06_07 | ReportRun | runNumber, queuedAt, startedAt?, completedAt?, failedAt?, failureReason?, recordCount?, reportRequest, reportStatus | reportRequest+runNumber |
+| T_40_06_08 | ReportInputSnapshot | sourceModule, sourceTypeCode, sourceRevision?, contentHash, capturedAt, sourceId, evidenceFileId?, reportRun | none |
+| T_40_06_09 | ReportOutputArtifact | formatCode, fileName, contentHash, generatedAt, expiresAt?, fileId, documentVersionId?, reportRun | none |
+
+Correlation identifiers in Operation are opaque bounded Strings (160), not owner entity IDs. This resolves the earlier diagram type inconsistency without changing physical column sequence or scope.
