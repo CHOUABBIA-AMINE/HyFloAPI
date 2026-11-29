@@ -1776,7 +1776,7 @@ Owner explicitly selected Option A and continued with Next/continue. This supers
 | DM-C2 | Coordination: configuration, audit, workflow, notification, integration | COMPLETED — Build #104 passed |
 | DM-C3 | Engineering: topology, assets, party | COMPLETED — Build #107 passed; final review deferred to DM-REV |
 | DM-C4 | Operation: telemetry, monitoring, planning, custody, documents, reporting | COMPLETED — Build #110 passed for persistence |
-| DM-C5 | Safety: alarm, incident, integrity, leakdetection, hse | IN PROGRESS — assessment selected |
+| DM-C5 | Safety: alarm, incident, integrity, leakdetection, hse | PLANNED — implementation envelope registered |
 | DM-C6 | Intelligence: analytics, risk, simulation data contracts only | PLANNED — not selected |
 | DM-REV | Global ownership, relationships, schema and dependency consistency review | PLANNED — not selected |
 | Vertical development | Usable authorized business workflows through application and REST | PLANNED — after horizontal acceptance |
@@ -3369,3 +3369,669 @@ Status: IN PROGRESS — owner requested continued horizontal data-layer design o
 Assessment registration scope: update `docs/ROADMAP.md` only, 0 creates, 1 update, 0 deletes. Commit `docs(safety): accept C4 and select C5 assessment`.
 
 Next registered stage: document the complete C5 class diagram and exact implementation allowlist for all five Safety modules after the assessment registration build passes. Include source-field dispositions, cardinalities, owner references, types and units, checked physical allocations, mandatory invariants, synthetic MySQL acceptance and unresolved DM-REV decisions. C5 Java implementation follows the registered design and its successful build on an explicit Next. C6 remains unselected.
+
+### DM-C5 assessment acceptance — 2026-11-29
+
+The assessment registration at `13e9bfc81359d8400f2a25f64c7b877b1e8ff023` passed [HyFloAPI Build #111 attempt 1](https://github.com/CHOUABBIA-AMINE/HyFloAPI/actions/runs/46237683317). Verify job 141267224796 passed Java 25, Maven clean verify, the test/SBOM evidence check and verified JAR upload. Both verification and JAR artifacts are retained. The optional dependency scan was skipped. This accepts the assessment registration and the existing baseline. The C5 implementation remains a separate stage.
+
+### DM-C5 — Safety data model and implementation envelope — 2026-11-29
+
+Status: PLANNED — whole C5 persistence implementation registered for explicit Next after this design commit passes CI. Dependencies: C1–C4 accepted and exact-SHA C5 assessment acceptance above. Design baseline `13e9bfc81359d8400f2a25f64c7b877b1e8ff023`, parent `8609afcb00b3e6c6bdfad4c16b37c142ae560453`, tree `cfebfe57f53e04f96629507623d4f7eec9dec4cd`. Current HyFloAPI owns mapping and boundaries. Historical HyFloAPI `ed68fdb1399c6e78c24909032d1cea58c8d941f8` is primary for business field dispositions. Complementary HidraAPI main verified at `d72fc3a7e0b1b3c288e01b731b4bf0032f160410`. The five current model packages contain package declarations only. Checked 801 current Java paths, 604 historical Java paths and all eight historical SQL files at those HyFloAPI revisions for the proposed T_50_01–05 ranges. No collision found.
+
+Registration commit: `docs(safety): register C5 data model and implementation envelope`. Scope: update `docs/ROADMAP.md` only. Implementation commit: `feat(safety): add initial safety data model`.
+
+#### Source-field disposition and business ownership
+
+| Owner | Historical HyFloAPI disposition | Complementary HidraAPI evidence and scope |
+|---|---|---|
+| Alarm | FlowAlert time, message and status map to Alarm and its lifecycle events. Acknowledgment and resolution times and employee attribution map to lifecycle and closure actor/time. Source values and thresholds remain on C4 owner evidence, with links from Alarm to the admitted candidate. Notification sent/time remain Coordination delivery evidence. Preserve legacy employee attribution as an Identity/Organization resolution issue if evidence is incomplete. | Alarm, lifecycle event, acknowledgment, shelving, suppression and closure. Use one ordered lifecycle trail and one bounded restriction record for shelving/suppression, with one closure per alarm. Keep delivery and incident creation in their owners. |
+| Incident | Incident and FlowIncident number/title/detail, occurrence and reporting times, location, reporting employee, related alert and reading map to the case plus owner references. Severity codes and rank remain configurable. Resolution/action maps to response and closure. IncidentImpact becomes one row per affected target with separately attributed estimate and downtime. Unqualified legacy loss values require source evidence before assignment of any unit. | Incident, related incident, impact assessment, response, root cause and closure. Use a revisioned investigation and an explicit escalation source with deduplication. Keep incident and HSE records linked where both business processes apply. |
+| Integrity | Historical segment environmental sensitivity, corrosion index and criticality remain open dispositions. Keep inspection observations and defects attributable to an exact segment and revision. Use versioned assessment methods for supported findings. Defer interpretation and ownership of legacy ratings to DM-REV across Integrity, HSE and Risk. | Program, campaign, run, finding, defect, typed measurement, assessment, recommendation and case. Separate observed finding, tracked defect and engineering recommendation. Assets retains maintenance execution. Specialized inspection and degradation subtypes follow selected engineering workflows. |
+| Leak detection | No independent leak case master was established from the historical FlowAlert/FlowIncident models. Preserve related observations, alert and incident provenance through typed references. | Leak candidate, evidence, localization, case and decision. Store method and revision, chainage interval and explicit escalation. The design represents evidence from an authorized source. Detection rules, profiles, runs, calibration and score generation are deferred. |
+| HSE | Historical crisis data provides incident context. A direct historical permit, compliance or corrective-action master was not established from the compared models. | HSE case, corrective/preventive action, independent verification, closure, compliance obligation/revision and assessment, and permit. HSE owns obligation and permit evidence. Approvals use Workflow with an exact target revision. Keep drill/training, detailed hazard and compliance libraries, and permit execution for selected workflows. |
+
+#### Cross-owner references and admission
+
+| Safety consumer | Authoritative owner references | Later admission proof |
+|---|---|---|
+| Alarm | MonitoringAlertCandidate or LeakCandidate, optional Engineering subject and TopologyRevision, Organization responsible unit, Identity actor, Workflow evidence. | Resolve one source and stable event key, check source eligibility and enforce deduplication within a write transaction. Monitoring’s trusted-reading chain must be verified by its owner. |
+| Incident | Alarm or a trusted Telemetry reading when applicable, Engineering subject and revision, Identity/Organization, Workflow and Documents. | Require explicit authorized escalation for a sourced case. Resolve both source and subject within scope and enforce agreement between the claimed source and evidence. |
+| Integrity | Engineering PipelineSegment, TopologyRevision and optional Assets work order, Reference unit, Telemetry metric identity pending DM-REV, Documents, Organization, Identity and Workflow. | Resolve segment membership on the exact published topology snapshot, metric–unit compatibility and document version. No maintenance write through Integrity. |
+| Leak detection | Engineering PipelineSegment and TopologyRevision, trusted Telemetry or Monitoring evidence, optional Documents, Alarm/Incident escalation result, Identity and Organization. | Require positive qualification from Telemetry and evidence of scope, time and basis compatibility. Reports and operator observations have separate source types and do not become qualified telemetry. Require compatible observations before any finding relies on them. |
+| HSE | Optional Incident and Engineering subject references, Organization, Identity, Documents and Workflow. | Resolve permit and closure authorities, exact owner target and revision, independent verification, effective permit interval and authorization before permit use. |
+
+For evidence-dependent reads and writes, Telemetry must resolve a trusted record and demonstrate that the assessment outcome authorizes its use. Reject absent, rejected or unqualified assessment evidence. Engineering must resolve a published TopologyRevision, fetch its retained snapshot and verify the hash and subject membership at the pinned revision. Correction to the C1–C4 audit: current TopologyRevision already requires a positive snapshotFileId in Java and a non-null column. The remaining gap is actual owner resolution, availability, integrity and revision membership. Retain immutable owner IDs and evidence references. No foreign JPA ownership or cross-owner physical FK is introduced by C5. Synthetic persistence fixtures prove local shape only. No use of a positive scalar as proof of qualification, approval or authorization.
+
+#### Mapping and model rules
+
+- Generated Long identity `F_00`. Ordered fields start at `F_01`; question mark denotes nullable. Ordinary scalars precede external IDs and local associations. All local associations are lazy to-one with named restrictive sequential FK to `F_00`; explicit role names distinguish multiple associations to the same local class, following C3 and C4 precedent. Unique keys use named sequential UKs and the shown column order. No delete cascade or public CRUD. Keep the initial model insert-oriented with no setters. Existing repositories and physical allocations stay intact.
+- Every field ending in Id is a positive Long owner reference, except the generated local id. At and From/To times use UTC Instant, including planned/effective/valid intervals, startsAt and endsAt. Sequence and revisionNumber are positive int; downtimeMinutes is a nullable nonnegative Long. Rank is a nullable nonnegative Integer, allowed for ordered classifications. Quantities, confidence and chainage are BigDecimal(24,9); chainage is metres on the cited segment, confidence is 0..1, and estimated loss requires a Reference unit. No implicit conversion, unknown-unit inference, or invented legacy date. Active is boolean.
+- Codes, numbers used as business identifiers, and classification scopes use stable uppercase values of up to 64 characters. Required labels/titles up to 160, localized names up to 120 with at least one required per catalog row, evidence keys/references and method revisions up to 160, narratives up to 1000. correlationId is an opaque nonblank String(160); controlled bridges with C2 must preserve correlation without truncation. sourceEventKey is opaque, case-preserving and case-sensitive, with the matching MySQL unique-key semantics. Same technical lifecycle and source discriminator values across compatible uses have explicit allowlists. Catalog business rows are operator-configured later through authorized owner use cases.
+- Scope checks on catalog associations are mandatory. Alarm TYPE/SEVERITY/STATUS; Incident TYPE/SEVERITY/STATUS/LINK_TYPE/IMPACT_LEVEL; Integrity PROGRAM_TYPE/FINDING_TYPE/DEFECT_TYPE/ASSESSMENT_TYPE/ASSESSMENT_OUTCOME/CASE_STATUS; Leak METHOD/CASE_STATUS; HSE CASE_TYPE/SEVERITY/OBLIGATION_TYPE/COMPLIANCE_OUTCOME/PERMIT_TYPE/PERMIT_STATUS. These scope codes are technical discriminators. Titles and display labels do not determine behavior.
+- Paired intervals are half-open and end strictly after start. Dates within known parent windows and chronology use the relevant occurrence, observation, assessment, decision and closure instants. Require positive approval IDs and paired time/actor/workflow fields where listed together. Where workflow approval is required, actor/time/workflow together form recorded evidence, with decision binding left to owner admission. Use synthetic fixtures exclusively.
+
+- Subject and target types on Alarm, Incident, IncidentImpact, HseCase and PermitToWork use PIPELINE_SYSTEM, PIPELINE, PIPELINE_SEGMENT, TOPOLOGY_NODE, FACILITY or EQUIPMENT as applicable to their owning Engineering contract. Require a topology revision with a present topology subject for Alarm, Incident, IncidentImpact and HseCase. PermitToWork conveys a requested Engineering work target; its workflow must resolve the exact controlled scope prior to use. Documents are referenced by version. Actor IDs represent Identity actors, with an optional legacy reporting Employee ID where the schema lists it.
+
+#### Owner-local invariants
+
+- **Alarm.** Technical sourceKind MONITORING or LEAK, exactly one corresponding source ID and a stable source event key. First detection precedes or equals raise. Subject type/ID paired, with revision required when the subject relies on topology. Lifecycle event kinds RAISED, ACKNOWLEDGED, CLEARED and CLOSED. ACKNOWLEDGED/CLEARED/CLOSED require actor; a system raise may omit actor. Record effective restrictions as SHELVING or SUPPRESSION, with reason, authorization, expiry and approval no later than start. One closure with actor, workflow and reason; clear/close ordered after raise. Transactional event sequencing, synchronization of lifecycle and closure, overlap checks and cancellation history belong to a later owner workflow.
+- **Incident.** Technical sourceKind MANUAL, ALARM or TELEMETRY. MANUAL can carry related admitted reading evidence and no source-event key or alarm source; sourced case requires stable event key and its matching source reference. ALARM may also preserve related reading. Occurrence precedes report, and detection when present lies within that window. Pair typed subject and affected-target references, including pinned topology for topology-dependent evidence. Estimated loss and unit are paired, quantity nonnegative. Incident link must connect distinct cases. Action completion requires actor, time and summary; investigation revisions have stable numbers; optional closure investigation belongs to the same incident. Closure follows report and resolution and records the accountable workflow decision. Related-case authorization and transactionality remain owner-service gates.
+- **Integrity.** Program effective dates, campaign planned dates and run timestamps are distinct. Campaign falls inside its program's known window. Findings belong to their run, with valid observed timestamps and nonnegative chainage. Defect detection must follow or coincide with finding observation. Measurements require a metric, unit, method, time and actor; the quantity may be signed according to its metric. An assessment referencing a defect must match the defect's segment and pinned revision, with optional approval complete and ordered. Case closure requires reason, time, actor and workflow together. Chainage upper bounds and unit compatibility require later owner resolution.
+- **Leak detection.** Candidate and estimates pin one segment/revision through the local candidate relationship. First evidence precedes or equals suspicion. Evidence sourceKind TRUSTED_TELEMETRY, MONITORING_EVALUATION or DOCUMENT_VERSION; evidenceRole QUALIFYING or SUPPORTING, and document evidence may be SUPPORTING only. Localization lower ≤ estimate ≤ upper, all nonnegative, optional confidence in [0,1], estimated time at or after suspicion. Case opens after the suspicion and is unique per candidate. Decisions record time, actor, reason and resulting catalog status. Technical decisionKind VERIFY, DISMISS, ESCALATE or CLOSE; escalation requires exactly one Alarm or Incident result and workflow, CLOSE and DISMISS require workflow, and non-escalation decisions cannot carry escalation result IDs. Qualification, sufficient evidence, cross-owner escalation and allowed transitions are future transactional checks.
+- **HSE.** Corrective/preventive action kind CORRECTIVE or PREVENTIVE, paired completion evidence, and ordered verification by an actor different from the completer with evidence and summary. HSE closure requires actor, reason and workflow; requiring all relevant actions to be complete and verified is a later multi-row invariant. Compliance assessment pins obligation revision and valid assessment time and records evidence, actor and outcome. Permit has one typed target and bounded validity interval. Approval time/actor/workflow are jointly present or absent. Approving actor differs from requester and approval can only take effect from the later of validity start and decision time. Requests, assessment records and permit references preserve attribution. Authorization, eligibility, conflicts and enforcement are owner-service gates.
+
+#### Exact physical inventory and class diagrams
+
+Each local association on the inventory identifies its entity type after a colon. A nullable association is marked beside its field name. The diagrams show the whole circle in five owner views. Each view includes its own tables and local cardinalities. The cross-owner table above supplies the relationships represented by scalar IDs.
+
+##### alarm
+
+| Table | Entity | Ordered fields after F_00 | Unique keys |
+|---|---|---|---|
+| T_50_01_01 | AlarmClassification | scopeCode, code, nameAr?, nameFr?, nameEn?, description?, rank?, active | scopeCode + code |
+| T_50_01_02 | Alarm | alarmNumber, title, description?, sourceKind, sourceEventKey, raisedAt, firstDetectedAt, correlationId, ownerOrganizationUnitId, monitoringAlertCandidateId?, leakCandidateId?, topologyRevisionId?, subjectTypeCode?, subjectId?, typeAlarmClassification:AlarmClassification, severityAlarmClassification:AlarmClassification | alarmNumber; sourceKind + sourceEventKey |
+| T_50_01_03 | AlarmLifecycleEvent | sequence, eventKind, occurredAt, reason?, actorId?, resultingStatusAlarmClassification:AlarmClassification, alarm:Alarm | alarm + sequence |
+| T_50_01_04 | AlarmRestriction | restrictionKind, reason, startsAt, endsAt, authorizedAt, actorId, workflowInstanceId, alarm:Alarm | alarm + restrictionKind + startsAt |
+| T_50_01_05 | AlarmClosure | clearedAt?, closedAt, reason, closedByActorId, workflowInstanceId, alarm:Alarm | alarm |
+
+```mermaid
+classDiagram
+direction TB
+class AlarmClassification {
+    Long id
+    String scopeCode
+    String code
+    String nameAr
+    String nameFr
+    String nameEn
+    String description
+    Integer rank
+    boolean active
+}
+class Alarm {
+    Long id
+    String alarmNumber
+    String title
+    String description
+    String sourceKind
+    String sourceEventKey
+    Instant raisedAt
+    Instant firstDetectedAt
+    Long correlationId
+    Long ownerOrganizationUnitId
+    Long monitoringAlertCandidateId
+    Long leakCandidateId
+    Long topologyRevisionId
+    String subjectTypeCode
+    Long subjectId
+}
+class AlarmLifecycleEvent {
+    Long id
+    int sequence
+    String eventKind
+    Instant occurredAt
+    String reason
+    Long actorId
+}
+class AlarmRestriction {
+    Long id
+    String restrictionKind
+    String reason
+    Instant startsAt
+    Instant endsAt
+    Instant authorizedAt
+    Long actorId
+    Long workflowInstanceId
+}
+class AlarmClosure {
+    Long id
+    Instant clearedAt
+    Instant closedAt
+    String reason
+    Long closedByActorId
+    Long workflowInstanceId
+}
+Alarm "0..*" --> "1" AlarmClassification : typeAlarmClassification
+Alarm "0..*" --> "1" AlarmClassification : severityAlarmClassification
+AlarmLifecycleEvent "0..*" --> "1" AlarmClassification : resultingStatusAlarmClassification
+AlarmLifecycleEvent "0..*" --> "1" Alarm : alarm
+AlarmRestriction "0..*" --> "1" Alarm : alarm
+AlarmClosure "0..1" --> "1" Alarm : alarm
+```
+
+##### incident
+
+| Table | Entity | Ordered fields after F_00 | Unique keys |
+|---|---|---|---|
+| T_50_02_01 | IncidentClassification | scopeCode, code, nameAr?, nameFr?, nameEn?, description?, rank?, active | scopeCode + code |
+| T_50_02_02 | Incident | incidentNumber, title, description?, sourceKind, sourceEventKey?, occurredAt, detectedAt?, reportedAt, locationDescription?, correlationId, reportedByActorId, reportedByEmployeeId?, responsibleOrganizationUnitId, subjectTypeCode?, subjectId?, topologyRevisionId?, alarmId?, trustedTelemetryReadingId?, typeIncidentClassification:IncidentClassification, severityIncidentClassification:IncidentClassification, initialStatusIncidentClassification:IncidentClassification | incidentNumber; sourceKind + sourceEventKey |
+| T_50_02_03 | IncidentLink | linkedAt, reason, linkedByActorId, incident:Incident, relatedIncident:Incident, linkTypeIncidentClassification:IncidentClassification | incident + relatedIncident + linkTypeIncidentClassification |
+| T_50_02_04 | IncidentImpact | affectedTargetTypeCode?, estimatedLoss?, downtimeMinutes?, description?, assessedAt, affectedTargetId?, topologyRevisionId?, lossUnitId?, evidenceDocumentVersionId?, assessedByActorId, incident:Incident, impactLevelIncidentClassification:IncidentClassification | — |
+| T_50_02_05 | IncidentResponseAction | sequence, description, assignedAt, dueAt?, completedAt?, completionSummary?, assignedActorId, assignedByActorId, completedByActorId?, incident:Incident | incident + sequence |
+| T_50_02_06 | IncidentInvestigation | revisionNumber, findings, rootCause?, recordedAt, recordedByActorId, documentVersionId?, incident:Incident | incident + revisionNumber |
+| T_50_02_07 | IncidentClosure | containedAt?, resolvedAt, closedAt, reason, closedByActorId, workflowInstanceId, incident:Incident, incidentInvestigation?:IncidentInvestigation | incident |
+
+```mermaid
+classDiagram
+direction TB
+class IncidentClassification {
+    Long id
+    String scopeCode
+    String code
+    String nameAr
+    String nameFr
+    String nameEn
+    String description
+    Integer rank
+    boolean active
+}
+class Incident {
+    Long id
+    String incidentNumber
+    String title
+    String description
+    String sourceKind
+    String sourceEventKey
+    Instant occurredAt
+    Instant detectedAt
+    Instant reportedAt
+    String locationDescription
+    Long correlationId
+    Long reportedByActorId
+    Long reportedByEmployeeId
+    Long responsibleOrganizationUnitId
+    String subjectTypeCode
+    Long subjectId
+    Long topologyRevisionId
+    Long alarmId
+    Long trustedTelemetryReadingId
+}
+class IncidentLink {
+    Long id
+    Instant linkedAt
+    String reason
+    Long linkedByActorId
+}
+class IncidentImpact {
+    Long id
+    String affectedTargetTypeCode
+    BigDecimal estimatedLoss
+    Long downtimeMinutes
+    String description
+    Instant assessedAt
+    Long affectedTargetId
+    Long topologyRevisionId
+    Long lossUnitId
+    Long evidenceDocumentVersionId
+    Long assessedByActorId
+}
+class IncidentResponseAction {
+    Long id
+    int sequence
+    String description
+    Instant assignedAt
+    Instant dueAt
+    Instant completedAt
+    String completionSummary
+    Long assignedActorId
+    Long assignedByActorId
+    Long completedByActorId
+}
+class IncidentInvestigation {
+    Long id
+    int revisionNumber
+    String findings
+    String rootCause
+    Instant recordedAt
+    Long recordedByActorId
+    Long documentVersionId
+}
+class IncidentClosure {
+    Long id
+    Instant containedAt
+    Instant resolvedAt
+    Instant closedAt
+    String reason
+    Long closedByActorId
+    Long workflowInstanceId
+}
+Incident "0..*" --> "1" IncidentClassification : typeIncidentClassification
+Incident "0..*" --> "1" IncidentClassification : severityIncidentClassification
+Incident "0..*" --> "1" IncidentClassification : initialStatusIncidentClassification
+IncidentLink "0..*" --> "1" Incident : incident
+IncidentLink "0..*" --> "1" Incident : relatedIncident
+IncidentLink "0..*" --> "1" IncidentClassification : linkTypeIncidentClassification
+IncidentImpact "0..*" --> "1" Incident : incident
+IncidentImpact "0..*" --> "1" IncidentClassification : impactLevelIncidentClassification
+IncidentResponseAction "0..*" --> "1" Incident : incident
+IncidentInvestigation "0..*" --> "1" Incident : incident
+IncidentClosure "0..1" --> "1" Incident : incident
+IncidentClosure "0..*" --> "0..1" IncidentInvestigation : incidentInvestigation
+```
+
+##### integrity
+
+| Table | Entity | Ordered fields after F_00 | Unique keys |
+|---|---|---|---|
+| T_50_03_01 | IntegrityClassification | scopeCode, code, nameAr?, nameFr?, nameEn?, description?, rank?, active | scopeCode + code |
+| T_50_03_02 | IntegrityProgram | code, title, description?, effectiveFrom, effectiveTo?, ownerOrganizationUnitId, integrityClassification:IntegrityClassification | code |
+| T_50_03_03 | InspectionCampaign | campaignNumber, title, plannedFrom, plannedTo, ownerOrganizationUnitId, integrityProgram:IntegrityProgram | campaignNumber |
+| T_50_03_04 | InspectionRun | runNumber, startedAt, completedAt?, methodCode, toolReference?, inspectorActorId?, pipelineSegmentId, topologyRevisionId, reportDocumentVersionId?, inspectionCampaign:InspectionCampaign | inspectionCampaign + runNumber |
+| T_50_03_05 | InspectionFinding | sequence, observedAt, chainageM?, description, recordedByActorId, evidenceDocumentVersionId?, inspectionRun:InspectionRun, integrityClassification:IntegrityClassification | inspectionRun + sequence |
+| T_50_03_06 | PipelineDefect | defectNumber, detectedAt, description?, inspectionFinding:InspectionFinding, integrityClassification:IntegrityClassification | defectNumber; inspectionFinding |
+| T_50_03_07 | DefectMeasurement | sequence, measuredAt, measuredValue, methodCode, measurementUnitId, measurementMetricId, recordedByActorId, evidenceDocumentVersionId?, pipelineDefect:PipelineDefect | pipelineDefect + sequence |
+| T_50_03_08 | IntegrityAssessment | assessmentNumber, methodCode, methodRevision, summary, assessedAt, approvedAt?, assessedByActorId, approvedByActorId?, workflowInstanceId?, evidenceDocumentVersionId, pipelineSegmentId, topologyRevisionId, integrityProgram:IntegrityProgram, pipelineDefect?:PipelineDefect, typeIntegrityClassification:IntegrityClassification, outcomeIntegrityClassification:IntegrityClassification | assessmentNumber |
+| T_50_03_09 | IntegrityRecommendation | sequence, recommendation, recordedAt, dueAt?, recordedByActorId, maintenanceWorkOrderId?, integrityAssessment:IntegrityAssessment | integrityAssessment + sequence |
+| T_50_03_10 | IntegrityCase | caseNumber, title, openedAt, closedAt?, closureReason?, openedByActorId, closedByActorId?, workflowInstanceId?, integrityAssessment:IntegrityAssessment, integrityClassification:IntegrityClassification | caseNumber |
+
+```mermaid
+classDiagram
+direction TB
+class IntegrityClassification {
+    Long id
+    String scopeCode
+    String code
+    String nameAr
+    String nameFr
+    String nameEn
+    String description
+    Integer rank
+    boolean active
+}
+class IntegrityProgram {
+    Long id
+    String code
+    String title
+    String description
+    Instant effectiveFrom
+    Instant effectiveTo
+    Long ownerOrganizationUnitId
+}
+class InspectionCampaign {
+    Long id
+    String campaignNumber
+    String title
+    Instant plannedFrom
+    Instant plannedTo
+    Long ownerOrganizationUnitId
+}
+class InspectionRun {
+    Long id
+    String runNumber
+    Instant startedAt
+    Instant completedAt
+    String methodCode
+    String toolReference
+    Long inspectorActorId
+    Long pipelineSegmentId
+    Long topologyRevisionId
+    Long reportDocumentVersionId
+}
+class InspectionFinding {
+    Long id
+    int sequence
+    Instant observedAt
+    BigDecimal chainageM
+    String description
+    Long recordedByActorId
+    Long evidenceDocumentVersionId
+}
+class PipelineDefect {
+    Long id
+    String defectNumber
+    Instant detectedAt
+    String description
+}
+class DefectMeasurement {
+    Long id
+    int sequence
+    Instant measuredAt
+    BigDecimal measuredValue
+    String methodCode
+    Long measurementUnitId
+    Long measurementMetricId
+    Long recordedByActorId
+    Long evidenceDocumentVersionId
+}
+class IntegrityAssessment {
+    Long id
+    String assessmentNumber
+    String methodCode
+    String methodRevision
+    String summary
+    Instant assessedAt
+    Instant approvedAt
+    Long assessedByActorId
+    Long approvedByActorId
+    Long workflowInstanceId
+    Long evidenceDocumentVersionId
+    Long pipelineSegmentId
+    Long topologyRevisionId
+}
+class IntegrityRecommendation {
+    Long id
+    int sequence
+    String recommendation
+    Instant recordedAt
+    Instant dueAt
+    Long recordedByActorId
+    Long maintenanceWorkOrderId
+}
+class IntegrityCase {
+    Long id
+    String caseNumber
+    String title
+    Instant openedAt
+    Instant closedAt
+    String closureReason
+    Long openedByActorId
+    Long closedByActorId
+    Long workflowInstanceId
+}
+IntegrityProgram "0..*" --> "1" IntegrityClassification : integrityClassification
+InspectionCampaign "0..*" --> "1" IntegrityProgram : integrityProgram
+InspectionRun "0..*" --> "1" InspectionCampaign : inspectionCampaign
+InspectionFinding "0..*" --> "1" InspectionRun : inspectionRun
+InspectionFinding "0..*" --> "1" IntegrityClassification : integrityClassification
+PipelineDefect "0..1" --> "1" InspectionFinding : inspectionFinding
+PipelineDefect "0..*" --> "1" IntegrityClassification : integrityClassification
+DefectMeasurement "0..*" --> "1" PipelineDefect : pipelineDefect
+IntegrityAssessment "0..*" --> "1" IntegrityProgram : integrityProgram
+IntegrityAssessment "0..*" --> "0..1" PipelineDefect : pipelineDefect
+IntegrityAssessment "0..*" --> "1" IntegrityClassification : typeIntegrityClassification
+IntegrityAssessment "0..*" --> "1" IntegrityClassification : outcomeIntegrityClassification
+IntegrityRecommendation "0..*" --> "1" IntegrityAssessment : integrityAssessment
+IntegrityCase "0..*" --> "1" IntegrityAssessment : integrityAssessment
+IntegrityCase "0..*" --> "1" IntegrityClassification : integrityClassification
+```
+
+##### leakdetection
+
+| Table | Entity | Ordered fields after F_00 | Unique keys |
+|---|---|---|---|
+| T_50_04_01 | LeakClassification | scopeCode, code, nameAr?, nameFr?, nameEn?, description?, rank?, active | scopeCode + code |
+| T_50_04_02 | LeakCandidate | candidateNumber, suspectedAt, firstEvidenceAt, correlationId, summary?, methodRevision, pipelineSegmentId, topologyRevisionId, recordedByActorId, leakClassification:LeakClassification | candidateNumber |
+| T_50_04_03 | LeakEvidenceLink | sequence, linkedAt, evidenceRole, sourceKind, sourceId, linkedByActorId, leakCandidate:LeakCandidate | leakCandidate + sequence; leakCandidate + sourceKind + sourceId + evidenceRole |
+| T_50_04_04 | LeakLocalizationEstimate | sequence, estimatedAt, lowerChainageM, estimatedChainageM, upperChainageM, confidenceFraction?, notes?, estimatedByActorId, leakCandidate:LeakCandidate | leakCandidate + sequence |
+| T_50_04_05 | LeakDetectionCase | caseNumber, openedAt, summary, openedByActorId, responsibleOrganizationUnitId, leakCandidate:LeakCandidate | caseNumber; leakCandidate |
+| T_50_04_06 | LeakCaseDecision | sequence, decidedAt, reason, decisionKind, decidedByActorId, workflowInstanceId?, alarmId?, incidentId?, evidenceDocumentVersionId?, leakDetectionCase:LeakDetectionCase, leakClassification:LeakClassification | leakDetectionCase + sequence |
+
+```mermaid
+classDiagram
+direction TB
+class LeakClassification {
+    Long id
+    String scopeCode
+    String code
+    String nameAr
+    String nameFr
+    String nameEn
+    String description
+    Integer rank
+    boolean active
+}
+class LeakCandidate {
+    Long id
+    String candidateNumber
+    Instant suspectedAt
+    Instant firstEvidenceAt
+    Long correlationId
+    String summary
+    String methodRevision
+    Long pipelineSegmentId
+    Long topologyRevisionId
+    Long recordedByActorId
+}
+class LeakEvidenceLink {
+    Long id
+    int sequence
+    Instant linkedAt
+    String evidenceRole
+    String sourceKind
+    Long sourceId
+    Long linkedByActorId
+}
+class LeakLocalizationEstimate {
+    Long id
+    int sequence
+    Instant estimatedAt
+    BigDecimal lowerChainageM
+    BigDecimal estimatedChainageM
+    BigDecimal upperChainageM
+    BigDecimal confidenceFraction
+    String notes
+    Long estimatedByActorId
+}
+class LeakDetectionCase {
+    Long id
+    String caseNumber
+    Instant openedAt
+    String summary
+    Long openedByActorId
+    Long responsibleOrganizationUnitId
+}
+class LeakCaseDecision {
+    Long id
+    int sequence
+    Instant decidedAt
+    String reason
+    String decisionKind
+    Long decidedByActorId
+    Long workflowInstanceId
+    Long alarmId
+    Long incidentId
+    Long evidenceDocumentVersionId
+}
+LeakCandidate "0..*" --> "1" LeakClassification : leakClassification
+LeakEvidenceLink "0..*" --> "1" LeakCandidate : leakCandidate
+LeakLocalizationEstimate "0..*" --> "1" LeakCandidate : leakCandidate
+LeakDetectionCase "0..1" --> "1" LeakCandidate : leakCandidate
+LeakCaseDecision "0..*" --> "1" LeakDetectionCase : leakDetectionCase
+LeakCaseDecision "0..*" --> "1" LeakClassification : leakClassification
+```
+
+##### hse
+
+| Table | Entity | Ordered fields after F_00 | Unique keys |
+|---|---|---|---|
+| T_50_05_01 | HseClassification | scopeCode, code, nameAr?, nameFr?, nameEn?, description?, rank?, active | scopeCode + code |
+| T_50_05_02 | HseCase | caseNumber, title, description?, occurredAt, reportedAt, correlationId, reportedByActorId, responsibleOrganizationUnitId, incidentId?, subjectTypeCode?, subjectId?, topologyRevisionId?, typeHseClassification:HseClassification, severityHseClassification:HseClassification | caseNumber |
+| T_50_05_03 | HseCorrectivePreventiveAction | sequence, actionKind, description, assignedAt, dueAt?, completedAt?, verifiedAt?, verificationSummary?, assignedActorId, completedByActorId?, verifiedByActorId?, verificationDocumentVersionId?, hseCase:HseCase | hseCase + sequence |
+| T_50_05_04 | HseClosure | closedAt, reason, closedByActorId, workflowInstanceId, closureDocumentVersionId?, hseCase:HseCase | hseCase |
+| T_50_05_05 | ComplianceObligation | code, revisionNumber, title, authorityReference, effectiveFrom, effectiveTo?, ownerOrganizationUnitId, sourceDocumentVersionId, hseClassification:HseClassification | code + revisionNumber |
+| T_50_05_06 | ComplianceAssessment | assessmentNumber, assessedAt, nextAssessmentDueAt?, summary, assessedByActorId, evidenceDocumentVersionId, complianceObligation:ComplianceObligation, hseClassification:HseClassification, hseCase?:HseCase | assessmentNumber |
+| T_50_05_07 | PermitToWork | permitNumber, title, workDescription, targetTypeCode, requestedAt, validFrom, validTo, approvedAt?, targetId, requestedByActorId, approvedByActorId?, workflowInstanceId?, evidenceDocumentVersionId?, typeHseClassification:HseClassification, statusHseClassification:HseClassification, hseCase?:HseCase | permitNumber |
+
+```mermaid
+classDiagram
+direction TB
+class HseClassification {
+    Long id
+    String scopeCode
+    String code
+    String nameAr
+    String nameFr
+    String nameEn
+    String description
+    Integer rank
+    boolean active
+}
+class HseCase {
+    Long id
+    String caseNumber
+    String title
+    String description
+    Instant occurredAt
+    Instant reportedAt
+    Long correlationId
+    Long reportedByActorId
+    Long responsibleOrganizationUnitId
+    Long incidentId
+    String subjectTypeCode
+    Long subjectId
+    Long topologyRevisionId
+}
+class HseCorrectivePreventiveAction {
+    Long id
+    int sequence
+    String actionKind
+    String description
+    Instant assignedAt
+    Instant dueAt
+    Instant completedAt
+    Instant verifiedAt
+    String verificationSummary
+    Long assignedActorId
+    Long completedByActorId
+    Long verifiedByActorId
+    Long verificationDocumentVersionId
+}
+class HseClosure {
+    Long id
+    Instant closedAt
+    String reason
+    Long closedByActorId
+    Long workflowInstanceId
+    Long closureDocumentVersionId
+}
+class ComplianceObligation {
+    Long id
+    String code
+    int revisionNumber
+    String title
+    String authorityReference
+    Instant effectiveFrom
+    Instant effectiveTo
+    Long ownerOrganizationUnitId
+    Long sourceDocumentVersionId
+}
+class ComplianceAssessment {
+    Long id
+    String assessmentNumber
+    Instant assessedAt
+    Instant nextAssessmentDueAt
+    String summary
+    Long assessedByActorId
+    Long evidenceDocumentVersionId
+}
+class PermitToWork {
+    Long id
+    String permitNumber
+    String title
+    String workDescription
+    String targetTypeCode
+    Instant requestedAt
+    Instant validFrom
+    Instant validTo
+    Instant approvedAt
+    Long targetId
+    Long requestedByActorId
+    Long approvedByActorId
+    Long workflowInstanceId
+    Long evidenceDocumentVersionId
+}
+HseCase "0..*" --> "1" HseClassification : typeHseClassification
+HseCase "0..*" --> "1" HseClassification : severityHseClassification
+HseCorrectivePreventiveAction "0..*" --> "1" HseCase : hseCase
+HseClosure "0..1" --> "1" HseCase : hseCase
+ComplianceObligation "0..*" --> "1" HseClassification : hseClassification
+ComplianceAssessment "0..*" --> "1" ComplianceObligation : complianceObligation
+ComplianceAssessment "0..*" --> "1" HseClassification : hseClassification
+ComplianceAssessment "0..*" --> "0..1" HseCase : hseCase
+PermitToWork "0..*" --> "1" HseClassification : typeHseClassification
+PermitToWork "0..*" --> "1" HseClassification : statusHseClassification
+PermitToWork "0..*" --> "0..1" HseCase : hseCase
+```
+
+#### Exact implementation allowlist
+
+Create (72):
+
+- `src/main/java/dz/sh/hyflo/modules/safety/alarm/domain/model/AlarmClassification.java`
+- `src/main/java/dz/sh/hyflo/modules/safety/alarm/infrastructure/persistence/repository/AlarmClassificationRepository.java`
+- `src/main/java/dz/sh/hyflo/modules/safety/alarm/domain/model/Alarm.java`
+- `src/main/java/dz/sh/hyflo/modules/safety/alarm/infrastructure/persistence/repository/AlarmRepository.java`
+- `src/main/java/dz/sh/hyflo/modules/safety/alarm/domain/model/AlarmLifecycleEvent.java`
+- `src/main/java/dz/sh/hyflo/modules/safety/alarm/infrastructure/persistence/repository/AlarmLifecycleEventRepository.java`
+- `src/main/java/dz/sh/hyflo/modules/safety/alarm/domain/model/AlarmRestriction.java`
+- `src/main/java/dz/sh/hyflo/modules/safety/alarm/infrastructure/persistence/repository/AlarmRestrictionRepository.java`
+- `src/main/java/dz/sh/hyflo/modules/safety/alarm/domain/model/AlarmClosure.java`
+- `src/main/java/dz/sh/hyflo/modules/safety/alarm/infrastructure/persistence/repository/AlarmClosureRepository.java`
+- `src/main/java/dz/sh/hyflo/modules/safety/incident/domain/model/IncidentClassification.java`
+- `src/main/java/dz/sh/hyflo/modules/safety/incident/infrastructure/persistence/repository/IncidentClassificationRepository.java`
+- `src/main/java/dz/sh/hyflo/modules/safety/incident/domain/model/Incident.java`
+- `src/main/java/dz/sh/hyflo/modules/safety/incident/infrastructure/persistence/repository/IncidentRepository.java`
+- `src/main/java/dz/sh/hyflo/modules/safety/incident/domain/model/IncidentLink.java`
+- `src/main/java/dz/sh/hyflo/modules/safety/incident/infrastructure/persistence/repository/IncidentLinkRepository.java`
+- `src/main/java/dz/sh/hyflo/modules/safety/incident/domain/model/IncidentImpact.java`
+- `src/main/java/dz/sh/hyflo/modules/safety/incident/infrastructure/persistence/repository/IncidentImpactRepository.java`
+- `src/main/java/dz/sh/hyflo/modules/safety/incident/domain/model/IncidentResponseAction.java`
+- `src/main/java/dz/sh/hyflo/modules/safety/incident/infrastructure/persistence/repository/IncidentResponseActionRepository.java`
+- `src/main/java/dz/sh/hyflo/modules/safety/incident/domain/model/IncidentInvestigation.java`
+- `src/main/java/dz/sh/hyflo/modules/safety/incident/infrastructure/persistence/repository/IncidentInvestigationRepository.java`
+- `src/main/java/dz/sh/hyflo/modules/safety/incident/domain/model/IncidentClosure.java`
+- `src/main/java/dz/sh/hyflo/modules/safety/incident/infrastructure/persistence/repository/IncidentClosureRepository.java`
+- `src/main/java/dz/sh/hyflo/modules/safety/integrity/domain/model/IntegrityClassification.java`
+- `src/main/java/dz/sh/hyflo/modules/safety/integrity/infrastructure/persistence/repository/IntegrityClassificationRepository.java`
+- `src/main/java/dz/sh/hyflo/modules/safety/integrity/domain/model/IntegrityProgram.java`
+- `src/main/java/dz/sh/hyflo/modules/safety/integrity/infrastructure/persistence/repository/IntegrityProgramRepository.java`
+- `src/main/java/dz/sh/hyflo/modules/safety/integrity/domain/model/InspectionCampaign.java`
+- `src/main/java/dz/sh/hyflo/modules/safety/integrity/infrastructure/persistence/repository/InspectionCampaignRepository.java`
+- `src/main/java/dz/sh/hyflo/modules/safety/integrity/domain/model/InspectionRun.java`
+- `src/main/java/dz/sh/hyflo/modules/safety/integrity/infrastructure/persistence/repository/InspectionRunRepository.java`
+- `src/main/java/dz/sh/hyflo/modules/safety/integrity/domain/model/InspectionFinding.java`
+- `src/main/java/dz/sh/hyflo/modules/safety/integrity/infrastructure/persistence/repository/InspectionFindingRepository.java`
+- `src/main/java/dz/sh/hyflo/modules/safety/integrity/domain/model/PipelineDefect.java`
+- `src/main/java/dz/sh/hyflo/modules/safety/integrity/infrastructure/persistence/repository/PipelineDefectRepository.java`
+- `src/main/java/dz/sh/hyflo/modules/safety/integrity/domain/model/DefectMeasurement.java`
+- `src/main/java/dz/sh/hyflo/modules/safety/integrity/infrastructure/persistence/repository/DefectMeasurementRepository.java`
+- `src/main/java/dz/sh/hyflo/modules/safety/integrity/domain/model/IntegrityAssessment.java`
+- `src/main/java/dz/sh/hyflo/modules/safety/integrity/infrastructure/persistence/repository/IntegrityAssessmentRepository.java`
+- `src/main/java/dz/sh/hyflo/modules/safety/integrity/domain/model/IntegrityRecommendation.java`
+- `src/main/java/dz/sh/hyflo/modules/safety/integrity/infrastructure/persistence/repository/IntegrityRecommendationRepository.java`
+- `src/main/java/dz/sh/hyflo/modules/safety/integrity/domain/model/IntegrityCase.java`
+- `src/main/java/dz/sh/hyflo/modules/safety/integrity/infrastructure/persistence/repository/IntegrityCaseRepository.java`
+- `src/main/java/dz/sh/hyflo/modules/safety/leakdetection/domain/model/LeakClassification.java`
+- `src/main/java/dz/sh/hyflo/modules/safety/leakdetection/infrastructure/persistence/repository/LeakClassificationRepository.java`
+- `src/main/java/dz/sh/hyflo/modules/safety/leakdetection/domain/model/LeakCandidate.java`
+- `src/main/java/dz/sh/hyflo/modules/safety/leakdetection/infrastructure/persistence/repository/LeakCandidateRepository.java`
+- `src/main/java/dz/sh/hyflo/modules/safety/leakdetection/domain/model/LeakEvidenceLink.java`
+- `src/main/java/dz/sh/hyflo/modules/safety/leakdetection/infrastructure/persistence/repository/LeakEvidenceLinkRepository.java`
+- `src/main/java/dz/sh/hyflo/modules/safety/leakdetection/domain/model/LeakLocalizationEstimate.java`
+- `src/main/java/dz/sh/hyflo/modules/safety/leakdetection/infrastructure/persistence/repository/LeakLocalizationEstimateRepository.java`
+- `src/main/java/dz/sh/hyflo/modules/safety/leakdetection/domain/model/LeakDetectionCase.java`
+- `src/main/java/dz/sh/hyflo/modules/safety/leakdetection/infrastructure/persistence/repository/LeakDetectionCaseRepository.java`
+- `src/main/java/dz/sh/hyflo/modules/safety/leakdetection/domain/model/LeakCaseDecision.java`
+- `src/main/java/dz/sh/hyflo/modules/safety/leakdetection/infrastructure/persistence/repository/LeakCaseDecisionRepository.java`
+- `src/main/java/dz/sh/hyflo/modules/safety/hse/domain/model/HseClassification.java`
+- `src/main/java/dz/sh/hyflo/modules/safety/hse/infrastructure/persistence/repository/HseClassificationRepository.java`
+- `src/main/java/dz/sh/hyflo/modules/safety/hse/domain/model/HseCase.java`
+- `src/main/java/dz/sh/hyflo/modules/safety/hse/infrastructure/persistence/repository/HseCaseRepository.java`
+- `src/main/java/dz/sh/hyflo/modules/safety/hse/domain/model/HseCorrectivePreventiveAction.java`
+- `src/main/java/dz/sh/hyflo/modules/safety/hse/infrastructure/persistence/repository/HseCorrectivePreventiveActionRepository.java`
+- `src/main/java/dz/sh/hyflo/modules/safety/hse/domain/model/HseClosure.java`
+- `src/main/java/dz/sh/hyflo/modules/safety/hse/infrastructure/persistence/repository/HseClosureRepository.java`
+- `src/main/java/dz/sh/hyflo/modules/safety/hse/domain/model/ComplianceObligation.java`
+- `src/main/java/dz/sh/hyflo/modules/safety/hse/infrastructure/persistence/repository/ComplianceObligationRepository.java`
+- `src/main/java/dz/sh/hyflo/modules/safety/hse/domain/model/ComplianceAssessment.java`
+- `src/main/java/dz/sh/hyflo/modules/safety/hse/infrastructure/persistence/repository/ComplianceAssessmentRepository.java`
+- `src/main/java/dz/sh/hyflo/modules/safety/hse/domain/model/PermitToWork.java`
+- `src/main/java/dz/sh/hyflo/modules/safety/hse/infrastructure/persistence/repository/PermitToWorkRepository.java`
+- `src/test/java/dz/sh/hyflo/SafetyModelTest.java`
+- `src/test/java/dz/sh/hyflo/SafetyPersistenceIT.java`
+
+Update (2):
+
+- `docs/ARCHITECTURE.md` — record physical inventory and cross-owner references.
+- `docs/ROADMAP.md` — append implementation submission and preserve acceptance evidence.
+
+Delete: none. Total 72 creates, 2 updates, 0 deletes. One model and one typed repository per entity, plus two C5 test classes. Preserve all existing C1–C4 source, test, workflow and configuration files. Use the existing Spring Data repository conventions. Retain the narrower owner repository surface for evidence records.
+
+#### Acceptance and review
+
+1. Match the exact path allowlist and build under Java 25. Model tests exercise source exclusivity and deduplication keys, chronology, paired typed references, actor and scope checks, incident investigation membership, defect context and measurements, leak evidence role and localization bounds, approval/workflow pairings, independent verification, and invalid permit periods. Include positive and negative cases for each module's local invariants.
+2. Use MySQL 8.4 in a fresh disposable Testcontainers schema. Verify all 35 mappings, declared column types/lengths/precision and nullability, named UKs and FKs, and discovery of all typed repositories. Round-trip meaningful synthetic data for each owner, including alarm event and restriction evidence, incident impact and closure linkage, defect measurement and assessment revision context, leak interval and disposition, and HSE verification, compliance revision and permit evidence. In isolated transactions reject duplicate Alarm source keys, case/evidence unique violations and representative dangling local FKs. Prove case-sensitive identity behavior for opaque source keys and preserve C1–C4 and Identity tests.
+3. Require exact implementation-SHA HyFloAPI Build with Java 25 Maven clean verify, real Surefire and Failsafe execution with zero failures/errors/skips, retained verification evidence and a verified JAR. C5 persistence acceptance does not establish actual source qualification, approval authority, calibrated detection, asset integrity fitness, permit execution or regulatory compliance. Those have distinct owner-workflow or engineering gates.
+4. DM-REV retains metric identity/compatibility, shared trace correlation, equipment model number consistency, plant processing relationships, historical environmental sensitivity/corrosion index/criticality ownership, historical impact units, and published evidence retrieval. C5 adds no live data/OT access, operational alarms, automatic escalation/control, detection execution, numerical solver, REST/CRUD, seed, migration or deployment. C6 remains unselected.
+
+Next registered stage: implement the whole C5 persistence package on explicit Next after the registration CI succeeds. Stop once this registration commit's CI is confirmed created, queued or started.
