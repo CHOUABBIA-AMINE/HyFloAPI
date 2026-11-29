@@ -590,3 +590,51 @@ Each table generates a Long primary key in F_00. Business columns follow consecu
 | T_50_05_05 | ComplianceObligation | code, revisionNumber, title, authorityReference, effectiveFrom, effectiveTo?, ownerOrganizationUnitId, sourceDocumentVersionId, hseClassification:HseClassification | code + revisionNumber |
 | T_50_05_06 | ComplianceAssessment | assessmentNumber, assessedAt, nextAssessmentDueAt?, summary, assessedByActorId, evidenceDocumentVersionId, complianceObligation:ComplianceObligation, hseClassification:HseClassification, hseCase?:HseCase | assessmentNumber |
 | T_50_05_07 | PermitToWork | permitNumber, title, workDescription, targetTypeCode, requestedAt, validFrom, validTo, approvedAt?, targetId, requestedByActorId, approvedByActorId?, workflowInstanceId?, evidenceDocumentVersionId?, typeHseClassification:HseClassification, statusHseClassification:HseClassification, hseCase?:HseCase | permitNumber |
+
+## DM-C6 initial Intelligence persistence inventory
+
+C6 adds 27 entities and 27 typed repositories. HyFloAPI now maps 224 business entities across C1–C6. Analytics owns analytical dataset versions, lineage, runs and derived evidence. Risk owns assessment and method revision records with Workflow decision references. Simulation owns model/scenario revisions, boundary records, manifest references and recorded run, result and validation evidence. Numerical execution remains deferred.
+
+Each table has an identity-generated Long F_00. Business columns follow in the order listed. A question mark denotes a nullable field. A colon identifies a same-owner association with a named restrictive FK. Unique keys are named in order. Source revision keys are case-sensitive. Correlation identifiers are opaque String(160). Cross-owner references are scalars and require resolution by their owning use cases. The local model checks do not establish source qualification, authorized decisions or a working solver.
+
+### intelligence/analytics
+
+| Table | Entity | Ordered fields after F_00 | Unique keys |
+|---|---|---|---|
+| T_60_01_01 | AnalyticsDataset | code, title, description?, createdAt, ownerOrganizationUnitId, createdByActorId | code |
+| T_60_01_02 | AnalyticsDatasetVersion | revisionNumber, schemaHash, dataHash, capturedAt, windowStart, windowEnd, rowCount, qualitySummary, publishedAt?, dataFileId, createdByActorId, publishedByActorId?, analyticsDataset:AnalyticsDataset | analyticsDataset + revisionNumber |
+| T_60_01_03 | AnalyticsDatasetSource | sequence, sourceKind, sourceRevisionKey, evidenceHash, observedFrom, observedTo, sourceRecordId, evidenceFileId, analyticsDatasetVersion:AnalyticsDatasetVersion | analyticsDatasetVersion + sequence; analyticsDatasetVersion + sourceKind + sourceRecordId + sourceRevisionKey |
+| T_60_01_04 | AnalyticsDefinition | code, title, description?, analysisKind, createdAt, ownerOrganizationUnitId, createdByActorId | code |
+| T_60_01_05 | AnalyticsDefinitionVersion | revisionNumber, methodCode, methodVersion, contentHash, createdAt, definitionFileId, createdByActorId, analyticsDefinition:AnalyticsDefinition | analyticsDefinition + revisionNumber |
+| T_60_01_06 | AnalyticsRun | runNumber, lifecycleState, requestedAt, startedAt?, endedAt?, failureReason?, correlationId, requestedByActorId, analyticsDefinitionVersion:AnalyticsDefinitionVersion, analyticsDatasetVersion:AnalyticsDatasetVersion | runNumber |
+| T_60_01_07 | AnalyticsMetricValue | sequence, observedAt, metricCode, numericValue, pressureBasis?, volumeBasis?, referenceTemperatureK?, referencePressurePaAbsolute?, measurementUnitId, analyticsRun:AnalyticsRun | analyticsRun + sequence |
+| T_60_01_08 | AnalyticsInsight | sequence, insightTypeCode, title, explanation, severityScore?, confidenceScore?, detectedAt, limitations?, evidenceHash, subjectTypeCode?, evidenceFileId, subjectId?, topologyRevisionId?, adoptedPlanRevisionId?, analyticsRun:AnalyticsRun | analyticsRun + sequence |
+
+### intelligence/risk
+
+| Table | Entity | Ordered fields after F_00 | Unique keys |
+|---|---|---|---|
+| T_60_02_01 | RiskRegister | code, title, description?, createdAt, ownerOrganizationUnitId, createdByActorId | code |
+| T_60_02_02 | RiskMatrix | code, title, description?, createdAt, ownerOrganizationUnitId, createdByActorId | code |
+| T_60_02_03 | RiskMatrixVersion | revisionNumber, methodCode, methodVersion, definitionHash, effectiveFrom, effectiveTo?, approvedAt?, definitionFileId, createdByActorId, approvedByActorId?, workflowInstanceId?, riskMatrix:RiskMatrix | riskMatrix + revisionNumber |
+| T_60_02_04 | RiskMatrixCell | likelihoodRank, consequenceRank, ratingCode, priorityRank, criteria, riskMatrixVersion:RiskMatrixVersion | riskMatrixVersion + likelihoodRank + consequenceRank |
+| T_60_02_05 | RiskAssessment | assessmentNumber, revisionNumber, assessmentKind, subjectTypeCode, assessedAt, rationale, subjectId, topologyRevisionId?, assessedByActorId, riskRegister:RiskRegister, riskMatrixCell:RiskMatrixCell, previousRiskAssessment?:RiskAssessment | riskRegister + assessmentNumber + revisionNumber |
+| T_60_02_06 | RiskEvidenceLink | sequence, sourceKind, sourceRevisionKey, evidenceHash, linkedAt, sourceRecordId, evidenceFileId, linkedByActorId, riskAssessment:RiskAssessment | riskAssessment + sequence; riskAssessment + sourceKind + sourceRecordId + sourceRevisionKey |
+| T_60_02_07 | RiskTreatmentAction | sequence, actionSummary, proposedAt, dueAt?, proposedByActorId, responsibleOrganizationUnitId, maintenanceWorkOrderId?, riskAssessment:RiskAssessment | riskAssessment + sequence |
+| T_60_02_08 | RiskDecision | sequence, decisionKind, rationale, decidedAt, decidedByActorId, workflowInstanceId?, riskAssessment:RiskAssessment | riskAssessment + sequence |
+
+### intelligence/simulation
+
+| Table | Entity | Ordered fields after F_00 | Unique keys |
+|---|---|---|---|
+| T_60_03_01 | SimulationModel | code, title, description?, createdAt, ownerOrganizationUnitId, createdByActorId | code |
+| T_60_03_02 | SimulationModelVersion | revisionNumber, specificationHash, declaredAt, topologyRevisionId, specificationFileId, declaredByActorId, simulationModel:SimulationModel | simulationModel + revisionNumber |
+| T_60_03_03 | SimulationScenario | code, title, description?, createdAt, ownerOrganizationUnitId, createdByActorId | code |
+| T_60_03_04 | SimulationScenarioVersion | revisionNumber, regime, scenarioPurpose, declaredAt, simulationScenario:SimulationScenario, simulationModelVersion:SimulationModelVersion | simulationScenario + revisionNumber |
+| T_60_03_05 | SimulationScenarioAssumption | sequence, assumptionCode, statement, justification, recordedAt, recordedByActorId, evidenceFileId?, simulationScenarioVersion:SimulationScenarioVersion | simulationScenarioVersion + sequence; simulationScenarioVersion + assumptionCode |
+| T_60_03_06 | SimulationBoundaryCondition | sequence, quantityCode, value, effectiveAt?, pressureBasis?, volumeBasis?, referenceTemperatureK?, referencePressurePaAbsolute?, topologyNodeId, measurementUnitId, simulationScenarioVersion:SimulationScenarioVersion | simulationScenarioVersion + sequence; simulationScenarioVersion + topologyNodeId + quantityCode + effectiveAt |
+| T_60_03_07 | SimulationInputSnapshot | snapshotNumber, manifestHash, capturedAt, manifestFileId, capturedByActorId, simulationScenarioVersion:SimulationScenarioVersion | snapshotNumber |
+| T_60_03_08 | SimulationInputReference | sequence, sourceKind, sourceRevisionKey, evidenceHash, sourceRecordId, evidenceFileId, simulationInputSnapshot:SimulationInputSnapshot | simulationInputSnapshot + sequence; simulationInputSnapshot + sourceKind + sourceRecordId + sourceRevisionKey |
+| T_60_03_09 | SimulationRun | runNumber, lifecycleState, requestedAt, startedAt?, endedAt?, failureReason?, correlationId, engineCode?, engineVersion?, requestedByActorId, simulationInputSnapshot:SimulationInputSnapshot | runNumber |
+| T_60_03_10 | SimulationResult | resultHash, mediaType, recordedAt, limitations?, resultFileId, recordedByActorId, simulationRun:SimulationRun | simulationRun |
+| T_60_03_11 | SimulationValidationFinding | sequence, validationMethod, methodVersion, outcomeCode, explanation, verifiedAt, evidenceHash, evidenceFileId, verifiedByActorId, simulationResult:SimulationResult | simulationResult + sequence |

@@ -1777,7 +1777,7 @@ Owner explicitly selected Option A and continued with Next/continue. This supers
 | DM-C3 | Engineering: topology, assets, party | COMPLETED — Build #107 passed; final review deferred to DM-REV |
 | DM-C4 | Operation: telemetry, monitoring, planning, custody, documents, reporting | COMPLETED — Build #110 passed for persistence |
 | DM-C5 | Safety: alarm, incident, integrity, leakdetection, hse | COMPLETED — Build #113 passed for persistence |
-| DM-C6 | Intelligence: analytics, risk, simulation data contracts only | PLANNED — implementation envelope registered |
+| DM-C6 | Intelligence: analytics, risk, simulation data contracts only | IN PROGRESS — implementation submitted for hosted acceptance |
 | DM-REV | Global ownership, relationships, schema and dependency consistency review | PLANNED — not selected |
 | Vertical development | Usable authorized business workflows through application and REST | PLANNED — after horizontal acceptance |
 | Optimization / production preparation | Separately selected performance, migration and operational readiness | DEFERRED |
@@ -4538,3 +4538,11 @@ Delete: none. Total 56 creates, two updates and zero deletes. Each entity has on
 4. DM-REV retains C1–C5 findings and adds C6 metric identity and basis semantics, catalog and correlation alignment, owner source resolution, topology/content retrievability, Risk matrix methods and residual comparability, and scenario completeness. Do not apply global changes in the C6 slice.
 
 Next registered stage: implement the entire C6 horizontal persistence package on explicit Next after the design registration CI passes. DM-REV follows exact-SHA acceptance of C6.
+
+### DM-C6 implementation submission — 2026-11-29
+
+Status: IN PROGRESS — implemented the registered Intelligence persistence package and submitted for exact-SHA hosted acceptance. Registration baseline `2103d7f7455a4acde32dcbb58aca8f958503deb8`, parent `a6a6fdd1eea5c97300278a54b86ce60aead7c3e6`, tree `9abea5981c2cb4f6ec704db07136167bacab6a01`. [HyFloAPI Build #115 attempt 1](https://github.com/CHOUABBIA-AMINE/HyFloAPI/actions/runs/46245374648) passed the mandatory verify job 141291207995. The optional dependency scan was skipped.
+
+Scope: 56 creates (27 entities, 27 typed owner repositories and two Intelligence test classes), two documentation updates, and zero deletes. Analytics contributes eight entities, Risk eight and Simulation eleven. Static checks matched ordered physical columns, types and nullability, named constraint declarations, typed repositories and the exact allowed creation paths. Source revision keys retain case-sensitive storage. Cross-owner links retain scalar IDs and hashes with validation by their owners reserved for application use cases.
+
+Focused local compilation of all new source and tests used Eclipse Compiler, Java 21 and the pinned repository dependency versions. All four Intelligence model tests passed in JUnit. Hosted Java 25 Maven clean verify and real MySQL 8.4 integration execution remain the acceptance gate. The Simulation model stores scenarios and recorded evidence. Solver execution, source admission, engineering validation and actual decisions require separately authorized workflows. DM-REV remains the next registered stage after C6 acceptance.
