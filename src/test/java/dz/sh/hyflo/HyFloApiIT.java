@@ -42,6 +42,7 @@ import dz.sh.hyflo.modules.foundation.organization.domain.model.Employee;
 import dz.sh.hyflo.modules.foundation.organization.domain.model.OrganizationUnit;
 import dz.sh.hyflo.modules.foundation.organization.domain.model.OrganizationUnitType;
 import dz.sh.hyflo.modules.foundation.organization.domain.model.Position;
+import dz.sh.hyflo.modules.foundation.infra.application.service.FileService;
 import dz.sh.hyflo.modules.foundation.infra.domain.model.File;
 import dz.sh.hyflo.modules.foundation.reference.domain.model.Country;
 import dz.sh.hyflo.modules.foundation.reference.domain.model.District;
@@ -194,6 +195,14 @@ class HyFloApiIT {
                 } else if (entity.getSimpleName().equals("GroupMembership") || entity.getSimpleName().equals("GroupRoleGrant")) {
                     assertThat(declaredBusinessMethods.stream().filter(method -> java.lang.reflect.Modifier.isPublic(method.getModifiers())).toList())
                             .extracting(java.lang.reflect.Method::getName).containsExactlyInAnyOrder("list", "assign", "revoke");
+                } else if (serviceType == FileService.class) {
+                    assertThat(declaredBusinessMethods.stream()
+                            .filter(method -> java.lang.reflect.Modifier.isPublic(method.getModifiers())).toList())
+                            .singleElement().satisfies(method -> {
+                                assertThat(method.getName()).isEqualTo("verifyContent");
+                                assertThat(method.getParameterTypes()).containsExactly(long.class, String.class, byte[].class);
+                                assertThat(method.getReturnType()).isEqualTo(FileService.VerifiedContent.class);
+                            });
                 } else {
                     assertThat(declaredBusinessMethods)
                             .as("Declared business methods of %s", serviceType.getName()).isEmpty();

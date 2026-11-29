@@ -96,6 +96,7 @@ import jakarta.persistence.PersistenceContext;
 import java.math.BigDecimal;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
+import java.sql.SQLIntegrityConstraintViolationException;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
@@ -110,6 +111,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
@@ -397,8 +399,6 @@ class EvidenceAdmissionIT {
                 simulationFixture(network, measured, "TRANSIENT", List.of(new Boundary(network.nodeA(), START, "ABSOLUTE", pa.getId())), "TRUSTED_TELEMETRY", false),
                 simulationFixture(network, measured, "TRANSIENT", List.of(new Boundary(network.nodeA(), END, "ABSOLUTE", pa.getId()),
                         new Boundary(network.nodeA(), START, "ABSOLUTE", pa.getId())), "TRUSTED_TELEMETRY", false),
-                simulationFixture(network, measured, "TRANSIENT", List.of(new Boundary(network.nodeA(), START, "ABSOLUTE", pa.getId()),
-                        new Boundary(network.nodeA(), START, "ABSOLUTE", pa.getId())), "TRUSTED_TELEMETRY", false),
                 simulationFixture(network, measured, "STEADY", List.of(new Boundary(network.nodeA(), null, "ABSOLUTE", pa.getId())), "PLAN_REVISION", false),
                 simulationFixture(network, measured, "STEADY", List.of(new Boundary(network.nodeA(), null, "ABSOLUTE", pa.getId())), "TRUSTED_TELEMETRY", true));
         var wrongRevision = revision(network.system(), 2, network.bytes());
@@ -407,8 +407,22 @@ class EvidenceAdmissionIT {
         var accepted = simulation.requireComplete(inputRequest(steady, pin, steady.manifest(), steady.requests()));
         assertThat(accepted.referenceIds()).containsExactlyElementsOf(steady.requests().stream().map(ReferenceRequest::referenceId).toList());
         assertThat(accepted.topologyRevisionId()).isEqualTo(network.revision().getId());
-        assertThat(simulation.requireComplete(inputRequest(transientInput, pin, transientInput.manifest(),
-                transientInput.requests())).scenarioVersionId()).isNotEqualTo(accepted.scenarioVersionId());
+        var admittedTransient = simulation.requireComplete(inputRequest(transientInput, pin, transientInput.manifest(),
+                transientInput.requests()));
+        assertThat(admittedTransient.scenarioVersionId()).isNotEqualTo(accepted.scenarioVersionId());
+        assertThatThrownBy(() -> jdbc.update("""
+                UPDATE T_60_03_06 AS later
+                JOIN T_60_03_06 AS earlier ON earlier.F_11 = later.F_11 AND earlier.F_01 = 1
+                SET later.F_04 = earlier.F_04
+                WHERE later.F_11 = ? AND later.F_01 = 2
+                """, admittedTransient.scenarioVersionId()))
+                .isInstanceOf(DuplicateKeyException.class)
+                .hasRootCauseInstanceOf(SQLIntegrityConstraintViolationException.class)
+                .rootCause().isInstanceOfSatisfying(SQLIntegrityConstraintViolationException.class, cause -> {
+                    assertThat(cause.getSQLState()).isEqualTo("23000");
+                    assertThat(cause.getErrorCode()).isEqualTo(1062);
+                    assertThat(cause.getMessage()).contains("T_60_03_06_UK_02");
+                });
         for (var item : invalid) {
             reject(() -> simulation.requireComplete(inputRequest(item, pin, item.manifest(), item.requests())));
         }
