@@ -27,6 +27,7 @@ import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.Size;
 import java.util.stream.Stream;
@@ -68,8 +69,9 @@ public class ExternalSystem {
     private boolean enabled;
 
     @Positive
+    @NotNull
     @Column(name = "F_06", nullable = false, updatable = false)
-    private long ownerOrganizationUnitId;
+    private Long ownerOrganizationUnitId;
 
     public ExternalSystem(String code, String nameAr, String nameFr, String nameEn, boolean enabled,
             long ownerOrganizationUnitId) {
@@ -101,5 +103,9 @@ public class ExternalSystem {
 
     boolean matches(ExternalSystem other) {
         return this == other || (other != null && getId() != null && getId().equals(other.getId()));
+    }
+
+    public long getOwnerOrganizationUnitId() {
+        return ownerOrganizationUnitId;
     }
 }

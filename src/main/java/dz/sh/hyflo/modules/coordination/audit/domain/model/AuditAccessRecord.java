@@ -30,6 +30,7 @@ import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.Size;
 import java.time.Instant;
@@ -73,8 +74,9 @@ public class AuditAccessRecord {
     private String correlationId;
 
     @Positive
+    @NotNull
     @Column(name = "F_06", nullable = false, updatable = false)
-    private long actorId;
+    private Long actorId;
 
     @ManyToOne(fetch = FetchType.LAZY, optional = true)
     @JoinColumn(name = "F_07", referencedColumnName = "F_00", nullable = true, updatable = false, foreignKey = @ForeignKey(name = "T_20_02_03_FK_01"))
@@ -105,5 +107,9 @@ public class AuditAccessRecord {
         this.correlationId = correlationId;
         this.actorId = actorId;
         this.auditEvent = auditEvent;
+    }
+
+    public long getActorId() {
+        return actorId;
     }
 }

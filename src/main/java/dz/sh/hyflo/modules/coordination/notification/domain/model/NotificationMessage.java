@@ -32,6 +32,7 @@ import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
 import jakarta.persistence.Version;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.Size;
 import java.time.Instant;
@@ -72,8 +73,9 @@ public class NotificationMessage {
     private Instant readAt;
 
     @Positive
+    @NotNull
     @Column(name = "F_05", nullable = false, updatable = false)
-    private long recipientUserId;
+    private Long recipientUserId;
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "F_06", referencedColumnName = "F_00", nullable = false, updatable = false, foreignKey = @ForeignKey(name = "T_20_04_04_FK_01"))
@@ -113,5 +115,9 @@ public class NotificationMessage {
         this.recipientUserId = recipientUserId;
         this.notificationRequest = notificationRequest;
         this.notificationTemplate = notificationTemplate;
+    }
+
+    public long getRecipientUserId() {
+        return recipientUserId;
     }
 }

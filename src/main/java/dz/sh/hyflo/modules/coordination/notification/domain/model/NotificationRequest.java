@@ -56,7 +56,7 @@ public class NotificationRequest {
     @Size(max = 255)
     @NotBlank
     @Column(name = "F_02", nullable = false, updatable = false, length = 255)
-    private String sourceEventId;
+    private String sourceEventKey;
 
     @Size(max = 255)
     @Column(name = "F_03", nullable = true, updatable = false, length = 255)
@@ -69,13 +69,13 @@ public class NotificationRequest {
     @JoinColumn(name = "F_05", referencedColumnName = "F_00", nullable = false, updatable = false, foreignKey = @ForeignKey(name = "T_20_04_03_FK_01"))
     private NotificationType notificationType;
 
-    public NotificationRequest(String sourceModule, String sourceEventId, String targetReference, Instant requestedAt,
+    public NotificationRequest(String sourceModule, String sourceEventKey, String targetReference, Instant requestedAt,
             NotificationType notificationType) {
         if (sourceModule == null || sourceModule.isBlank() || sourceModule.length() > 64) {
             throw new IllegalArgumentException("Invalid sourceModule");
         }
-        if (sourceEventId == null || sourceEventId.isBlank() || sourceEventId.length() > 255) {
-            throw new IllegalArgumentException("Invalid sourceEventId");
+        if (sourceEventKey == null || sourceEventKey.isBlank() || sourceEventKey.length() > 255) {
+            throw new IllegalArgumentException("Invalid sourceEventKey");
         }
         if (targetReference != null && (targetReference.length() > 255)) {
             throw new IllegalArgumentException("Invalid targetReference");
@@ -83,7 +83,7 @@ public class NotificationRequest {
         Objects.requireNonNull(requestedAt, "requestedAt is required");
         Objects.requireNonNull(notificationType, "notificationType is required");
         this.sourceModule = sourceModule;
-        this.sourceEventId = sourceEventId;
+        this.sourceEventKey = sourceEventKey;
         this.targetReference = targetReference;
         this.requestedAt = requestedAt;
         this.notificationType = notificationType;

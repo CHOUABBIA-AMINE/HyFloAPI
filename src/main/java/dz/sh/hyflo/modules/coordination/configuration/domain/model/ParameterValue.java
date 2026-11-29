@@ -31,6 +31,7 @@ import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.Size;
 import java.time.Instant;
@@ -73,8 +74,9 @@ public class ParameterValue {
     private String changeReason;
 
     @Positive
+    @NotNull
     @Column(name = "F_06", nullable = false, updatable = false)
-    private long changedByActorId;
+    private Long changedByActorId;
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "F_07", referencedColumnName = "F_00", nullable = false, updatable = false, foreignKey = @ForeignKey(name = "T_20_01_02_FK_01"))
@@ -129,5 +131,9 @@ public class ParameterValue {
             throw new IllegalArgumentException("Only an open period can be closed after its effective start");
         }
         effectiveTo = end;
+    }
+
+    public long getChangedByActorId() {
+        return changedByActorId;
     }
 }

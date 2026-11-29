@@ -31,6 +31,7 @@ import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
 import jakarta.persistence.Version;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.Size;
 import java.time.Instant;
@@ -62,12 +63,14 @@ public class WorkflowInstance {
     private Instant completedAt;
 
     @Positive
+    @NotNull
     @Column(name = "F_04", nullable = false, updatable = false)
-    private long targetId;
+    private Long targetId;
 
     @Positive
+    @NotNull
     @Column(name = "F_05", nullable = false, updatable = false)
-    private long initiatedByActorId;
+    private Long initiatedByActorId;
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "F_06", referencedColumnName = "F_00", nullable = false, updatable = false, foreignKey = @ForeignKey(name = "T_20_03_06_FK_01"))
@@ -118,5 +121,13 @@ public class WorkflowInstance {
 
     boolean matches(WorkflowInstance other) {
         return this == other || (other != null && getId() != null && getId().equals(other.getId()));
+    }
+
+    public long getTargetId() {
+        return targetId;
+    }
+
+    public long getInitiatedByActorId() {
+        return initiatedByActorId;
     }
 }

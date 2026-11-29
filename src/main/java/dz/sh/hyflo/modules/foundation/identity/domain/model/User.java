@@ -20,6 +20,8 @@
 
 package dz.sh.hyflo.modules.foundation.identity.domain.model;
 
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Positive;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.regex.Pattern;
@@ -76,8 +78,10 @@ public class User {
     @Column(name = "F_04")
     private Long profilePictureFileId;
 
+    @NotNull
+    @Positive
     @Column(name = "F_05", nullable = false, updatable = false)
-    private long owningOrganizationUnitId;
+    private Long owningOrganizationUnitId;
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "F_06", referencedColumnName = "F_00", nullable = false, updatable = false, foreignKey = @ForeignKey(name = "T_10_01_08_FK_01"))
@@ -190,5 +194,9 @@ public class User {
             throw new IllegalArgumentException("The required account status is " + requiredCode);
         }
         return candidate;
+    }
+
+    public long getOwningOrganizationUnitId() {
+        return owningOrganizationUnitId;
     }
 }

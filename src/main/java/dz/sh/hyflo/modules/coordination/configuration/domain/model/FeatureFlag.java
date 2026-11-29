@@ -28,6 +28,7 @@ import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
 import jakarta.persistence.Version;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.Size;
 import java.time.Instant;
@@ -70,8 +71,9 @@ public class FeatureFlag {
     private Instant changedAt;
 
     @Positive
+    @NotNull
     @Column(name = "F_06", nullable = false, updatable = true)
-    private long changedByActorId;
+    private Long changedByActorId;
 
     @Version
     @Column(name = "A_01", nullable = false)
@@ -98,5 +100,9 @@ public class FeatureFlag {
         this.enabled = enabled;
         this.changedAt = changedAt;
         this.changedByActorId = changedByActorId;
+    }
+
+    public long getChangedByActorId() {
+        return changedByActorId;
     }
 }

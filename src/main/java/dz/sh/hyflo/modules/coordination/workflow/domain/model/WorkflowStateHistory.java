@@ -31,6 +31,7 @@ import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.Size;
 import java.time.Instant;
@@ -74,8 +75,9 @@ public class WorkflowStateHistory {
     private String correlationId;
 
     @Positive
+    @NotNull
     @Column(name = "F_06", nullable = false, updatable = false)
-    private long decidedByActorId;
+    private Long decidedByActorId;
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "F_07", referencedColumnName = "F_00", nullable = false, updatable = false, foreignKey = @ForeignKey(name = "T_20_03_08_FK_01"))
@@ -133,5 +135,9 @@ public class WorkflowStateHistory {
         this.workflowInstance = workflowInstance;
         this.workflowTransition = workflowTransition;
         this.workflowTask = workflowTask;
+    }
+
+    public long getDecidedByActorId() {
+        return decidedByActorId;
     }
 }

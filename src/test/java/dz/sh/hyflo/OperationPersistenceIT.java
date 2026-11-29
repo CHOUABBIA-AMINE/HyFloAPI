@@ -63,6 +63,27 @@ import dz.sh.hyflo.modules.operation.reporting.domain.model.ReportParameterValue
 import dz.sh.hyflo.modules.operation.reporting.domain.model.ReportRun;
 import dz.sh.hyflo.modules.operation.reporting.domain.model.ReportInputSnapshot;
 import dz.sh.hyflo.modules.operation.reporting.domain.model.ReportOutputArtifact;
+import dz.sh.hyflo.modules.coordination.audit.domain.model.AuditEvent;
+import dz.sh.hyflo.modules.engineering.topology.domain.model.OperationalStatus;
+import dz.sh.hyflo.modules.engineering.topology.domain.model.Pipeline;
+import dz.sh.hyflo.modules.engineering.topology.domain.model.PipelineSegment;
+import dz.sh.hyflo.modules.engineering.topology.domain.model.PipelineSystem;
+import dz.sh.hyflo.modules.engineering.topology.domain.model.PipelineSystemType;
+import dz.sh.hyflo.modules.engineering.topology.domain.model.PipelineType;
+import dz.sh.hyflo.modules.foundation.identity.domain.model.AuthorizationScope;
+import dz.sh.hyflo.modules.foundation.identity.domain.model.IdentityProvider;
+import dz.sh.hyflo.modules.foundation.identity.domain.model.Role;
+import dz.sh.hyflo.modules.foundation.identity.domain.model.User;
+import dz.sh.hyflo.modules.foundation.identity.domain.model.UserRoleGrant;
+import dz.sh.hyflo.modules.foundation.identity.domain.model.UserStatus;
+import dz.sh.hyflo.modules.foundation.identity.domain.model.UserType;
+import dz.sh.hyflo.modules.intelligence.analytics.application.service.AnalyticsRunProvenanceService;
+import dz.sh.hyflo.modules.intelligence.analytics.domain.model.AnalyticsDataset;
+import dz.sh.hyflo.modules.intelligence.analytics.domain.model.AnalyticsDatasetVersion;
+import dz.sh.hyflo.modules.intelligence.analytics.domain.model.AnalyticsDefinition;
+import dz.sh.hyflo.modules.intelligence.analytics.domain.model.AnalyticsDefinitionVersion;
+import dz.sh.hyflo.modules.intelligence.analytics.domain.model.AnalyticsRun;
+import dz.sh.hyflo.modules.operation.planning.application.service.ForecastSeriesRegistrationService;
 import jakarta.persistence.Column;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.JoinColumn;
@@ -75,6 +96,12 @@ import java.time.LocalTime;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Map;
+import java.nio.charset.StandardCharsets;
+import java.sql.SQLException;
+import java.util.HexFormat;
+import java.util.List;
+import org.springframework.dao.DataAccessException;
+import org.springframework.transaction.IllegalTransactionStateException;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -194,6 +221,12 @@ class OperationPersistenceIT {
     @Autowired
     MeasurementReferenceService measurementReferences;
 
+    @Autowired
+    ForecastSeriesRegistrationService forecastRegistration;
+
+    @Autowired
+    AnalyticsRunProvenanceService analyticsProvenance;
+
     @Test
     void mapsEveryOperationTableConstraintAndOwnerRepository() {
         var metamodel = entityManager.getMetamodel().getEntities().stream()
@@ -239,6 +272,7 @@ class OperationPersistenceIT {
         }
         if (model == TelemetryPoint.class) foreignKeys.add("T_40_01_08_FK_01:F_09:T_10_03_12:F_00:NO");
         if (model == TelemetryReading.class) foreignKeys.add("T_40_01_11_FK_01:F_23:T_10_03_11:F_00:YES");
+        if (model == ForecastSeries.class) foreignKeys.add("T_40_03_08_FK_02:F_09:T_60_01_06:F_00:YES");
         for (int i = 0; i < columns.size(); i++) {
             assertThat(columns.get(i)).isEqualTo(String.format(java.util.Locale.ROOT, "F_%02d", i));
         }
@@ -431,7 +465,8 @@ class OperationPersistenceIT {
         entityManager.persist(reportDefinitionRevision);
         var reportParameterDefinition = new ReportParameterDefinition("SYNTHETIC_REPORTPARAMETERDEFINITION", null, null, "Synthetic ReportParameterDefinition", "NUMERIC", true, 1, reportDefinitionRevision);
         entityManager.persist(reportParameterDefinition);
-        var reportRequest = new ReportRequest("Synthetic purpose", "request-1", NOW.plusSeconds(2), 1L, 1L, null, reportDefinitionRevision, reportStatus);
+        String reportCorrelation = " Éx" + "r".repeat(156) + " ";
+        var reportRequest = new ReportRequest("Synthetic purpose", reportCorrelation, NOW.plusSeconds(2), 1L, 1L, null, reportDefinitionRevision, reportStatus);
         entityManager.persist(reportRequest);
         var reportParameterValue = new ReportParameterValue(null, d("10"), null, null, null, reportRequest, reportParameterDefinition);
         entityManager.persist(reportParameterValue);
@@ -634,6 +669,12 @@ class OperationPersistenceIT {
         assertThat(entityManager.find(ReportRequest.class, reportRequestId)).isNotNull();
         assertThat(entityManager.find(ReportParameterValue.class, reportParameterValueId)).isNotNull();
         assertThat(entityManager.find(ReportRun.class, reportRunId)).isNotNull();
+        assertThat(reportCorrelation).hasSize(160);
+        assertThat(entityManager.find(ReportRequest.class, reportRequest.getId()).getCorrelationId())
+                .isEqualTo(reportCorrelation);
+        assertThat(jdbc.queryForObject("SELECT HEX(F_02) FROM T_40_06_05 WHERE F_00=?", String.class,
+                reportRequest.getId())).isEqualTo(HexFormat.of().withUpperCase()
+                .formatHex(reportCorrelation.getBytes(StandardCharsets.UTF_8)));
         assertThat(entityManager.find(ReportInputSnapshot.class, reportInputSnapshotId)).isNotNull();
         assertThat(entityManager.find(ReportOutputArtifact.class, reportOutputArtifactId)).isNotNull();
         assertThat(entityManager.find(TrustedTelemetryReading.class, trustedTelemetryReadingId).getTelemetryReading().getId()).isEqualTo(telemetryReadingId);
@@ -675,6 +716,246 @@ class OperationPersistenceIT {
         assertThat(entityManager.find(DocumentVersion.class, documentVersionId).getFileId()).isEqualTo(1L);
         assertThat(entityManager.find(ReportInputSnapshot.class, reportInputSnapshotId).getReportRun().getId()).isEqualTo(reportRunId);
         assertThat(entityManager.find(ReportOutputArtifact.class, reportOutputArtifactId).getReportRun().getId()).isEqualTo(reportRunId);
+    }
+
+    @Test
+    @Transactional
+    void registersForecastWithExactAnalyticsRunAndPinnedVersions() {
+        var fixture = forecastFixture("LINEAGE");
+        var firstRun = run(fixture, "FIRST", "SUCCEEDED", NOW, 1);
+        var laterRun = run(fixture, "LATER", "SUCCEEDED", NOW.plusSeconds(1), 2);
+        var series = forecastRegistration.register(forecast(fixture, "PIN", " pipeline ", fixture.pipelineId(),
+                firstRun.getId(), NOW));
+        var generic = forecastRegistration.register(forecast(fixture, "GENERIC", "SHIPPER_SCOPE", 700L, null, NOW));
+        entityManager.flush();
+        entityManager.clear();
+
+        var saved = entityManager.find(ForecastSeries.class, series.getId());
+        assertThat(saved.getTargetTypeCode()).isEqualTo("PIPELINE");
+        assertThat(saved.getAnalyticsRunId()).isEqualTo(firstRun.getId()).isNotEqualTo(laterRun.getId());
+        var provenance = analyticsProvenance.requireCompletedRun(saved.getAnalyticsRunId(), saved.getGeneratedAt());
+        assertThat(provenance).isEqualTo(new AnalyticsRunProvenanceService.RunProvenance(firstRun.getId(),
+                fixture.firstDefinition().getId(), fixture.firstDataset().getId(), NOW));
+        assertThat(provenance.definitionVersionId()).isNotEqualTo(fixture.secondDefinition().getId());
+        assertThat(provenance.datasetVersionId()).isNotEqualTo(fixture.secondDataset().getId());
+        var genericSaved = entityManager.find(ForecastSeries.class, generic.getId());
+        assertThat(genericSaved.getTargetTypeCode()).isEqualTo("SHIPPER_SCOPE");
+        assertThat(genericSaved.getAnalyticsRunId()).isNull();
+    }
+
+    @Test
+    void rejectsWrongForecastKindRunAndTimeWithoutPersisting() {
+        var tx = new TransactionTemplate(transactions);
+        var fixture = tx.execute(status -> forecastFixture("REJECT"));
+        assertThat(fixture.pipelineId()).isNotEqualTo(fixture.segmentId());
+        assertThatThrownBy(() -> forecastRegistration.register(
+                forecast(fixture, "NO_TX", "PIPELINE", fixture.pipelineId(), null, NOW)))
+                .isInstanceOf(IllegalTransactionStateException.class);
+        assertMissingForecast("REJECT_NO_TX");
+        var readOnly = new TransactionTemplate(transactions);
+        readOnly.setReadOnly(true);
+        assertThatThrownBy(() -> readOnly.executeWithoutResult(status -> forecastRegistration.register(
+                forecast(fixture, "READ_ONLY", "PIPELINE", fixture.pipelineId(), null, NOW))))
+                .isInstanceOf(IllegalTransactionStateException.class);
+        assertMissingForecast("REJECT_READ_ONLY");
+        tx.executeWithoutResult(status -> forecastRegistration.register(
+                forecast(fixture, "VALID", "PIPELINE", fixture.pipelineId(), null, NOW)));
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM T_40_03_08 WHERE F_01='REJECT_VALID'", Long.class))
+                .isEqualTo(1L);
+        assertRejectedForecast(tx, fixture, "WRONG_KIND", "PIPELINE_SEGMENT", fixture.pipelineId(),
+                null, "Invalid Engineering target reference");
+        assertRejectedForecast(tx, fixture, "MISSING_TARGET", "PIPELINE", Long.MAX_VALUE,
+                null, "Invalid Engineering target reference");
+        assertRejectedForecast(tx, fixture, "MISSING_RUN", "PIPELINE", fixture.pipelineId(),
+                Long.MAX_VALUE, "Invalid Analytics run provenance");
+        for (long invalidId : new long[]{0L, -1L}) {
+            String suffix = invalidId == 0L ? "ZERO" : "NEGATIVE";
+            assertThatThrownBy(() -> tx.executeWithoutResult(status ->
+                    forecastRegistration.register(forecast(fixture, suffix, "PIPELINE", fixture.pipelineId(), invalidId, NOW))))
+                    .isInstanceOf(IllegalArgumentException.class).hasMessage("Invalid analyticsRunId");
+            assertMissingForecast("REJECT_" + suffix);
+        }
+        for (String state : List.of("REQUESTED", "RUNNING", "FAILED", "CANCELLED", "SUCCEEDED")) {
+            long id = tx.execute(status -> run(fixture, state, state, NOW.plusSeconds(1), 1).getId());
+            assertRejectedForecast(tx, fixture, state, "PIPELINE", fixture.pipelineId(), id,
+                    "Invalid Analytics run provenance");
+        }
+    }
+
+    @Test
+    @Transactional
+    void enforcesForecastRunForeignKeyAndPreservesExistingKeys() {
+        var fixture = forecastFixture("CONSTRAINT");
+        var run = run(fixture, "PINNED", "SUCCEEDED", NOW, 1);
+        var series = forecastRegistration.register(
+                forecast(fixture, "PIN", "PIPELINE", fixture.pipelineId(), run.getId(), NOW));
+        var nullRun = forecastRegistration.register(
+                forecast(fixture, "NULL", "PIPELINE", fixture.pipelineId(), null, NOW));
+
+        var actor = persistFixture(new User(persistFixture(IdentityProvider.local()), "ref-audit",
+                "ref-audit@example.invalid", null, 1L,
+                persistFixture(new UserStatus(UserStatus.PENDING_CODE, "Pending")),
+                persistFixture(new UserType(UserType.HUMAN_CODE, null, null, "Human"))));
+        var grant = persistFixture(new UserRoleGrant(actor, persistFixture(new Role("ref-checker", "Checker")),
+                AuthorizationScope.global(1L), "Synthetic reference check", NOW, END, actor));
+        var audit = persistFixture(new AuditEvent("workflow", "DECIDE", "Synthetic actor", "topology",
+                "PIPELINE", fixture.pipelineId(), "SUCCESS", NOW, "fk-probe", actor.getId()));
+        entityManager.flush();
+
+        assertThat(databaseForeignKeys("T_40_03_08")).containsExactlyInAnyOrder(
+                "T_40_03_08_FK_01:F_10:T_40_03_02:F_00", "T_40_03_08_FK_02:F_09:T_60_01_06:F_00");
+        assertThat(databaseForeignKeys("T_60_01_06")).containsExactlyInAnyOrder(
+                "T_60_01_06_FK_01:F_09:T_60_01_05:F_00", "T_60_01_06_FK_02:F_10:T_60_01_02:F_00");
+        assertThat(databaseForeignKeys("T_10_01_08")).contains("T_10_01_08_FK_04:F_03:T_10_02_09:F_00");
+        assertThat(databaseForeignKeys("T_40_01_08")).contains("T_40_01_08_FK_01:F_09:T_10_03_12:F_00");
+        assertThat(databaseForeignKeys("T_40_01_11")).contains("T_40_01_11_FK_01:F_23:T_10_03_11:F_00");
+        assertThat(jdbc.queryForObject("""
+                SELECT COUNT(*) FROM information_schema.REFERENTIAL_CONSTRAINTS
+                WHERE CONSTRAINT_SCHEMA=DATABASE() AND BINARY TABLE_NAME='T_40_03_08'
+                  AND CONSTRAINT_NAME='T_40_03_08_FK_02'
+                  AND UNIQUE_CONSTRAINT_SCHEMA=DATABASE() AND UNIQUE_CONSTRAINT_NAME='PRIMARY'
+                  AND DELETE_RULE IN ('RESTRICT','NO ACTION') AND UPDATE_RULE IN ('RESTRICT','NO ACTION')
+                """, Long.class)).isEqualTo(1L);
+        assertBigIntColumn("T_40_03_08", "F_09", "YES");
+        for (String column : List.of("T_10_01_08.F_05", "T_10_01_15.F_06", "T_10_01_16.F_06",
+                "T_10_01_18.F_07", "T_10_01_19.F_05", "T_20_01_02.F_06", "T_20_01_03.F_06",
+                "T_20_02_01.F_06", "T_20_02_03.F_06", "T_20_03_06.F_04", "T_20_03_06.F_05",
+                "T_20_03_08.F_06", "T_20_04_04.F_05", "T_20_05_01.F_06")) {
+            String[] parts = column.split("[.]");
+            assertBigIntColumn(parts[0], parts[1], "NO");
+        }
+        assertMysqlIntegrity(1452, "T_40_03_08_FK_02", () ->
+                jdbc.update("UPDATE T_40_03_08 SET F_09=? WHERE F_00=?", Long.MAX_VALUE, nullRun.getId()));
+        assertMysqlIntegrity(1451, "T_40_03_08_FK_02", () ->
+                jdbc.update("DELETE FROM T_60_01_06 WHERE F_00=?", run.getId()));
+        assertMysqlIntegrity(1451, "T_40_03_08_FK_02", () ->
+                jdbc.update("UPDATE T_60_01_06 SET F_00=? WHERE F_00=?", Long.MAX_VALUE, run.getId()));
+        assertMysqlIntegrity(1048, "F_06", () ->
+                jdbc.update("UPDATE T_10_01_15 SET F_06=NULL WHERE F_00=?", grant.getId()));
+        assertMysqlIntegrity(1048, "F_06", () ->
+                jdbc.update("UPDATE T_20_02_01 SET F_06=NULL WHERE F_00=?", audit.getId()));
+        assertThat(jdbc.queryForObject("SELECT F_09 FROM T_40_03_08 WHERE F_00=?", Long.class, series.getId()))
+                .isEqualTo(run.getId());
+        assertThat(jdbc.queryForObject("SELECT F_09 FROM T_40_03_08 WHERE F_00=?", Long.class, nullRun.getId()))
+                .isNull();
+    }
+
+    private static void assertMysqlIntegrity(int errorCode, String name,
+            org.assertj.core.api.ThrowableAssert.ThrowingCallable write) {
+        assertThatThrownBy(write).isInstanceOfSatisfying(DataAccessException.class, error -> {
+            assertThat(error.getMostSpecificCause()).isInstanceOfSatisfying(SQLException.class, sql -> {
+                assertThat(sql.getSQLState()).isEqualTo("23000");
+                assertThat(sql.getErrorCode()).isEqualTo(errorCode);
+                assertThat(sql.getMessage()).contains(name);
+            });
+        });
+    }
+
+    private void assertBigIntColumn(String table, String column, String nullable) {
+        assertThat(jdbc.queryForObject("""
+                SELECT COUNT(*) FROM information_schema.COLUMNS
+                WHERE TABLE_SCHEMA=DATABASE() AND BINARY TABLE_NAME=BINARY ?
+                  AND COLUMN_NAME=? AND IS_NULLABLE=? AND DATA_TYPE='bigint'
+                  AND COLUMN_TYPE NOT LIKE '%unsigned%'
+                """, Long.class, table, column, nullable)).as("%s.%s", table, column).isEqualTo(1L);
+    }
+
+    private List<String> databaseForeignKeys(String table) {
+        return jdbc.queryForList("""
+                SELECT CONCAT(CONSTRAINT_NAME, ':', COLUMN_NAME, ':', REFERENCED_TABLE_NAME, ':',
+                              REFERENCED_COLUMN_NAME)
+                FROM information_schema.KEY_COLUMN_USAGE
+                WHERE TABLE_SCHEMA=DATABASE() AND BINARY TABLE_NAME=BINARY ? AND REFERENCED_TABLE_SCHEMA=DATABASE()
+                """, String.class, table);
+    }
+
+    private void assertRejectedForecast(TransactionTemplate tx, ForecastFixture fixture, String suffix,
+            String kind, long target, Long runId, String message) {
+        assertThatThrownBy(() -> tx.executeWithoutResult(status ->
+                forecastRegistration.register(forecast(fixture, suffix, kind, target, runId, NOW))))
+                .isInstanceOf(IllegalArgumentException.class).hasMessage(message);
+        assertMissingForecast(fixture.prefix() + "_" + suffix);
+    }
+
+    private void assertMissingForecast(String code) {
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM T_40_03_08 WHERE F_01=?", Long.class, code)).isZero();
+    }
+
+    private record ForecastFixture(String prefix, PlanningPeriod period, long pipelineId, long segmentId,
+            AnalyticsDefinitionVersion firstDefinition, AnalyticsDefinitionVersion secondDefinition,
+            AnalyticsDatasetVersion firstDataset, AnalyticsDatasetVersion secondDataset) { }
+
+    private ForecastFixture forecastFixture(String prefix) {
+        var planningPeriod = persistFixture(new PlanningPeriod(prefix, null, null, "Synthetic forecast period",
+                NOW.minusSeconds(600), END, "UTC", 1L));
+        var status = persistFixture(new OperationalStatus(prefix, null, null, "Synthetic operational status", true));
+        var systemType = persistFixture(new PipelineSystemType(prefix, null, null, "Synthetic system type", true));
+        var pipelineType = persistFixture(new PipelineType(prefix, null, null, "Synthetic pipeline type", true));
+        var system = persistFixture(new PipelineSystem(prefix, null, null, "Synthetic system", DAY,
+                DAY.plusYears(30), 1L, 1L, systemType, status));
+        var first = pipeline(prefix + "_ONE", system, pipelineType, status);
+        var second = pipeline(prefix + "_TWO", system, pipelineType, status);
+        var segment = persistFixture(new PipelineSegment(prefix, "Synthetic segment", d("500"), d("10"),
+                d("100"), d("0.03"), d("0"), d("100"), null, null, null, null, "FLAT", 1L, 1L,
+                null, null, null, null, first, status));
+        long pipelineId = first.getId().equals(segment.getId()) ? second.getId() : first.getId();
+
+        Instant created = NOW.minusSeconds(200);
+        var dataset = persistFixture(new AnalyticsDataset(prefix, "Synthetic dataset", null, created, 1L, 2L));
+        var definition = persistFixture(new AnalyticsDefinition(prefix, "Synthetic analysis", null, "METRIC",
+                created, 1L, 2L));
+        var firstDefinition = definitionVersion(1, created, definition);
+        var secondDefinition = definitionVersion(2, created.plusSeconds(1), definition);
+        var firstDataset = datasetVersion(1, created, dataset);
+        var secondDataset = datasetVersion(2, created.plusSeconds(1), dataset);
+        entityManager.flush();
+        return new ForecastFixture(prefix, planningPeriod, pipelineId, segment.getId(),
+                firstDefinition, secondDefinition, firstDataset, secondDataset);
+    }
+
+    private Pipeline pipeline(String code, PipelineSystem system, PipelineType type, OperationalStatus status) {
+        return persistFixture(new Pipeline(code, "Synthetic pipeline", "DN500", "10 mm", d("500"), d("10"),
+                d("1000"), d("0.03"), d("80"), d("10"), d("60"), d("20"), d("100"), d("90"), d("288.15"),
+                d("1.01325"), DAY, DAY.plusDays(1), null, null, 1L, null, null, 1L, 1L, null, null,
+                1L, 2L, system, type, status));
+    }
+
+    private AnalyticsDefinitionVersion definitionVersion(int revision, Instant created, AnalyticsDefinition definition) {
+        return persistFixture(new AnalyticsDefinitionVersion(revision, "METHOD", "v" + revision,
+                "a".repeat(64), created, 12L, 2L, definition));
+    }
+
+    private AnalyticsDatasetVersion datasetVersion(int revision, Instant created, AnalyticsDataset dataset) {
+        return persistFixture(new AnalyticsDatasetVersion(revision, "a".repeat(64), "a".repeat(64),
+                created.plusSeconds(4), created, created.plusSeconds(2), 1L, "Synthetic dataset qualification",
+                created.plusSeconds(4), 11L, 2L, 3L, dataset));
+    }
+
+    private static ForecastSeries forecast(ForecastFixture fixture, String suffix, String kind, long target,
+            Long runId, Instant generatedAt) {
+        return new ForecastSeries(fixture.prefix() + "_" + suffix, kind, generatedAt, "SYNTHETIC", target,
+                null, null, null, runId, fixture.period());
+    }
+
+    private AnalyticsRun run(ForecastFixture fixture, String suffix, String state, Instant finished, int revision) {
+        Instant requested = NOW.minusSeconds(100);
+        Instant started = switch (state) {
+            case "REQUESTED", "CANCELLED" -> null;
+            default -> requested;
+        };
+        Instant ended = switch (state) {
+            case "REQUESTED", "RUNNING" -> null;
+            default -> finished;
+        };
+        String failureReason = "FAILED".equals(state) ? "Synthetic failure" : null;
+        return persistFixture(new AnalyticsRun(fixture.prefix() + "_" + suffix, state, requested, started, ended,
+                failureReason, "synthetic-run", 2L, revision == 1 ? fixture.firstDefinition() : fixture.secondDefinition(),
+                revision == 1 ? fixture.firstDataset() : fixture.secondDataset()));
+    }
+
+    private <T> T persistFixture(T entity) {
+        entityManager.persist(entity);
+        return entity;
     }
 
     private static void assertMetricIdentityCheckRejected(org.assertj.core.api.ThrowableAssert.ThrowingCallable write) {

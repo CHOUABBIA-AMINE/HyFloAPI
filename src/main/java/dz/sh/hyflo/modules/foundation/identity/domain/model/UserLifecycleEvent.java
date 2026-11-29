@@ -19,6 +19,8 @@
 
 package dz.sh.hyflo.modules.foundation.identity.domain.model;
 
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Positive;
 import java.time.Instant;
 import java.util.Objects;
 
@@ -71,8 +73,10 @@ public class UserLifecycleEvent {
     @Column(name = "F_06", length = 32, nullable = false, updatable = false)
     private String resultingStatusCode;
 
+    @NotNull
+    @Positive
     @Column(name = "F_07", nullable = false, updatable = false)
-    private long owningOrganizationUnitId;
+    private Long owningOrganizationUnitId;
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "F_08", referencedColumnName = "F_00", nullable = false, updatable = false, foreignKey = @ForeignKey(name = "T_10_01_18_FK_01"))
@@ -121,5 +125,9 @@ public class UserLifecycleEvent {
         if (!valid || owningOrganizationUnitId <= 0) {
             throw new IllegalArgumentException("Invalid lifecycle evidence");
         }
+    }
+
+    public long getOwningOrganizationUnitId() {
+        return owningOrganizationUnitId;
     }
 }

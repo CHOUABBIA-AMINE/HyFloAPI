@@ -20,6 +20,8 @@
 package dz.sh.hyflo.modules.foundation.identity.domain.model;
 
 import jakarta.persistence.*;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 import java.time.Instant;
@@ -52,8 +54,10 @@ public class UserEmployeeAssociationEvent {
     @Size(max = 255)
     @Column(name = "F_04", length = 255, nullable = false, updatable = false)
     private String reason;
+    @NotNull
+    @Positive
     @Column(name = "F_05", nullable = false, updatable = false)
-    private long owningOrganizationUnitId;
+    private Long owningOrganizationUnitId;
     @Column(name = "F_06", updatable = false)
     private Long previousEmployeeId;
     @Column(name = "F_07", updatable = false)
@@ -88,5 +92,9 @@ public class UserEmployeeAssociationEvent {
         this.owningOrganizationUnitId = user.getOwningOrganizationUnitId();
         this.previousEmployeeId = previous;
         this.resultingEmployeeId = result;
+    }
+
+    public long getOwningOrganizationUnitId() {
+        return owningOrganizationUnitId;
     }
 }

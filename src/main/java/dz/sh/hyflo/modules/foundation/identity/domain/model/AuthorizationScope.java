@@ -22,6 +22,8 @@ package dz.sh.hyflo.modules.foundation.identity.domain.model;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Embeddable;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Positive;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
@@ -39,8 +41,10 @@ public class AuthorizationScope {
     @Column(name = "F_05", length = 16, nullable = false, updatable = false)
     private String scopeType;
 
+    @NotNull
+    @Positive
     @Column(name = "F_06", nullable = false, updatable = false)
-    private long organizationUnitId;
+    private Long organizationUnitId;
 
     @Column(name = "F_07", updatable = false)
     private Long scopeReferenceId;
@@ -68,5 +72,9 @@ public class AuthorizationScope {
 
     public static AuthorizationScope infrastructure(long organizationUnitId, long infrastructureId) {
         return new AuthorizationScope(INFRASTRUCTURE, organizationUnitId, infrastructureId);
+    }
+
+    public long getOrganizationUnitId() {
+        return organizationUnitId;
     }
 }

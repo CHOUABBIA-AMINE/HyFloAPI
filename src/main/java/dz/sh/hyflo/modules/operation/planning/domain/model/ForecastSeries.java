@@ -74,13 +74,13 @@ public class ForecastSeries {
     private Long supervisorEmployeeId;
 
     @Column(name = "F_09", nullable = true, updatable = false)
-    private Long analyticsResultId;
+    private Long analyticsRunId;
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "F_10", referencedColumnName = "F_00", nullable = false, updatable = false, foreignKey = @ForeignKey(name = "T_40_03_08_FK_01"))
     private PlanningPeriod planningPeriod;
 
-    public ForecastSeries(String code, String targetTypeCode, Instant generatedAt, String methodCode, Long targetId, Long productId, Long operationTypeId, Long supervisorEmployeeId, Long analyticsResultId, PlanningPeriod planningPeriod) {
+    public ForecastSeries(String code, String targetTypeCode, Instant generatedAt, String methodCode, Long targetId, Long productId, Long operationTypeId, Long supervisorEmployeeId, Long analyticsRunId, PlanningPeriod planningPeriod) {
         if (code != null) {
             code = code.strip().toUpperCase(Locale.ROOT);
         }
@@ -123,8 +123,8 @@ public class ForecastSeries {
         if (supervisorEmployeeId != null && supervisorEmployeeId <= 0) {
             throw new IllegalArgumentException("Invalid supervisorEmployeeId");
         }
-        if (analyticsResultId != null && analyticsResultId <= 0) {
-            throw new IllegalArgumentException("Invalid analyticsResultId");
+        if (analyticsRunId != null && analyticsRunId <= 0) {
+            throw new IllegalArgumentException("Invalid analyticsRunId");
         }
         if (planningPeriod == null) {
             throw new IllegalArgumentException("planningPeriod is required");
@@ -137,7 +137,7 @@ public class ForecastSeries {
         this.productId = productId;
         this.operationTypeId = operationTypeId;
         this.supervisorEmployeeId = supervisorEmployeeId;
-        this.analyticsResultId = analyticsResultId;
+        this.analyticsRunId = analyticsRunId;
         this.planningPeriod = planningPeriod;
     }
 }

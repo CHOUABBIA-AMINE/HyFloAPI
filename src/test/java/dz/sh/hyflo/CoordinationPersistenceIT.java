@@ -32,6 +32,8 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Map;
+import java.nio.charset.StandardCharsets;
+import java.util.HexFormat;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -205,8 +207,9 @@ class CoordinationPersistenceIT {
         entityManager.persist(instance);
         var task = new WorkflowTask(LATER, null, 12L, null, instance, review);
         entityManager.persist(task);
+        String workflowTrace = " Éw" + "f".repeat(251) + " ";
         var history = new WorkflowStateHistory(1, "Synthetic approver", "Design checked", LATER,
-                "synthetic-decision", 13L, instance, transition, task);
+                workflowTrace, 13L, instance, transition, task);
         entityManager.persist(history);
 
         var type = new NotificationType("APPROVAL", null, null, "Approval", 1, true);
@@ -240,6 +243,10 @@ class CoordinationPersistenceIT {
         assertThat(saved.getWorkflowTransition().getId()).isEqualTo(transition.getId());
         assertThat(saved.getWorkflowTask().getId()).isEqualTo(task.getId());
         assertThat(saved.getDecidedByActorId()).isEqualTo(13L);
+        assertThat(saved.getCorrelationId()).hasSize(255).isEqualTo(workflowTrace);
+        assertThat(jdbc.queryForObject("SELECT HEX(F_05) FROM T_20_03_08 WHERE F_00=?", String.class,
+                history.getId())).isEqualTo(HexFormat.of().withUpperCase()
+                .formatHex(workflowTrace.getBytes(StandardCharsets.UTF_8)));
         var delivered = entityManager.find(NotificationDeliveryAttempt.class, attempt.getId());
         assertThat(delivered.getAttemptedAt()).isEqualTo(START);
         assertThat(delivered.getNotificationMessage().getReadAt()).isEqualTo(LATER);
@@ -247,6 +254,47 @@ class CoordinationPersistenceIT {
         var rejected = entityManager.find(IntegrationRejectedRecord.class, rejection.getId());
         assertThat(rejected.getIntegrationExchangeMessage().getIntegrationJobRun().getExternalSystem().getCode())
                 .isEqualTo("SYNTHETIC");
+    }
+
+    @Test
+    @Transactional
+    void roundTripsOpaqueNotificationAndCorrelationBytes() {
+        String sourceKey = " Éx" + "k".repeat(251) + " ";
+        String correlation = " Åu" + "t".repeat(251) + " ";
+        String hint = " NäMe ";
+        var type = new NotificationType("OPAQUE_NOTIFICATION", null, null, "Notice", 1, true);
+        entityManager.persist(type);
+        var notification = new NotificationRequest("workflow", sourceKey, hint, START, type);
+        entityManager.persist(notification);
+        var event = new AuditEvent("workflow", "DECIDE", "Synthetic actor", "topology", "PIPELINE",
+                24L, "SUCCESS", START, correlation, 13L);
+        entityManager.persist(event);
+
+        entityManager.flush();
+        entityManager.clear();
+        assertThat(sourceKey).hasSize(255);
+        assertThat(correlation).hasSize(255);
+        var saved = entityManager.find(NotificationRequest.class, notification.getId());
+        assertThat(saved.getSourceEventKey()).isEqualTo(sourceKey);
+        assertThat(saved.getTargetReference()).isEqualTo(hint);
+        assertThat(entityManager.find(AuditEvent.class, event.getId()).getCorrelationId()).isEqualTo(correlation);
+        var hex = HexFormat.of().withUpperCase();
+        assertThat(jdbc.queryForObject("SELECT HEX(F_02) FROM T_20_04_03 WHERE F_00=?", String.class,
+                notification.getId())).isEqualTo(hex.formatHex(sourceKey.getBytes(StandardCharsets.UTF_8)));
+        assertThat(jdbc.queryForObject("SELECT HEX(F_09) FROM T_20_02_01 WHERE F_00=?", String.class,
+                event.getId())).isEqualTo(hex.formatHex(correlation.getBytes(StandardCharsets.UTF_8)));
+        assertThat(jdbc.queryForObject("""
+                SELECT COUNT(*) FROM information_schema.COLUMNS
+                WHERE TABLE_SCHEMA=DATABASE() AND BINARY TABLE_NAME='T_20_04_03'
+                  AND COLUMN_NAME='F_02' AND IS_NULLABLE='NO' AND DATA_TYPE='varchar'
+                  AND CHARACTER_MAXIMUM_LENGTH=255
+                """, Long.class)).isEqualTo(1L);
+        assertThatThrownBy(() -> new NotificationRequest("workflow", sourceKey + "a", hint, START, type))
+                .isInstanceOf(IllegalArgumentException.class);
+        var column = Arrays.stream(NotificationRequest.class.getDeclaredFields())
+                .filter(field -> field.getName().equals("sourceEventKey")).findFirst().orElseThrow()
+                .getAnnotation(Column.class);
+        assertThat(column.updatable()).isFalse();
     }
 
     @Test
