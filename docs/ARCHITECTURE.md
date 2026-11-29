@@ -524,3 +524,69 @@ The 34 C3 models and two Reference prerequisites use generated Long identifiers,
 | T_40_06_09 | ReportOutputArtifact | formatCode, fileName, contentHash, generatedAt, expiresAt?, fileId, documentVersionId?, reportRun | none |
 
 Correlation identifiers in Operation are opaque bounded Strings (160), not owner entity IDs. This resolves the earlier diagram type inconsistency without changing physical column sequence or scope.
+
+## DM-C5 initial Safety persistence inventory
+
+Safety adds 35 entity models and 35 typed repositories. HyFloAPI now maps 197 business entities across C1–C5. Alarm owns alarm history, restrictions and closure. Incident owns case, impact, response, investigation and closure. Integrity owns inspection and assessment evidence. Leak Detection owns suspect cases, evidence, localization and attributed dispositions. HSE owns corrective/preventive actions, obligations and permit evidence.
+
+Each table generates a Long primary key in F_00. Business columns follow consecutively in the order listed. A question mark denotes nullability. A colon identifies a same-owner association, with a named restrictive FK to F_00. Unique keys and FKs are numbered from 01 independently. Source event keys use case-sensitive text. Correlation identifiers are opaque String(160). Safety uses scalar references for cross-owner evidence, including approved workflow decisions, Telemetry qualification and Engineering topology revisions. Those references require owner resolution before operational use.
+
+### safety/alarm
+
+| Table | Entity | Ordered fields after F_00 | Unique keys |
+|---|---|---|---|
+| T_50_01_01 | AlarmClassification | scopeCode, code, nameAr?, nameFr?, nameEn?, description?, rank?, active | scopeCode + code |
+| T_50_01_02 | Alarm | alarmNumber, title, description?, sourceKind, sourceEventKey, raisedAt, firstDetectedAt, correlationId, ownerOrganizationUnitId, monitoringAlertCandidateId?, leakCandidateId?, topologyRevisionId?, subjectTypeCode?, subjectId?, typeAlarmClassification:AlarmClassification, severityAlarmClassification:AlarmClassification | alarmNumber; sourceKind + sourceEventKey |
+| T_50_01_03 | AlarmLifecycleEvent | sequence, eventKind, occurredAt, reason?, actorId?, resultingStatusAlarmClassification:AlarmClassification, alarm:Alarm | alarm + sequence |
+| T_50_01_04 | AlarmRestriction | restrictionKind, reason, startsAt, endsAt, authorizedAt, actorId, workflowInstanceId, alarm:Alarm | alarm + restrictionKind + startsAt |
+| T_50_01_05 | AlarmClosure | clearedAt?, closedAt, reason, closedByActorId, workflowInstanceId, alarm:Alarm | alarm |
+
+### safety/incident
+
+| Table | Entity | Ordered fields after F_00 | Unique keys |
+|---|---|---|---|
+| T_50_02_01 | IncidentClassification | scopeCode, code, nameAr?, nameFr?, nameEn?, description?, rank?, active | scopeCode + code |
+| T_50_02_02 | Incident | incidentNumber, title, description?, sourceKind, sourceEventKey?, occurredAt, detectedAt?, reportedAt, locationDescription?, correlationId, reportedByActorId, reportedByEmployeeId?, responsibleOrganizationUnitId, subjectTypeCode?, subjectId?, topologyRevisionId?, alarmId?, trustedTelemetryReadingId?, typeIncidentClassification:IncidentClassification, severityIncidentClassification:IncidentClassification, initialStatusIncidentClassification:IncidentClassification | incidentNumber; sourceKind + sourceEventKey |
+| T_50_02_03 | IncidentLink | linkedAt, reason, linkedByActorId, incident:Incident, relatedIncident:Incident, linkTypeIncidentClassification:IncidentClassification | incident + relatedIncident + linkTypeIncidentClassification |
+| T_50_02_04 | IncidentImpact | affectedTargetTypeCode?, estimatedLoss?, downtimeMinutes?, description?, assessedAt, affectedTargetId?, topologyRevisionId?, lossUnitId?, evidenceDocumentVersionId?, assessedByActorId, incident:Incident, impactLevelIncidentClassification:IncidentClassification | — |
+| T_50_02_05 | IncidentResponseAction | sequence, description, assignedAt, dueAt?, completedAt?, completionSummary?, assignedActorId, assignedByActorId, completedByActorId?, incident:Incident | incident + sequence |
+| T_50_02_06 | IncidentInvestigation | revisionNumber, findings, rootCause?, recordedAt, recordedByActorId, documentVersionId?, incident:Incident | incident + revisionNumber |
+| T_50_02_07 | IncidentClosure | containedAt?, resolvedAt, closedAt, reason, closedByActorId, workflowInstanceId, incident:Incident, incidentInvestigation?:IncidentInvestigation | incident |
+
+### safety/integrity
+
+| Table | Entity | Ordered fields after F_00 | Unique keys |
+|---|---|---|---|
+| T_50_03_01 | IntegrityClassification | scopeCode, code, nameAr?, nameFr?, nameEn?, description?, rank?, active | scopeCode + code |
+| T_50_03_02 | IntegrityProgram | code, title, description?, effectiveFrom, effectiveTo?, ownerOrganizationUnitId, integrityClassification:IntegrityClassification | code |
+| T_50_03_03 | InspectionCampaign | campaignNumber, title, plannedFrom, plannedTo, ownerOrganizationUnitId, integrityProgram:IntegrityProgram | campaignNumber |
+| T_50_03_04 | InspectionRun | runNumber, startedAt, completedAt?, methodCode, toolReference?, inspectorActorId?, pipelineSegmentId, topologyRevisionId, reportDocumentVersionId?, inspectionCampaign:InspectionCampaign | inspectionCampaign + runNumber |
+| T_50_03_05 | InspectionFinding | sequence, observedAt, chainageM?, description, recordedByActorId, evidenceDocumentVersionId?, inspectionRun:InspectionRun, integrityClassification:IntegrityClassification | inspectionRun + sequence |
+| T_50_03_06 | PipelineDefect | defectNumber, detectedAt, description?, inspectionFinding:InspectionFinding, integrityClassification:IntegrityClassification | defectNumber; inspectionFinding |
+| T_50_03_07 | DefectMeasurement | sequence, measuredAt, measuredValue, methodCode, measurementUnitId, measurementMetricId, recordedByActorId, evidenceDocumentVersionId?, pipelineDefect:PipelineDefect | pipelineDefect + sequence |
+| T_50_03_08 | IntegrityAssessment | assessmentNumber, methodCode, methodRevision, summary, assessedAt, approvedAt?, assessedByActorId, approvedByActorId?, workflowInstanceId?, evidenceDocumentVersionId, pipelineSegmentId, topologyRevisionId, integrityProgram:IntegrityProgram, pipelineDefect?:PipelineDefect, typeIntegrityClassification:IntegrityClassification, outcomeIntegrityClassification:IntegrityClassification | assessmentNumber |
+| T_50_03_09 | IntegrityRecommendation | sequence, recommendation, recordedAt, dueAt?, recordedByActorId, maintenanceWorkOrderId?, integrityAssessment:IntegrityAssessment | integrityAssessment + sequence |
+| T_50_03_10 | IntegrityCase | caseNumber, title, openedAt, closedAt?, closureReason?, openedByActorId, closedByActorId?, workflowInstanceId?, integrityAssessment:IntegrityAssessment, integrityClassification:IntegrityClassification | caseNumber |
+
+### safety/leakdetection
+
+| Table | Entity | Ordered fields after F_00 | Unique keys |
+|---|---|---|---|
+| T_50_04_01 | LeakClassification | scopeCode, code, nameAr?, nameFr?, nameEn?, description?, rank?, active | scopeCode + code |
+| T_50_04_02 | LeakCandidate | candidateNumber, suspectedAt, firstEvidenceAt, correlationId, summary?, methodRevision, pipelineSegmentId, topologyRevisionId, recordedByActorId, leakClassification:LeakClassification | candidateNumber |
+| T_50_04_03 | LeakEvidenceLink | sequence, linkedAt, evidenceRole, sourceKind, sourceId, linkedByActorId, leakCandidate:LeakCandidate | leakCandidate + sequence; leakCandidate + sourceKind + sourceId + evidenceRole |
+| T_50_04_04 | LeakLocalizationEstimate | sequence, estimatedAt, lowerChainageM, estimatedChainageM, upperChainageM, confidenceFraction?, notes?, estimatedByActorId, leakCandidate:LeakCandidate | leakCandidate + sequence |
+| T_50_04_05 | LeakDetectionCase | caseNumber, openedAt, summary, openedByActorId, responsibleOrganizationUnitId, leakCandidate:LeakCandidate | caseNumber; leakCandidate |
+| T_50_04_06 | LeakCaseDecision | sequence, decidedAt, reason, decisionKind, decidedByActorId, workflowInstanceId?, alarmId?, incidentId?, evidenceDocumentVersionId?, leakDetectionCase:LeakDetectionCase, leakClassification:LeakClassification | leakDetectionCase + sequence |
+
+### safety/hse
+
+| Table | Entity | Ordered fields after F_00 | Unique keys |
+|---|---|---|---|
+| T_50_05_01 | HseClassification | scopeCode, code, nameAr?, nameFr?, nameEn?, description?, rank?, active | scopeCode + code |
+| T_50_05_02 | HseCase | caseNumber, title, description?, occurredAt, reportedAt, correlationId, reportedByActorId, responsibleOrganizationUnitId, incidentId?, subjectTypeCode?, subjectId?, topologyRevisionId?, typeHseClassification:HseClassification, severityHseClassification:HseClassification | caseNumber |
+| T_50_05_03 | HseCorrectivePreventiveAction | sequence, actionKind, description, assignedAt, dueAt?, completedAt?, verifiedAt?, verificationSummary?, assignedActorId, completedByActorId?, verifiedByActorId?, verificationDocumentVersionId?, hseCase:HseCase | hseCase + sequence |
+| T_50_05_04 | HseClosure | closedAt, reason, closedByActorId, workflowInstanceId, closureDocumentVersionId?, hseCase:HseCase | hseCase |
+| T_50_05_05 | ComplianceObligation | code, revisionNumber, title, authorityReference, effectiveFrom, effectiveTo?, ownerOrganizationUnitId, sourceDocumentVersionId, hseClassification:HseClassification | code + revisionNumber |
+| T_50_05_06 | ComplianceAssessment | assessmentNumber, assessedAt, nextAssessmentDueAt?, summary, assessedByActorId, evidenceDocumentVersionId, complianceObligation:ComplianceObligation, hseClassification:HseClassification, hseCase?:HseCase | assessmentNumber |
+| T_50_05_07 | PermitToWork | permitNumber, title, workDescription, targetTypeCode, requestedAt, validFrom, validTo, approvedAt?, targetId, requestedByActorId, approvedByActorId?, workflowInstanceId?, evidenceDocumentVersionId?, typeHseClassification:HseClassification, statusHseClassification:HseClassification, hseCase?:HseCase | permitNumber |

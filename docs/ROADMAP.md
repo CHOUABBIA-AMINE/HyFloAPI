@@ -1776,7 +1776,7 @@ Owner explicitly selected Option A and continued with Next/continue. This supers
 | DM-C2 | Coordination: configuration, audit, workflow, notification, integration | COMPLETED — Build #104 passed |
 | DM-C3 | Engineering: topology, assets, party | COMPLETED — Build #107 passed; final review deferred to DM-REV |
 | DM-C4 | Operation: telemetry, monitoring, planning, custody, documents, reporting | COMPLETED — Build #110 passed for persistence |
-| DM-C5 | Safety: alarm, incident, integrity, leakdetection, hse | PLANNED — implementation envelope registered |
+| DM-C5 | Safety: alarm, incident, integrity, leakdetection, hse | IN PROGRESS — implementation submitted for hosted acceptance |
 | DM-C6 | Intelligence: analytics, risk, simulation data contracts only | PLANNED — not selected |
 | DM-REV | Global ownership, relationships, schema and dependency consistency review | PLANNED — not selected |
 | Vertical development | Usable authorized business workflows through application and REST | PLANNED — after horizontal acceptance |
@@ -4035,3 +4035,11 @@ Delete: none. Total 72 creates, 2 updates, 0 deletes. One model and one typed re
 4. DM-REV retains metric identity/compatibility, shared trace correlation, equipment model number consistency, plant processing relationships, historical environmental sensitivity/corrosion index/criticality ownership, historical impact units, and published evidence retrieval. C5 adds no live data/OT access, operational alarms, automatic escalation/control, detection execution, numerical solver, REST/CRUD, seed, migration or deployment. C6 remains unselected.
 
 Next registered stage: implement the whole C5 persistence package on explicit Next after the registration CI succeeds. Stop once this registration commit's CI is confirmed created, queued or started.
+
+### DM-C5 implementation submission — 2026-11-29
+
+Status: IN PROGRESS — implemented the registered Safety persistence package and submitted for exact-SHA hosted acceptance. Registration baseline `f59aee4600d5eb17380c64058ac530f212175936`, parent `13e9bfc81359d8400f2a25f64c7b877b1e8ff023`, tree `3342e7614b7a2d13199469d88e931d54076cfc79`. [HyFloAPI Build #112 attempt 1](https://github.com/CHOUABBIA-AMINE/HyFloAPI/actions/runs/46238525210) passed its mandatory verify job. The optional dependency scan was skipped.
+
+Scope: 72 creates (35 entities, 35 typed owner repositories, two Safety test classes), two documentation updates, zero deletes. Alarm contributes 5 entities, Incident 7, Integrity 10, Leak Detection 6 and HSE 7. Exact file allowlist, field order, nullability, named associations and keys were checked against the registered inventory. The implementation uses String(160) for the four Safety correlationId fields, as specified by the registered mapping rules. The earlier generated class diagrams label these fields Long. Source event keys are case-sensitive opaque text. The MySQL integration test includes both case-distinct keys and same-key duplicate rejection.
+
+Focused local compilation of the 35 models, 35 repositories and both new test classes used Eclipse Compiler, Java 21 and dependencies pinned to the baseline build. All five Safety model tests passed using JUnit. Hosted Java 25 Maven clean verify and actual MySQL 8.4 Testcontainers execution remain the acceptance gate. The integration fixtures use synthetic scalar references. Telemetry qualification, topology snapshot resolution and membership, cross-owner approvals and actual operating authority remain owner-service gates. DM-REV retains the registered reconciliation topics. C6 remains unselected.
