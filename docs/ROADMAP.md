@@ -1778,7 +1778,7 @@ Owner explicitly selected Option A and continued with Next/continue. This supers
 | DM-C4 | Operation: telemetry, monitoring, planning, custody, documents, reporting | COMPLETED — Build #110 passed for persistence |
 | DM-C5 | Safety: alarm, incident, integrity, leakdetection, hse | COMPLETED — Build #113 passed for persistence |
 | DM-C6 | Intelligence: analytics, risk, simulation data contracts only | COMPLETED — Build #116 passed for persistence |
-| DM-REV | Global ownership, relationships, schema and dependency consistency review | PLANNED — not selected |
+| DM-REV | Global ownership, relationships, schema and dependency consistency review | PLANNED — unselected, task proposals registered |
 | Vertical development | Usable authorized business workflows through application and REST | PLANNED — after horizontal acceptance |
 | Optimization / production preparation | Separately selected performance, migration and operational readiness | DEFERRED |
 
@@ -4554,3 +4554,87 @@ Status: COMPLETED for the registered horizontal Intelligence persistence scope. 
 Scope: 56 creates, two documentation updates, and zero deletes. HyFloAPI has 224 business entities across C1–C6. Acceptance covers initial persistence with synthetic data. Cross-owner qualification, numerical execution and operational authority remain governed by their registered application and engineering gates.
 
 Acceptance registration scope: update `docs/ROADMAP.md` only. Zero creates and deletes. Commit `docs(intelligence): record C6 persistence acceptance`. DM-REV is eligible for explicit Next.
+
+### DM-REV reconciliation task proposals — 2026-11-29
+
+Status: PLANNED. The owner requested a discussion after Build #117 and a roadmap task set consolidating its findings. Review and follow-on corrections require explicit owner selection. Baseline `809470cb47c3f7f9839c363df8bb1d18714b43a9`, parent `0ab8ae3d81057b155b940457c90d463b1d9189e4`, tree `955836f0790532a969d7ab40c606254ecbec399f`. [HyFloAPI Build #117](https://github.com/CHOUABBIA-AMINE/HyFloAPI/actions/runs/46247801913) passed on the baseline. All six circles are accepted for initial persistence with synthetic data. Current HyFloAPI is authoritative for implemented behavior. Historical HyFloAPI is the primary business-schema reference. HidraAPI is complementary.
+
+This registration updates `docs/ROADMAP.md` only, with zero creates and deletes. Commit `docs(roadmap): register DM-REV reconciliation task proposals`. These are planning identifiers. Before a correction is executable, register the approved disposition, exact paths to create/update/delete, commit message, compatibility implications and acceptance tests.
+
+| Task ID | Dependency | Circle(s) | Priority | Status | Review issues |
+|---|---|---|---|---|---|
+| DM-REV-01 | C1–C6 acceptance and explicit owner selection | C1–C6 | P0 | Planned | Decisions on 1–26 |
+| DM-REV-02 | DM-REV-01 | C1, C3–C6 | P0 | Proposed | 1–5 |
+| DM-REV-03 | DM-REV-01 and applicable DM-REV-02 catalog and target decisions | C1–C6 | P0 | Proposed | 6–8, 13 |
+| DM-REV-04 | DM-REV-01 and applicable DM-REV-03 reference rules | C1–C5 | P1 | Proposed | 9–12 |
+| DM-REV-05 | DM-REV-01 and applicable DM-REV-02/03 contracts | C3–C6 | P1 | Proposed | 15–18 |
+| DM-REV-06 | DM-REV-01 and applicable DM-REV-02/03 measurement and reference contracts | C2–C6 | P0 | Proposed | 19–23 |
+| DM-REV-07 | DM-REV-01 and applicable DM-REV-06 evidence and decision rules | C3, C5, C6 | P1 | Proposed | 24–26 |
+| DM-REV-08 | Decisions recorded and evidence available for all selected corrections | C1–C6 | P1 | Proposed | 14 and final verification of 1–26 |
+
+#### DM-REV-01 — Record cross-circle design decisions
+
+Update the roadmap with evidence, accountable owner, affected consumers, decision and disposition for each of the 26 findings. Distinguish schema corrections, owner-contract validation, retained evidence and deferred work. Draw proposed class diagrams for each affected circle at the close of its discussion and show cross-owner relationships. Register the exact implementation scope for the first approved correction. This task is documentation-only.
+
+Acceptance: all findings have a reasoned disposition or a precise unresolved owner decision. No correction begins without an explicitly selected, executable scope.
+
+#### DM-REV-02 — Unify measurement and shared catalogs
+
+1. Keep MeasurementDomain, MeasurementUnit and MeasurementMetric distinct for quantity kind, unit and operational meaning.
+2. Move MeasurementMetric to Reference if approved, preserving identity. Replace equivalent free metric codes with shared IDs. Keep Simulation boundary quantity codes and document their mappings.
+3. Enforce numeric metric–unit compatibility. Preserve original value, unit and basis. Define pressure and volume basis, standard reference conditions and explicit conversions such as bar/Pa.
+4. Move OperationType to Reference if its meaning is shared by Telemetry and Planning. Review other shared catalogs individually. Workflow, access, asset and Safety/Risk classifications with owner-specific rules stay with their owners.
+5. Define one Engineering target-kind vocabulary. Engineering resolves targets and revision membership. Each consumer declares the kinds it supports.
+
+Acceptance: one authoritative owner per shared definition, explicit compatibility disposition before moving catalogs, and tests for equal bar/Pa meaning, incompatible units, missing basis or conditions, and unsupported target kinds.
+
+#### DM-REV-03 — Normalize internal references and integrity
+
+6. Preserve the 224 audited Long PKs. Review the 12 declared primitive long references and embedded references. Use boxed Long for true internal reference fields where approved, preserving requiredness.
+7. Classify String IDs as trace, external or internal. Clarify NotificationRequest.sourceEventId as a typed internal reference or opaque sourceEventKey. Align correlation format and length while preserving trace continuity.
+8. Inventory each cross-owner reference by target, owner, optionality and deletion rule. Use named restrictive database FKs for approved stable single-target links and typed owner resolution for polymorphic links.
+13. Define the exact Analytics source a ForecastSeries may cite. Pin its run or revision. Planning owns forecast adoption and adjustment. Monitoring owns observed deviations.
+
+Acceptance: the reference matrix identifies FKs and owner validation separately. Test dangling reference rejection, wrong polymorphic kind, requiredness and exact forecast source. Preserve module boundaries.
+
+#### DM-REV-04 — Resolve copies and preserve evidence
+
+9. Make EquipmentModel authoritative for linked model facts. Retain a separate equipment model marking or fallback only with distinct semantics.
+10. Validate pipeline membership for segment-level supply. Preserve whole-pipeline supply and distinguish supplier from manufacturer.
+11. Derive identical trusted values from immutable raw telemetry where retention permits. Keep a separate qualified snapshot for an approved transformation or retention requirement, with decision provenance.
+12. Retain audit snapshots and meaningful revision, hash and external references. Distinguish a report export filename from the file's original name. Remove redundant live copies where both fields represent the same fact.
+
+Acceptance: one authority per live fact and documented reasons for snapshots. Cover conflicting equipment facts, invalid supplier membership and historical evidence readback.
+
+#### DM-REV-05 — Verify generic topology, assets and products
+
+15. Prove two different synthetic topologies and equipment configurations use the same models without GZ2 or SC1 code branches.
+16. Separate physical containment from processing, feed and service. Add a typed facility link only for an approved business need.
+17. Keep shared Product identity and prove gas and liquid portability. Select effective-dated assignments, batch or composition and property revisions only with a demonstrated requirement.
+18. Record ownership and deferral for typed-node details, surveys and installed-unit characteristics, condition history, maintenance plans, spares and performance curves.
+
+Acceptance: two configurable synthetic networks and gas/liquid products, with no site or commodity literals driving entity behavior. Document cardinality and lifecycle for any added relationship.
+
+#### DM-REV-06 — Pin evidence, qualification and approval
+
+19. Resolve exact topology and source revisions with retained files and hashes. Verify subject membership. Apply this to Analytics lineage, report inputs and retained results.
+20. Require Telemetry owner qualification for intended use. Reject missing, rejected, mismatched or ineligible evidence.
+21. Bind Workflow decisions to exact target type, record ID, revision, authorized actor and outcome. Cover Engineering and Planning publication, Safety decisions and binding Risk decisions.
+22. Define owning contracts and transactions for plan and nomination eligibility, custody corrections and permitted source links. Pin custody conversion method, basis and evidence. Keep report execution separate.
+23. Define Simulation input completeness, topology and basis checks. Reject duplicate steady boundaries and invalid transient timing. Preserve scenario, inputs, run, result and validation provenance separately. Numerical execution remains deferred.
+
+Acceptance: synthetic evidence traces to exact source and authorized decision. Cover wrong revision, hash, topology membership, qualification, workflow target and incomplete scenario. Register affected owner-service tests before implementation.
+
+#### DM-REV-07 — Resolve historical Safety and Risk semantics
+
+24. Assign environmental sensitivity, corrosion index and criticality by business meaning. Proposed owners are HSE for environmental exposure, Integrity for condition and corrosion evidence, and Risk for method-derived criticality. Preserve original source, scale and date.
+25. Preserve historical impact values and uncertainty. Attach unit and basis only when source evidence supports them. Exclude unqualified values from quantitative comparison.
+26. Pin matrix, cell, method and predecessor for baseline and residual risk. Compare compatible methods or an explicit documented mapping. Present incompatible assessments separately.
+
+Acceptance: source, owner and units or scale are documented where supported. Test handling of unknown units and incompatible risk methods.
+
+#### DM-REV-08 — Reconcile documentation and verify closure
+
+14. Correct the known C4/C5 correlation type discrepancies in diagrams. Reconcile class diagrams and inventories with actual types, optionality, cardinality, keys and owner references.
+
+Acceptance: all 26 decisions trace to current evidence, with synthetic MySQL and exact-SHA CI evidence for selected corrections. Deferred work retains an owner and rationale. Record remaining gates for vertical development. This registration authorizes no solver, production migration, release or deployment.
