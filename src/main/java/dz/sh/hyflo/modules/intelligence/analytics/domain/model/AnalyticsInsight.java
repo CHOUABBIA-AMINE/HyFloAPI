@@ -19,6 +19,7 @@
 
 package dz.sh.hyflo.modules.intelligence.analytics.domain.model;
 
+import dz.sh.hyflo.modules.engineering.topology.contract.EngineeringTargetKind;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.FetchType;
@@ -161,7 +162,7 @@ public class AnalyticsInsight {
             throw new IllegalArgumentException("Insight subject requires type, ID and topology revision");
         }
         if (subjectTypeCode != null
-                && !Set.of("PIPELINE_SYSTEM", "PIPELINE", "PIPELINE_SEGMENT", "TOPOLOGY_NODE", "FACILITY", "EQUIPMENT").contains(subjectTypeCode)) {
+                && !EngineeringTargetKind.supports(subjectTypeCode)) {
             throw new IllegalArgumentException("Unsupported subject type");
         }
         if (severityScore != null && (severityScore.signum() < 0 || severityScore.compareTo(BigDecimal.ONE) > 0)) {

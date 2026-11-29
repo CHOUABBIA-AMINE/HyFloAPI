@@ -19,6 +19,7 @@
 
 package dz.sh.hyflo.modules.operation.planning.domain.model;
 
+import dz.sh.hyflo.modules.foundation.reference.contract.MeasurementReference;
 import jakarta.persistence.*;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
@@ -33,6 +34,7 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 
 @Entity
+@org.hibernate.annotations.Check(name = "T_40_03_05_CK_01", constraints = "(F_02 IS NOT NULL AND F_15 IS NULL) OR (F_02 IS NULL AND F_15 IS NOT NULL AND F_15 > 0)")
 @Table(name = "T_40_03_05")
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
@@ -49,8 +51,7 @@ public class PlanTarget {
     private String targetTypeCode;
 
     @Size(max = 64)
-    @NotBlank
-    @Column(name = "F_02", nullable = false, updatable = false, length = 64)
+    @Column(name = "F_02", nullable = true, updatable = false, length = 64)
     private String metricCode;
 
     @Column(name = "F_03", nullable = false, updatable = false, precision = 24, scale = 9)
@@ -91,11 +92,18 @@ public class PlanTarget {
     @Column(name = "F_14", nullable = false, updatable = false)
     private Long measurementUnitId;
 
+    @Column(name = "F_15", nullable = true, updatable = false)
+    private Long measurementMetricId;
+
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
-    @JoinColumn(name = "F_15", referencedColumnName = "F_00", nullable = false, updatable = false, foreignKey = @ForeignKey(name = "T_40_03_05_FK_01"))
+    @JoinColumn(name = "F_16", referencedColumnName = "F_00", nullable = false, updatable = false, foreignKey = @ForeignKey(name = "T_40_03_05_FK_01"))
     private PlanRevision planRevision;
 
     public PlanTarget(String targetTypeCode, String metricCode, BigDecimal targetValue, BigDecimal toleranceLow, BigDecimal toleranceHigh, Instant validFrom, Instant validTo, String pressureBasis, String volumeBasis, BigDecimal referenceTemperatureK, BigDecimal referencePressureBarAbsolute, Long targetId, Long telemetryPointId, Long measurementUnitId, PlanRevision planRevision) {
+        this(targetTypeCode, metricCode, targetValue, toleranceLow, toleranceHigh, validFrom, validTo, pressureBasis, volumeBasis, referenceTemperatureK, referencePressureBarAbsolute, targetId, telemetryPointId, measurementUnitId, planRevision, null);
+    }
+
+    public PlanTarget(String targetTypeCode, String metricCode, BigDecimal targetValue, BigDecimal toleranceLow, BigDecimal toleranceHigh, Instant validFrom, Instant validTo, String pressureBasis, String volumeBasis, BigDecimal referenceTemperatureK, BigDecimal referencePressureBarAbsolute, Long targetId, Long telemetryPointId, Long measurementUnitId, PlanRevision planRevision, MeasurementReference measurementReference) {
         if (targetTypeCode != null) {
             targetTypeCode = targetTypeCode.strip().toUpperCase(Locale.ROOT);
         }
@@ -108,7 +116,7 @@ public class PlanTarget {
         if (metricCode != null) {
             metricCode = metricCode.strip().toUpperCase(Locale.ROOT);
         }
-        if (metricCode == null || (metricCode.isBlank() || metricCode.length() > 64)) {
+        if (metricCode != null && (metricCode.isBlank() || metricCode.length() > 64)) {
             throw new IllegalArgumentException("Invalid metricCode");
         }
         if (metricCode != null && !metricCode.matches("[A-Z][A-Z0-9_.-]{0,63}")) {
@@ -202,6 +210,14 @@ public class PlanTarget {
             throw new IllegalArgumentException("Reference conditions require standard volume");
         }
         this.targetTypeCode = targetTypeCode;
+        if ((metricCode == null) == (measurementReference == null)) {
+            throw new IllegalArgumentException("Exactly one metric identity form is required");
+        }
+        if (measurementReference != null) {
+            measurementReference.requireNumeric(measurementUnitId, pressureBasis, volumeBasis,
+                    referenceTemperatureK, MeasurementReference.barAbsoluteToPa(referencePressureBarAbsolute));
+        }
+        this.measurementMetricId = measurementReference == null ? null : measurementReference.metricId();
         this.metricCode = metricCode;
         this.targetValue = targetValue;
         this.toleranceLow = toleranceLow;

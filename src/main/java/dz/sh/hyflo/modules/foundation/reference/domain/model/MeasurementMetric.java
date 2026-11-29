@@ -11,13 +11,13 @@
  *
  * @Type        : Class
  * @Layer       : Model
- * @Module      : Modules / Operation / Telemetry
- * @Package     : dz.sh.hyflo.modules.operation.telemetry.domain.model
+ * @Module      : Modules / Foundation / Reference
+ * @Package     : dz.sh.hyflo.modules.foundation.reference.domain.model
  *
  * @Description : Persists owner-controlled MeasurementMetric business data.
  */
 
-package dz.sh.hyflo.modules.operation.telemetry.domain.model;
+package dz.sh.hyflo.modules.foundation.reference.domain.model;
 
 import jakarta.persistence.*;
 import jakarta.validation.constraints.NotBlank;
@@ -33,7 +33,7 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 
 @Entity
-@Table(name = "T_40_01_07", uniqueConstraints = {@UniqueConstraint(name = "T_40_01_07_UK_01", columnNames = {"F_01"})})
+@Table(name = "T_10_03_12", uniqueConstraints = {@UniqueConstraint(name = "T_10_03_12_UK_01", columnNames = {"F_01"})})
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class MeasurementMetric {
@@ -75,10 +75,11 @@ public class MeasurementMetric {
     @Column(name = "F_08", nullable = false)
     private boolean active;
 
-    @Column(name = "F_09", nullable = true, updatable = false)
-    private Long measurementDomainId;
+    @ManyToOne(fetch = FetchType.LAZY, optional = true)
+    @JoinColumn(name = "F_09", referencedColumnName = "F_00", nullable = true, updatable = false, foreignKey = @ForeignKey(name = "T_10_03_12_FK_01"))
+    private MeasurementDomain measurementDomain;
 
-    public MeasurementMetric(String code, String nameAr, String nameFr, String nameEn, String descriptionAr, String descriptionFr, String descriptionEn, boolean active, Long measurementDomainId) {
+    public MeasurementMetric(String code, String nameAr, String nameFr, String nameEn, String descriptionAr, String descriptionFr, String descriptionEn, boolean active, MeasurementDomain measurementDomain) {
         if (code != null) {
             code = code.strip().toUpperCase(Locale.ROOT);
         }
@@ -106,9 +107,6 @@ public class MeasurementMetric {
         if (descriptionEn != null && (descriptionEn.isBlank() || descriptionEn.length() > 1000)) {
             throw new IllegalArgumentException("Invalid descriptionEn");
         }
-        if (measurementDomainId != null && measurementDomainId <= 0) {
-            throw new IllegalArgumentException("Invalid measurementDomainId");
-        }
         if (nameAr == null && nameFr == null && nameEn == null) {
             throw new IllegalArgumentException("At least one localized name is required");
         }
@@ -120,7 +118,7 @@ public class MeasurementMetric {
         this.descriptionFr = descriptionFr;
         this.descriptionEn = descriptionEn;
         this.active = active;
-        this.measurementDomainId = measurementDomainId;
+        this.measurementDomain = measurementDomain;
     }
 
     public void retire() {

@@ -19,6 +19,11 @@
 
 package dz.sh.hyflo;
 
+import dz.sh.hyflo.modules.foundation.reference.contract.MeasurementReference;
+import dz.sh.hyflo.modules.foundation.reference.domain.model.MeasurementDomain;
+import dz.sh.hyflo.modules.foundation.reference.domain.model.MeasurementMetric;
+import dz.sh.hyflo.modules.foundation.reference.domain.model.MeasurementUnit;
+import dz.sh.hyflo.modules.foundation.reference.application.service.MeasurementReferenceService;
 import dz.sh.hyflo.modules.safety.alarm.domain.model.AlarmClassification;
 import dz.sh.hyflo.modules.safety.alarm.domain.model.Alarm;
 import dz.sh.hyflo.modules.safety.alarm.domain.model.AlarmLifecycleEvent;
@@ -161,6 +166,9 @@ class SafetyPersistenceIT {
 
     @Autowired
     PlatformTransactionManager transactions;
+
+    @Autowired
+    MeasurementReferenceService measurementReferences;
 
     @Test
     void verifiesEverySafetyMappingAndTypedRepository() {
@@ -326,7 +334,12 @@ class SafetyPersistenceIT {
         var finding = persist(new InspectionFinding(1, REVIEW, d("100.25"), "Synthetic indication", 2L, 81L,
                 inspectionRun, findingType));
         var defect = persist(new PipelineDefect("DEF_001", REVIEW, null, finding, defectType));
-        var measurement = persist(new DefectMeasurement(1, REVIEW, d("2.5"), "GAUGE", 61L, 71L, 2L, 81L, defect));
+        var domain = persist(new MeasurementDomain("LENGTH", null, null, "Length"));
+        var unit = persist(new MeasurementUnit("MM", null, null, "Millimetre", "mm", domain));
+        var metric = persist(new MeasurementMetric("DEFECT_DEPTH", null, null, "Defect depth", null, null, null, true, domain));
+        var reference = measurementReferences.resolve(metric.getId(), unit.getId(), true);
+        var measurement = persist(new DefectMeasurement(1, REVIEW, d("2.5"), "GAUGE",
+                unit.getId(), metric.getId(), 2L, 81L, defect, reference));
         var assessment = persist(new IntegrityAssessment("ASM_001", "REVIEW", "method-v1", "Synthetic assessment",
                 REVIEW, REVIEW, 2L, 3L, 42L, 81L, 31L, 21L, program, defect, assessmentType, assessmentOutcome));
         var recommendation = persist(new IntegrityRecommendation(1, "Review the synthetic indication", REVIEW, END,
@@ -414,6 +427,8 @@ class SafetyPersistenceIT {
         assertThat(entityManager.find(IncidentClosure.class, incidentClosure.getId()).getIncidentInvestigation().getId())
                 .isEqualTo(investigation.getId());
         assertThat(entityManager.find(DefectMeasurement.class, measurement.getId()).getMeasuredValue()).isEqualByComparingTo(d("2.5"));
+        assertThat(entityManager.find(DefectMeasurement.class, measurement.getId()).getMeasurementMetricId()).isEqualTo(metric.getId());
+        assertThat(entityManager.find(DefectMeasurement.class, measurement.getId()).getMeasurementUnitId()).isEqualTo(unit.getId());
         assertThat(entityManager.find(IntegrityAssessment.class, assessment.getId()).getTopologyRevisionId()).isEqualTo(21L);
         assertThat(entityManager.find(LeakLocalizationEstimate.class, localization.getId()).getUpperChainageM()).isEqualByComparingTo(d("101"));
         assertThat(entityManager.find(LeakCaseDecision.class, leakDecision.getId()).getAlarmId()).isEqualTo(alarm.getId());

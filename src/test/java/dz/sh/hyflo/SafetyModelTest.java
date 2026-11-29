@@ -19,6 +19,7 @@
 
 package dz.sh.hyflo;
 
+import dz.sh.hyflo.modules.foundation.reference.contract.MeasurementReference;
 import dz.sh.hyflo.modules.safety.alarm.domain.model.Alarm;
 import dz.sh.hyflo.modules.safety.alarm.domain.model.AlarmClassification;
 import dz.sh.hyflo.modules.safety.alarm.domain.model.AlarmLifecycleEvent;
@@ -108,7 +109,11 @@ class SafetyModelTest {
         var finding = new InspectionFinding(1, START, d("1"), "Finding", 2L, null, run,
                 integrityClassification("FINDING_TYPE"));
         var defect = new PipelineDefect("DEF", REVIEW, null, finding, integrityClassification("DEFECT_TYPE"));
-        var measurement = new DefectMeasurement(1, REVIEW, d("2.5"), "METHOD", 5L, 6L, 2L, null, defect);
+        var reference = new MeasurementReference(new MeasurementReference.Metric(6L, 4L, "LENGTH"),
+                new MeasurementReference.Unit(5L, 4L, "LENGTH", "MM"));
+        var measurement = new DefectMeasurement(1, REVIEW, d("2.5"), "METHOD", 5L, 6L, 2L, null, defect, reference);
+        assertThatIllegalArgumentException().isThrownBy(() ->
+                new DefectMeasurement(1, REVIEW, d("2.5"), "METHOD", 7L, 6L, 2L, null, defect, reference));
         assertThat(measurement.getPipelineDefect()).isSameAs(defect);
         assertThatIllegalArgumentException().isThrownBy(() ->
                 new InspectionCampaign("CMP_2", "Campaign", START, END.plusSeconds(1), 1L, program));

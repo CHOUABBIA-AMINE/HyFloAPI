@@ -127,7 +127,7 @@ class HyFloApiIT {
                 .map(entity -> entity.getJavaType())
                 .filter(type -> type.getPackageName().startsWith("dz.sh.hyflo.modules.foundation."))
                 .toList();
-        assertThat(entities).hasSize(46);
+        assertThat(entities).hasSize(48);
         for (var entity : entities) {
             var expectedInterface = entity.getPackageName().replace(".domain.model", ".infrastructure.persistence.repository")
                     + "." + entity.getSimpleName() + "Repository";
@@ -149,7 +149,7 @@ class HyFloApiIT {
                 .map(entity -> entity.getJavaType())
                 .filter(type -> type.getPackageName().startsWith("dz.sh.hyflo.modules.foundation."))
                 .toList();
-        assertThat(entities).hasSize(46);
+        assertThat(entities).hasSize(48);
         for (var entity : entities) {
             var expectedService = entity.getPackageName().replace(".domain.model", ".application.service")
                     + "." + entity.getSimpleName() + "Service";
@@ -757,6 +757,7 @@ class HyFloApiIT {
         assertTableConstraints("T_10_03_03", "T_10_03_03_UK_01", "T_10_03_03_FK_01");
         assertTableConstraints("T_10_03_08", "T_10_03_08_UK_01");
         assertForeignKey("T_10_03_03", "F_07", "T_10_03_08", "T_10_03_03_FK_01", false);
+        assertForeignKey("T_10_03_12", "F_09", "T_10_03_08", "T_10_03_12_FK_01", true);
         assertTableConstraints("T_10_03_07", "T_10_03_07_FK_01");
         assertForeignKey("T_10_03_07", "F_07", "T_10_03_06", "T_10_03_07_FK_01", true);
         assertTableConstraints("T_10_03_01", "T_10_03_01_UK_01");

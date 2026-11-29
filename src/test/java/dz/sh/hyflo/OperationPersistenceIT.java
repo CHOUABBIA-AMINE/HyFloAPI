@@ -5,8 +5,12 @@ import dz.sh.hyflo.modules.operation.telemetry.domain.model.DataSource;
 import dz.sh.hyflo.modules.operation.telemetry.domain.model.ReadingSlot;
 import dz.sh.hyflo.modules.operation.telemetry.domain.model.QualityFlag;
 import dz.sh.hyflo.modules.operation.telemetry.domain.model.ValidationStatus;
-import dz.sh.hyflo.modules.operation.telemetry.domain.model.OperationType;
-import dz.sh.hyflo.modules.operation.telemetry.domain.model.MeasurementMetric;
+import dz.sh.hyflo.modules.foundation.reference.domain.model.OperationType;
+import dz.sh.hyflo.modules.foundation.reference.contract.MeasurementReference;
+import dz.sh.hyflo.modules.foundation.reference.domain.model.MeasurementDomain;
+import dz.sh.hyflo.modules.foundation.reference.domain.model.MeasurementUnit;
+import dz.sh.hyflo.modules.foundation.reference.application.service.MeasurementReferenceService;
+import dz.sh.hyflo.modules.foundation.reference.domain.model.MeasurementMetric;
 import dz.sh.hyflo.modules.operation.telemetry.domain.model.TelemetryPoint;
 import dz.sh.hyflo.modules.operation.telemetry.domain.model.TelemetryPointBinding;
 import dz.sh.hyflo.modules.operation.telemetry.domain.model.TelemetryIngestionBatch;
@@ -106,8 +110,6 @@ class OperationPersistenceIT {
         Map.entry(ReadingSlot.class, "T_40_01_03"),
         Map.entry(QualityFlag.class, "T_40_01_04"),
         Map.entry(ValidationStatus.class, "T_40_01_05"),
-        Map.entry(OperationType.class, "T_40_01_06"),
-        Map.entry(MeasurementMetric.class, "T_40_01_07"),
         Map.entry(TelemetryPoint.class, "T_40_01_08"),
         Map.entry(TelemetryPointBinding.class, "T_40_01_09"),
         Map.entry(TelemetryIngestionBatch.class, "T_40_01_10"),
@@ -188,6 +190,9 @@ class OperationPersistenceIT {
     @Autowired
     PlatformTransactionManager transactions;
 
+    @Autowired
+    MeasurementReferenceService measurementReferences;
+
     @Test
     void mapsEveryOperationTableConstraintAndOwnerRepository() {
         var metamodel = entityManager.getMetamodel().getEntities().stream()
@@ -195,6 +200,10 @@ class OperationPersistenceIT {
                 .filter(type -> type.getPackageName().startsWith("dz.sh.hyflo.modules.operation."))
                 .toList();
         assertThat(metamodel).containsExactlyInAnyOrderElementsOf(TABLES.keySet());
+        assertThat(metamodel).hasSize(57);
+        assertThat(entityManager.getMetamodel().getEntities().stream()
+                .filter(entity -> entity.getJavaType().getPackageName().startsWith("dz.sh.hyflo.modules.")).count()).isEqualTo(224L);
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND BINARY TABLE_NAME IN ('T_40_01_06','T_40_01_07')", Long.class)).isZero();
         var repositories = new Repositories(applicationContext);
         for (var mapping : TABLES.entrySet()) {
             var model = mapping.getKey();
@@ -227,6 +236,8 @@ class OperationPersistenceIT {
                         + TABLES.get(field.getType()) + ":F_00:" + (join.nullable() ? "YES" : "NO"));
             }
         }
+        if (model == TelemetryPoint.class) foreignKeys.add("T_40_01_08_FK_01:F_09:T_10_03_12:F_00:NO");
+        if (model == TelemetryReading.class) foreignKeys.add("T_40_01_11_FK_01:F_23:T_10_03_11:F_00:YES");
         for (int i = 0; i < columns.size(); i++) {
             assertThat(columns.get(i)).isEqualTo(String.format(java.util.Locale.ROOT, "F_%02d", i));
         }
@@ -269,31 +280,65 @@ class OperationPersistenceIT {
         entityManager.persist(validationStatus);
         var operationType = new OperationType("SYNTHETIC_OPERATIONTYPE", null, null, "Synthetic OperationType", null, null, null, true);
         entityManager.persist(operationType);
-        var measurementMetric = new MeasurementMetric("SYNTHETIC_MEASUREMENTMETRIC", null, null, "Synthetic MeasurementMetric", null, null, null, true, 1L);
+        var pressureDomain = new MeasurementDomain("PRESSURE", null, null, "Pressure");
+        entityManager.persist(pressureDomain);
+        var pressureUnit = new MeasurementUnit("BAR", null, null, "Bar", "bar", pressureDomain);
+        entityManager.persist(pressureUnit);
+        var pascalUnit = new MeasurementUnit("PA", null, null, "Pascal", "Pa", pressureDomain);
+        entityManager.persist(pascalUnit);
+        var measurementMetric = new MeasurementMetric("SYNTHETIC_MEASUREMENTMETRIC", null, null,
+                "Synthetic pressure metric", null, null, null, true, pressureDomain);
         entityManager.persist(measurementMetric);
-        var telemetryPoint = new TelemetryPoint("SYNTHETIC_TELEMETRYPOINT", null, null, "Synthetic TelemetryPoint", "NUMERIC", 60, true, 1L, measurementMetric);
+        var lengthDomain = new MeasurementDomain("LENGTH", null, null, "Length");
+        entityManager.persist(lengthDomain);
+        var lengthUnit = new MeasurementUnit("MM", null, null, "Millimetre", "mm", lengthDomain);
+        entityManager.persist(lengthUnit);
+        var lengthMetric = new MeasurementMetric("SYNTHETIC_LENGTH", null, null, "Length metric",
+                null, null, null, true, lengthDomain);
+        entityManager.persist(lengthMetric);
+        var volumeDomain = new MeasurementDomain("VOLUME", null, null, "Volume");
+        entityManager.persist(volumeDomain);
+        var volumeUnit = new MeasurementUnit("M3", null, null, "Cubic metre", "m3", volumeDomain);
+        entityManager.persist(volumeUnit);
+        var volumeMetric = new MeasurementMetric("SYNTHETIC_VOLUME", null, null, "Volume metric",
+                null, null, null, true, volumeDomain);
+        entityManager.persist(volumeMetric);
+        entityManager.flush();
+        var measurementReference = measurementReferences.resolve(measurementMetric.getId(), pressureUnit.getId(), true);
+        var lengthReference = measurementReferences.resolve(lengthMetric.getId(), lengthUnit.getId(), true);
+        var volumeReference = measurementReferences.resolve(volumeMetric.getId(), volumeUnit.getId(), true);
+        assertThatThrownBy(() -> measurementReferences.resolve(measurementMetric.getId(), lengthUnit.getId(), true))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThat(MeasurementReference.convertPressure(d("1"), measurementReference.unit(),
+                measurementReferences.resolveUnit(pascalUnit.getId(), true), "ABSOLUTE")).isEqualByComparingTo(d("100000"));
+        var telemetryPoint = new TelemetryPoint("SYNTHETIC_TELEMETRYPOINT", null, null, "Synthetic TelemetryPoint", "NUMERIC", 60, true, pressureUnit.getId(), measurementReference);
         entityManager.persist(telemetryPoint);
         var telemetryPointBinding = new TelemetryPointBinding("PIPELINE", NOW, END, 1L, null, telemetryPoint, dataSource);
         entityManager.persist(telemetryPointBinding);
         var telemetryIngestionBatch = new TelemetryIngestionBatch("batch-1", NOW, NOW.plusSeconds(300), 1, 1, 0, 0, 0, null, dataSource);
         entityManager.persist(telemetryIngestionBatch);
-        var telemetryReading = new TelemetryReading(DAY, NOW.plusSeconds(60), NOW.plusSeconds(90), NOW.plusSeconds(120), NOW, END, null, "reading-1", d("12"), null, null, "ABSOLUTE", null, null, null, null, null, null, 1L, null, 1L, 1L, telemetryPointBinding, telemetryIngestionBatch, readingSlot, qualityFlag, operationType, null);
+        var telemetryReading = new TelemetryReading(DAY, NOW.plusSeconds(60), NOW.plusSeconds(90), NOW.plusSeconds(120), NOW, END, null, "reading-1", d("12"), null, null, "ABSOLUTE", null, null, null, null, null, null, pressureUnit.getId(), null, 1L, 1L, telemetryPointBinding, telemetryIngestionBatch, readingSlot, qualityFlag, operationType.getId(), null, measurementReference);
         entityManager.persist(telemetryReading);
+        var optionalOperationReading = new TelemetryReading(DAY, NOW.plusSeconds(60), NOW.plusSeconds(90), NOW.plusSeconds(120),
+                NOW, END, null, "reading-no-operation", d("12"), null, null, "ABSOLUTE", null, null, null,
+                null, null, null, pressureUnit.getId(), null, 1L, 1L, telemetryPointBinding, telemetryIngestionBatch,
+                readingSlot, qualityFlag, null, null, measurementReference);
+        entityManager.persist(optionalOperationReading);
         var telemetryQualityAssessment = new TelemetryQualityAssessment(NOW.plusSeconds(130), NOW.plusSeconds(150), null, 1L, null, 1L, telemetryReading, validationStatus, qualityFlag);
         entityManager.persist(telemetryQualityAssessment);
-        var trustedTelemetryReading = new TrustedTelemetryReading(NOW.plusSeconds(180), d("12"), null, null, "ABSOLUTE", null, null, null, 1L, telemetryReading, telemetryQualityAssessment);
+        var trustedTelemetryReading = new TrustedTelemetryReading(NOW.plusSeconds(180), d("12"), null, null, "ABSOLUTE", null, null, null, pressureUnit.getId(), telemetryReading, telemetryQualityAssessment);
         entityManager.persist(trustedTelemetryReading);
         var monitoringSeverity = new MonitoringSeverity("SYNTHETIC_MONITORINGSEVERITY", null, null, "Synthetic MonitoringSeverity", null, null, null, true);
         entityManager.persist(monitoringSeverity);
         var monitoringOutcome = new MonitoringOutcome("SYNTHETIC_MONITORINGOUTCOME", null, null, "Synthetic MonitoringOutcome", null, null, null, true);
         entityManager.persist(monitoringOutcome);
-        var monitoringRule = new MonitoringRule("SYNTHETIC_MONITORINGRULE", null, null, "Synthetic MonitoringRule", "SYNTHETIC_MONITORINGRULE", "SYNTHETIC_MONITORINGRULE", true, 1L, 1L, null);
+        var monitoringRule = new MonitoringRule("SYNTHETIC_MONITORINGRULE", null, null, "Synthetic MonitoringRule", "SYNTHETIC_MONITORINGRULE", null, true, 1L, 1L, null, measurementReference.metric());
         entityManager.persist(monitoringRule);
-        var monitoringThreshold = new MonitoringThreshold(1, d("5"), d("15"), d("1"), "ABSOLUTE", null, null, null, NOW, END, 1L, monitoringRule, monitoringSeverity);
+        var monitoringThreshold = new MonitoringThreshold(1, d("5"), d("15"), d("1"), "ABSOLUTE", null, null, null, NOW, END, pressureUnit.getId(), monitoringRule, monitoringSeverity);
         entityManager.persist(monitoringThreshold);
-        var monitoringEvaluation = new MonitoringEvaluation(NOW.plusSeconds(200), NOW.plusSeconds(60), d("12"), "ABSOLUTE", null, null, null, "evaluation-1", 1L, 1L, 1L, monitoringThreshold, monitoringOutcome);
+        var monitoringEvaluation = new MonitoringEvaluation(NOW.plusSeconds(200), NOW.plusSeconds(60), d("12"), "ABSOLUTE", null, null, null, "evaluation-1", pressureUnit.getId(), 1L, 1L, monitoringThreshold, monitoringOutcome);
         entityManager.persist(monitoringEvaluation);
-        var planActualDeviation = new PlanActualDeviation(NOW.plusSeconds(210), d("12"), d("10"), d("2"), d("20"), null, "PLAN", 1L, 1L, 1L, monitoringEvaluation, monitoringSeverity);
+        var planActualDeviation = new PlanActualDeviation(NOW.plusSeconds(210), d("12"), d("10"), d("2"), d("20"), null, "PLAN", pressureUnit.getId(), 1L, 1L, monitoringEvaluation, monitoringSeverity);
         entityManager.persist(planActualDeviation);
         var operationalState = new OperationalState(NOW.plusSeconds(220), "SYNTHETIC_OPERATIONALSTATE", 1L, null, monitoringEvaluation, monitoringOutcome);
         entityManager.persist(operationalState);
@@ -307,7 +352,7 @@ class OperationPersistenceIT {
         entityManager.persist(operationalPlan);
         var planRevision = new PlanRevision(1, null, null, null, NOW, NOW.plusSeconds(1), NOW.plusSeconds(2), 1L, 1L, 2L, 1L, operationalPlan, planStatus, null);
         entityManager.persist(planRevision);
-        var planTarget = new PlanTarget("SYNTHETIC_PLANTARGET", "SYNTHETIC_PLANTARGET", d("10"), d("1"), d("1"), NOW, END, "ABSOLUTE", null, null, null, 1L, null, 1L, planRevision);
+        var planTarget = new PlanTarget("SYNTHETIC_PLANTARGET", null, d("10"), d("1"), d("1"), NOW, END, "ABSOLUTE", null, null, null, 1L, null, pressureUnit.getId(), planRevision, measurementReference);
         entityManager.persist(planTarget);
         var planConstraint = new PlanConstraint("SYNTHETIC_PLANCONSTRAINT", "SYNTHETIC_PLANCONSTRAINT", "Synthetic description", d("5"), d("15"), true, NOW, END, 1L, 1L, planRevision);
         entityManager.persist(planConstraint);
@@ -341,6 +386,11 @@ class OperationPersistenceIT {
         entityManager.persist(custodyMeasurementPeriod);
         var custodyMeasurementSnapshot = new CustodyMeasurementSnapshot("SYNTHETIC_CUSTODYMEASUREMENTSNAPSHOT", NOW.plusSeconds(60), d("100"), d("98"), d("288.15"), d("1.01325"), true, "Synthetic qualityCodeSnapshot", 1L, 1L, 1L, custodyMeasurementPeriod, custodyMeteringSystem);
         entityManager.persist(custodyMeasurementSnapshot);
+        var canonicalSnapshot = new CustodyMeasurementSnapshot(null, NOW.plusSeconds(60), d("100"), d("98"),
+                d("288.15"), d("1.01325"), true, "Synthetic quality", volumeUnit.getId(), volumeUnit.getId(),
+                trustedTelemetryReading.getId(), custodyMeasurementPeriod, custodyMeteringSystem,
+                volumeReference, volumeReference, null, "STANDARD");
+        entityManager.persist(canonicalSnapshot);
         var custodyQuantityCalculation = new CustodyQuantityCalculation("Synthetic calculationNumber", "SYNTHETIC_CUSTODYQUANTITYCALCULATION", END.plusSeconds(2), d("100"), d("98"), d("0.98"), d("288.15"), d("1.01325"), null, 1L, 1L, 1L, custodyMeasurementPeriod);
         entityManager.persist(custodyQuantityCalculation);
         var custodyTransferTicket = new CustodyTransferTicket("Synthetic ticketNumber", END.plusSeconds(3), END.plusSeconds(4), 1L, 2L, 1L, custodyMeasurementPeriod, custodyQuantityCalculation, ticketStatus);
@@ -353,6 +403,9 @@ class OperationPersistenceIT {
         entityManager.persist(custodyDiscrepancy);
         var custodyQualitySample = new CustodyQualitySample("SYNTHETIC_CUSTODYQUALITYSAMPLE", NOW.plusSeconds(60), "SYNTHETIC_CUSTODYQUALITYSAMPLE", d("10"), 1L, null, 1L, custodyMeasurementPeriod);
         entityManager.persist(custodyQualitySample);
+        var canonicalSample = new CustodyQualitySample("CANONICAL_SAMPLE", NOW.plusSeconds(60), null, d("10"),
+                lengthUnit.getId(), null, 1L, custodyMeasurementPeriod, lengthReference);
+        entityManager.persist(canonicalSample);
         var documentType = new DocumentType("SYNTHETIC_DOCUMENTTYPE", null, null, "Synthetic DocumentType", null, null, null, true);
         entityManager.persist(documentType);
         var documentClassification = new DocumentClassification("SYNTHETIC_DOCUMENTCLASSIFICATION", null, null, "Synthetic DocumentClassification", null, null, null, true);
@@ -506,7 +559,23 @@ class OperationPersistenceIT {
         assertThat(reportInputSnapshotId).isPositive();
         var reportOutputArtifactId = reportOutputArtifact.getId();
         assertThat(reportOutputArtifactId).isPositive();
+        var canonicalSampleId = canonicalSample.getId();
+        var canonicalSnapshotId = canonicalSnapshot.getId();
+        var optionalOperationId = optionalOperationReading.getId();
         entityManager.clear();
+        assertThat(entityManager.find(CustodyQualitySample.class, canonicalSampleId).getMeasurementMetricId()).isEqualTo(lengthMetric.getId());
+        assertThat(entityManager.find(CustodyQualitySample.class, canonicalSampleId).getMetricCode()).isNull();
+        assertThat(entityManager.find(CustodyQualitySample.class, custodyQualitySampleId).getMeasurementMetricId()).isNull();
+        assertThat(entityManager.find(CustodyQualitySample.class, custodyQualitySampleId).getMetricCode()).isEqualTo("SYNTHETIC_CUSTODYQUALITYSAMPLE");
+        assertThat(entityManager.find(CustodyMeasurementSnapshot.class, canonicalSnapshotId).getMeasurementMetricId()).isEqualTo(volumeMetric.getId());
+        assertThat(entityManager.find(CustodyMeasurementSnapshot.class, canonicalSnapshotId).getVolumeBasis()).isEqualTo("STANDARD");
+        assertThat(entityManager.find(CustodyMeasurementSnapshot.class, canonicalSnapshotId).getReferencePressureBarAbsolute()).isEqualByComparingTo(d("1.01325"));
+        assertThat(entityManager.find(PlanTarget.class, planTargetId).getMeasurementMetricId()).isEqualTo(measurementMetricId);
+        assertThat(entityManager.find(PlanTarget.class, planTargetId).getMetricCode()).isNull();
+        assertThat(entityManager.find(MonitoringRule.class, monitoringRuleId).getMeasurementMetricId()).isEqualTo(measurementMetricId);
+        assertThat(entityManager.find(TelemetryPoint.class, telemetryPointId).getMeasurementMetricId()).isEqualTo(measurementMetricId);
+        assertThat(entityManager.find(TelemetryReading.class, telemetryReadingId).getOperationTypeId()).isEqualTo(operationTypeId);
+        assertThat(entityManager.find(TelemetryReading.class, optionalOperationId).getOperationTypeId()).isNull();
         assertThat(entityManager.find(ReadingSourceNature.class, readingSourceNatureId)).isNotNull();
         assertThat(entityManager.find(DataSource.class, dataSourceId)).isNotNull();
         assertThat(entityManager.find(ReadingSlot.class, readingSlotId)).isNotNull();
@@ -567,6 +636,33 @@ class OperationPersistenceIT {
         assertThat(entityManager.find(ReportInputSnapshot.class, reportInputSnapshotId)).isNotNull();
         assertThat(entityManager.find(ReportOutputArtifact.class, reportOutputArtifactId)).isNotNull();
         assertThat(entityManager.find(TrustedTelemetryReading.class, trustedTelemetryReadingId).getTelemetryReading().getId()).isEqualTo(telemetryReadingId);
+        assertThatThrownBy(() -> jdbc.update("UPDATE T_40_01_08 SET F_09=? WHERE F_00=?", Long.MAX_VALUE, telemetryPointId))
+                .isInstanceOf(DataIntegrityViolationException.class);
+        assertThatThrownBy(() -> jdbc.update("UPDATE T_40_01_11 SET F_23=? WHERE F_00=?", Long.MAX_VALUE, telemetryReadingId))
+                .isInstanceOf(DataIntegrityViolationException.class);
+        assertThatThrownBy(() -> jdbc.update("DELETE FROM T_10_03_12 WHERE F_00=?", measurementMetricId))
+                .isInstanceOf(DataIntegrityViolationException.class);
+        assertThatThrownBy(() -> jdbc.update("DELETE FROM T_10_03_11 WHERE F_00=?", operationTypeId))
+                .isInstanceOf(DataIntegrityViolationException.class);
+        assertThatThrownBy(() -> jdbc.update("""
+                INSERT INTO T_40_04_14 (F_01,F_02,F_03,F_04,F_05,F_07,F_09)
+                SELECT F_01,F_02,F_03,F_04,F_05,F_07,F_09 FROM T_40_04_14 WHERE F_00=?
+                """, custodyQualitySampleId)).isInstanceOf(DataIntegrityViolationException.class);
+        assertThatThrownBy(() -> jdbc.update("""
+                INSERT INTO T_40_04_14 (F_01,F_02,F_04,F_05,F_07,F_08,F_09)
+                SELECT F_01,F_02,F_04,F_05,F_07,F_08,F_09 FROM T_40_04_14 WHERE F_00=?
+                """, canonicalSampleId)).isInstanceOf(DataIntegrityViolationException.class);
+        assertThatThrownBy(() -> jdbc.update("UPDATE T_40_04_14 SET F_03=NULL WHERE F_00=?", custodyQualitySampleId))
+                .isInstanceOf(DataIntegrityViolationException.class);
+        assertThatThrownBy(() -> jdbc.update("UPDATE T_40_04_14 SET F_03='REDUNDANT' WHERE F_00=?", canonicalSampleId))
+                .isInstanceOf(DataIntegrityViolationException.class);
+        var retiredMetric = entityManager.find(MeasurementMetric.class, measurementMetricId);
+        retiredMetric.retire();
+        entityManager.flush();
+        assertThatThrownBy(() -> measurementReferences.resolve(measurementMetricId, pressureUnit.getId(), true))
+                .isInstanceOf(IllegalArgumentException.class);
+        // Historical resolution remains available after retirement.
+        assertThat(measurementReferences.resolve(measurementMetricId, pressureUnit.getId(), false).metricId()).isEqualTo(measurementMetricId);
         assertThat(entityManager.find(TelemetryReading.class, telemetryReadingId).getNumericValue()).isEqualByComparingTo(d("12"));
         assertThat(entityManager.find(PlanTarget.class, planTargetId).getPlanRevision().getId()).isEqualTo(planRevisionId);
         assertThat(entityManager.find(PlanActualDeviation.class, planActualDeviationId).getDifferenceValue()).isEqualByComparingTo(d("2"));

@@ -19,6 +19,7 @@
 
 package dz.sh.hyflo.modules.intelligence.simulation.domain.model;
 
+import dz.sh.hyflo.modules.foundation.reference.contract.MeasurementReference;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.FetchType;
@@ -90,6 +91,13 @@ public class SimulationBoundaryCondition {
             String pressureBasis, String volumeBasis, BigDecimal referenceTemperatureK,
             BigDecimal referencePressurePaAbsolute, Long topologyNodeId, Long measurementUnitId,
             SimulationScenarioVersion simulationScenarioVersion) {
+        this(sequence, quantityCode, value, effectiveAt, pressureBasis, volumeBasis, referenceTemperatureK, referencePressurePaAbsolute, topologyNodeId, measurementUnitId, simulationScenarioVersion, null);
+    }
+
+    public SimulationBoundaryCondition(int sequence, String quantityCode, BigDecimal value, Instant effectiveAt,
+            String pressureBasis, String volumeBasis, BigDecimal referenceTemperatureK,
+            BigDecimal referencePressurePaAbsolute, Long topologyNodeId, Long measurementUnitId,
+            SimulationScenarioVersion simulationScenarioVersion, MeasurementReference.Unit resolvedUnit) {
         if (sequence <= 0) {
             throw new IllegalArgumentException("Invalid sequence");
         }
@@ -163,6 +171,13 @@ public class SimulationBoundaryCondition {
             throw new IllegalArgumentException("Pressure and temperature boundaries must be positive");
         }
 
+        if (resolvedUnit != null) {
+            if (!measurementUnitId.equals(resolvedUnit.id())) {
+                throw new IllegalArgumentException("Boundary unit identity mismatch");
+            }
+            resolvedUnit.requireQuantity(quantityCode, pressureBasis, volumeBasis,
+                    referenceTemperatureK, referencePressurePaAbsolute);
+        }
         this.sequence = sequence;
         this.quantityCode = quantityCode;
         this.value = value;

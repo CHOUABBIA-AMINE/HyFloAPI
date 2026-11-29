@@ -7,7 +7,7 @@
  *
  * @Name        : MeasurementUnitRepository
  * @CreatedOn   : 11-25-2026
- * @UpdatedOn   : 11-25-2026
+ * @UpdatedOn   : 11-29-2026
  *
  * @Type        : Interface
  * @Layer       : Repository
@@ -21,6 +21,8 @@ package dz.sh.hyflo.modules.foundation.reference.infrastructure.persistence.repo
 
 import dz.sh.hyflo.modules.foundation.reference.domain.model.MeasurementUnit;
 import org.springframework.data.repository.Repository;
+import java.util.Optional;
 
 public interface MeasurementUnitRepository extends Repository<MeasurementUnit, Long> {
+    Optional<MeasurementUnit> findById(Long id);
 }

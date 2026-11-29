@@ -19,6 +19,7 @@
 
 package dz.sh.hyflo.modules.operation.custody.domain.model;
 
+import dz.sh.hyflo.modules.foundation.reference.contract.MeasurementReference;
 import jakarta.persistence.*;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
@@ -33,6 +34,7 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 
 @Entity
+@org.hibernate.annotations.Check(name = "T_40_04_08_CK_01", constraints = "(F_01 IS NOT NULL AND F_14 IS NULL) OR (F_01 IS NULL AND F_14 IS NOT NULL AND F_14 > 0)")
 @Table(name = "T_40_04_08")
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
@@ -44,8 +46,7 @@ public class CustodyMeasurementSnapshot {
     private Long id;
 
     @Size(max = 64)
-    @NotBlank
-    @Column(name = "F_01", nullable = false, updatable = false, length = 64)
+    @Column(name = "F_01", nullable = true, updatable = false, length = 64)
     private String metricCode;
 
     @Column(name = "F_02", nullable = false, updatable = false)
@@ -71,28 +72,41 @@ public class CustodyMeasurementSnapshot {
     @Column(name = "F_08", nullable = false, updatable = false, length = 160)
     private String qualityCodeSnapshot;
 
-    @Column(name = "F_09", nullable = false, updatable = false)
-    private Long observedUnitId;
+    @Column(name = "F_09", nullable = true, updatable = false, length = 64)
+    private String pressureBasis;
 
-    @Column(name = "F_10", nullable = true, updatable = false)
-    private Long correctedUnitId;
+    @Column(name = "F_10", nullable = true, updatable = false, length = 64)
+    private String volumeBasis;
 
     @Column(name = "F_11", nullable = false, updatable = false)
+    private Long observedUnitId;
+
+    @Column(name = "F_12", nullable = true, updatable = false)
+    private Long correctedUnitId;
+
+    @Column(name = "F_13", nullable = false, updatable = false)
     private Long trustedTelemetryReadingId;
 
+    @Column(name = "F_14", nullable = true, updatable = false)
+    private Long measurementMetricId;
+
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
-    @JoinColumn(name = "F_12", referencedColumnName = "F_00", nullable = false, updatable = false, foreignKey = @ForeignKey(name = "T_40_04_08_FK_01"))
+    @JoinColumn(name = "F_15", referencedColumnName = "F_00", nullable = false, updatable = false, foreignKey = @ForeignKey(name = "T_40_04_08_FK_01"))
     private CustodyMeasurementPeriod custodyMeasurementPeriod;
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
-    @JoinColumn(name = "F_13", referencedColumnName = "F_00", nullable = false, updatable = false, foreignKey = @ForeignKey(name = "T_40_04_08_FK_02"))
+    @JoinColumn(name = "F_16", referencedColumnName = "F_00", nullable = false, updatable = false, foreignKey = @ForeignKey(name = "T_40_04_08_FK_02"))
     private CustodyMeteringSystem custodyMeteringSystem;
 
     public CustodyMeasurementSnapshot(String metricCode, Instant measuredAt, BigDecimal observedValue, BigDecimal correctedValue, BigDecimal referenceTemperatureK, BigDecimal referencePressureBarAbsolute, boolean acceptedForCustody, String qualityCodeSnapshot, Long observedUnitId, Long correctedUnitId, Long trustedTelemetryReadingId, CustodyMeasurementPeriod custodyMeasurementPeriod, CustodyMeteringSystem custodyMeteringSystem) {
+        this(metricCode, measuredAt, observedValue, correctedValue, referenceTemperatureK, referencePressureBarAbsolute, acceptedForCustody, qualityCodeSnapshot, observedUnitId, correctedUnitId, trustedTelemetryReadingId, custodyMeasurementPeriod, custodyMeteringSystem, null, null, null, null);
+    }
+
+    public CustodyMeasurementSnapshot(String metricCode, Instant measuredAt, BigDecimal observedValue, BigDecimal correctedValue, BigDecimal referenceTemperatureK, BigDecimal referencePressureBarAbsolute, boolean acceptedForCustody, String qualityCodeSnapshot, Long observedUnitId, Long correctedUnitId, Long trustedTelemetryReadingId, CustodyMeasurementPeriod custodyMeasurementPeriod, CustodyMeteringSystem custodyMeteringSystem, MeasurementReference measurementReference, MeasurementReference correctedReference, String pressureBasis, String volumeBasis) {
         if (metricCode != null) {
             metricCode = metricCode.strip().toUpperCase(Locale.ROOT);
         }
-        if (metricCode == null || (metricCode.isBlank() || metricCode.length() > 64)) {
+        if (metricCode != null && (metricCode.isBlank() || metricCode.length() > 64)) {
             throw new IllegalArgumentException("Invalid metricCode");
         }
         if (metricCode != null && !metricCode.matches("[A-Z][A-Z0-9_.-]{0,63}")) {
@@ -155,6 +169,31 @@ public class CustodyMeasurementSnapshot {
         if (referencePressureBarAbsolute != null && referencePressureBarAbsolute.signum() <= 0) {
             throw new IllegalArgumentException("Expected positive referencePressureBarAbsolute");
         }
+        if ((metricCode == null) == (measurementReference == null)) {
+            throw new IllegalArgumentException("Exactly one metric identity form is required");
+        }
+        if (measurementReference != null) {
+            pressureBasis = pressureBasis == null ? null : pressureBasis.strip().toUpperCase(Locale.ROOT);
+            volumeBasis = volumeBasis == null ? null : volumeBasis.strip().toUpperCase(Locale.ROOT);
+            measurementReference.requireNumeric(observedUnitId, pressureBasis, volumeBasis,
+                    referenceTemperatureK, MeasurementReference.barAbsoluteToPa(referencePressureBarAbsolute));
+            if ((correctedUnitId == null) != (correctedReference == null)) {
+                throw new IllegalArgumentException("Corrected measurement requires its resolved unit");
+            }
+            if (correctedReference != null) {
+                if (!measurementReference.metricId().equals(correctedReference.metricId())
+                        || !measurementReference.metric().equals(correctedReference.metric())) {
+                    throw new IllegalArgumentException("Corrected measurement metric mismatch");
+                }
+                correctedReference.requireNumeric(correctedUnitId, pressureBasis, volumeBasis,
+                        referenceTemperatureK, MeasurementReference.barAbsoluteToPa(referencePressureBarAbsolute));
+            }
+        } else if (correctedReference != null || pressureBasis != null || volumeBasis != null) {
+            throw new IllegalArgumentException("Unqualified history cannot claim resolved measurement basis");
+        }
+        this.pressureBasis = pressureBasis;
+        this.volumeBasis = volumeBasis;
+        this.measurementMetricId = measurementReference == null ? null : measurementReference.metricId();
         this.metricCode = metricCode;
         this.measuredAt = measuredAt;
         this.observedValue = observedValue;

@@ -19,6 +19,7 @@
 
 package dz.sh.hyflo.modules.intelligence.analytics.domain.model;
 
+import dz.sh.hyflo.modules.foundation.reference.contract.MeasurementReference;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.FetchType;
@@ -39,8 +40,9 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 
 @Entity
+@org.hibernate.annotations.Check(name = "T_60_01_07_CK_01", constraints = "(F_03 IS NOT NULL AND F_10 IS NULL) OR (F_03 IS NULL AND F_10 IS NOT NULL AND F_10 > 0)")
 @Table(name = "T_60_01_07", uniqueConstraints = {
-    @UniqueConstraint(name = "T_60_01_07_UK_01", columnNames = {"F_10", "F_01"})
+    @UniqueConstraint(name = "T_60_01_07_UK_01", columnNames = {"F_11", "F_01"})
 })
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
@@ -57,7 +59,7 @@ public class AnalyticsMetricValue {
     @Column(name = "F_02", nullable = false, updatable = false)
     private Instant observedAt;
 
-    @Column(name = "F_03", nullable = false, updatable = false, length = 64)
+    @Column(name = "F_03", nullable = true, updatable = false, length = 64)
     private String metricCode;
 
     @Column(name = "F_04", nullable = false, updatable = false, precision = 24, scale = 9)
@@ -78,13 +80,22 @@ public class AnalyticsMetricValue {
     @Column(name = "F_09", nullable = false, updatable = false)
     private Long measurementUnitId;
 
+    @Column(name = "F_10", nullable = true, updatable = false)
+    private Long measurementMetricId;
+
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
-    @JoinColumn(name = "F_10", referencedColumnName = "F_00", nullable = false, updatable = false, foreignKey = @ForeignKey(name = "T_60_01_07_FK_01"))
+    @JoinColumn(name = "F_11", referencedColumnName = "F_00", nullable = false, updatable = false, foreignKey = @ForeignKey(name = "T_60_01_07_FK_01"))
     private AnalyticsRun analyticsRun;
 
     public AnalyticsMetricValue(int sequence, Instant observedAt, String metricCode, BigDecimal numericValue,
             String pressureBasis, String volumeBasis, BigDecimal referenceTemperatureK,
             BigDecimal referencePressurePaAbsolute, Long measurementUnitId, AnalyticsRun analyticsRun) {
+        this(sequence, observedAt, metricCode, numericValue, pressureBasis, volumeBasis, referenceTemperatureK, referencePressurePaAbsolute, measurementUnitId, analyticsRun, null);
+    }
+
+    public AnalyticsMetricValue(int sequence, Instant observedAt, String metricCode, BigDecimal numericValue,
+            String pressureBasis, String volumeBasis, BigDecimal referenceTemperatureK,
+            BigDecimal referencePressurePaAbsolute, Long measurementUnitId, AnalyticsRun analyticsRun, MeasurementReference measurementReference) {
         if (sequence <= 0) {
             throw new IllegalArgumentException("Invalid sequence");
         }
@@ -92,7 +103,7 @@ public class AnalyticsMetricValue {
             throw new IllegalArgumentException("observedAt is required");
         }
         metricCode = metricCode == null ? null : metricCode.strip().toUpperCase(Locale.ROOT);
-        if (metricCode == null || !metricCode.matches("[A-Z][A-Z0-9_.-]{0,63}")) {
+        if (metricCode != null && !metricCode.matches("[A-Z][A-Z0-9_.-]{0,63}")) {
             throw new IllegalArgumentException("Invalid metricCode");
         }
         if (numericValue == null) {
@@ -150,6 +161,14 @@ public class AnalyticsMetricValue {
 
         this.sequence = sequence;
         this.observedAt = observedAt;
+        if ((metricCode == null) == (measurementReference == null)) {
+            throw new IllegalArgumentException("Exactly one metric identity form is required");
+        }
+        if (measurementReference != null) {
+            measurementReference.requireNumeric(measurementUnitId, pressureBasis, volumeBasis,
+                    referenceTemperatureK, referencePressurePaAbsolute);
+        }
+        this.measurementMetricId = measurementReference == null ? null : measurementReference.metricId();
         this.metricCode = metricCode;
         this.numericValue = numericValue;
         this.pressureBasis = pressureBasis;

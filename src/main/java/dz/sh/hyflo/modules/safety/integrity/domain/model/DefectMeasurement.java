@@ -19,6 +19,7 @@
 
 package dz.sh.hyflo.modules.safety.integrity.domain.model;
 
+import dz.sh.hyflo.modules.foundation.reference.contract.MeasurementReference;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.FetchType;
@@ -81,6 +82,12 @@ public class DefectMeasurement {
     public DefectMeasurement(int sequence, Instant measuredAt, BigDecimal measuredValue, String methodCode,
             Long measurementUnitId, Long measurementMetricId, Long recordedByActorId,
             Long evidenceDocumentVersionId, PipelineDefect pipelineDefect) {
+        this(sequence, measuredAt, measuredValue, methodCode, measurementUnitId, measurementMetricId, recordedByActorId, evidenceDocumentVersionId, pipelineDefect, null);
+    }
+
+    public DefectMeasurement(int sequence, Instant measuredAt, BigDecimal measuredValue, String methodCode,
+            Long measurementUnitId, Long measurementMetricId, Long recordedByActorId,
+            Long evidenceDocumentVersionId, PipelineDefect pipelineDefect, MeasurementReference measurementReference) {
         if (sequence <= 0) {
             throw new IllegalArgumentException("Invalid sequence");
         }
@@ -113,6 +120,12 @@ public class DefectMeasurement {
             throw new IllegalArgumentException("pipelineDefect is required");
         }
 
+        if (measurementReference != null) {
+            if (!measurementMetricId.equals(measurementReference.metricId())) {
+                throw new IllegalArgumentException("Defect metric mismatch");
+            }
+            measurementReference.requireNumeric(measurementUnitId, null, null, null, null);
+        }
         this.sequence = sequence;
         this.measuredAt = measuredAt;
         this.measuredValue = measuredValue;

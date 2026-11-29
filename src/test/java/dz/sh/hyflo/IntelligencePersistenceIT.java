@@ -19,6 +19,11 @@
 
 package dz.sh.hyflo;
 
+import dz.sh.hyflo.modules.foundation.reference.contract.MeasurementReference;
+import dz.sh.hyflo.modules.foundation.reference.domain.model.MeasurementDomain;
+import dz.sh.hyflo.modules.foundation.reference.domain.model.MeasurementMetric;
+import dz.sh.hyflo.modules.foundation.reference.domain.model.MeasurementUnit;
+import dz.sh.hyflo.modules.foundation.reference.application.service.MeasurementReferenceService;
 import dz.sh.hyflo.modules.intelligence.analytics.domain.model.AnalyticsDataset;
 import dz.sh.hyflo.modules.intelligence.analytics.domain.model.AnalyticsDatasetVersion;
 import dz.sh.hyflo.modules.intelligence.analytics.domain.model.AnalyticsDatasetSource;
@@ -147,6 +152,9 @@ class IntelligencePersistenceIT {
     @Autowired
     PlatformTransactionManager transactions;
 
+    @Autowired
+    MeasurementReferenceService measurementReferences;
+
     @Test
     void verifiesEveryIntelligenceMappingAndTypedRepository() {
         var intelligenceTypes = entityManager.getMetamodel().getEntities().stream()
@@ -261,8 +269,13 @@ class IntelligencePersistenceIT {
                 definition));
         var analyticsRun = persist(new AnalyticsRun("AR_01", "SUCCEEDED", CAPTURE, CAPTURE, END, null, "trace-a", 2L,
                 definitionVersion, datasetVersion));
-        var metric = persist(new AnalyticsMetricValue(1, REVIEW, "VOLUME", d("8.50"), null, "STANDARD", d("288.15"),
-                d("101325"), 31L, analyticsRun));
+        var volumeDomain = persist(new MeasurementDomain("VOLUME", null, null, "Volume"));
+        var volumeUnit = persist(new MeasurementUnit("M3", null, null, "Cubic metre", "m3", volumeDomain));
+        var volumeMetric = persist(new MeasurementMetric("TRANSFER_VOLUME", null, null, "Transfer volume",
+                null, null, null, true, volumeDomain));
+        var volumeReference = measurementReferences.resolve(volumeMetric.getId(), volumeUnit.getId(), true);
+        var metric = persist(new AnalyticsMetricValue(1, REVIEW, null, d("8.50"), null, "STANDARD", d("288.15"),
+                d("101325"), volumeUnit.getId(), analyticsRun, volumeReference));
         var insight = persist(new AnalyticsInsight(1, "ANOMALY", "Synthetic insight", "Fixture explanation",
                 d("0.25"), d("0.75"), END, "Synthetic evidence only", HASH, "PIPELINE_SEGMENT", 13L, 41L, 42L, 51L,
                 analyticsRun));
@@ -286,8 +299,10 @@ class IntelligencePersistenceIT {
                 modelVersion));
         var assumption = persist(new SimulationScenarioAssumption(1, "SYNTHETIC", "Fixture inputs",
                 "Persistence test", START, 2L, 16L, scenarioVersion));
+        var pressureDomain = persist(new MeasurementDomain("PRESSURE", null, null, "Pressure"));
+        var pressureUnit = persist(new MeasurementUnit("PA", null, null, "Pascal", "Pa", pressureDomain));
         var boundary = persist(new SimulationBoundaryCondition(1, "PRESSURE", d("500000"), null, "ABSOLUTE", null,
-                null, null, 91L, 31L, scenarioVersion));
+                null, null, 91L, pressureUnit.getId(), scenarioVersion, measurementReferences.resolveUnit(pressureUnit.getId(), true)));
         var snapshot = persist(new SimulationInputSnapshot("SNAP_01", HASH, CAPTURE, 17L, 2L, scenarioVersion));
         var input = persist(new SimulationInputReference(1, "TOPOLOGY_REVISION", "Rev-A", HASH, 42L, 18L, snapshot));
         var run = persist(new SimulationRun("SIM_01", "SUCCEEDED", CAPTURE, CAPTURE, END, null, "trace-s",
@@ -329,6 +344,9 @@ class IntelligencePersistenceIT {
         assertThat(entityManager.find(SimulationValidationFinding.class, finding.getId())).isNotNull();
         assertThat(entityManager.find(AnalyticsDatasetSource.class, datasetSource.getId())
                 .getAnalyticsDatasetVersion().getId()).isEqualTo(datasetVersion.getId());
+        assertThat(entityManager.find(AnalyticsMetricValue.class, metric.getId()).getMeasurementMetricId()).isEqualTo(volumeMetric.getId());
+        assertThat(entityManager.find(AnalyticsMetricValue.class, metric.getId()).getMetricCode()).isNull();
+        assertThat(entityManager.find(SimulationBoundaryCondition.class, boundary.getId()).getMeasurementUnitId()).isEqualTo(pressureUnit.getId());
         assertThat(entityManager.find(AnalyticsMetricValue.class, metric.getId()).getNumericValue())
                 .isEqualByComparingTo(d("8.50"));
         assertThat(entityManager.find(RiskAssessment.class, assessment.getId()).getRiskMatrixCell().getId())

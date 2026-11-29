@@ -19,6 +19,7 @@
 
 package dz.sh.hyflo.modules.safety.hse.domain.model;
 
+import dz.sh.hyflo.modules.engineering.topology.contract.EngineeringTargetKind;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.FetchType;
@@ -120,7 +121,7 @@ public class PermitToWork {
         if (targetTypeCode == null || !targetTypeCode.matches("[A-Z][A-Z0-9_.-]{0,63}")) {
             throw new IllegalArgumentException("Invalid targetTypeCode");
         }
-        if (!Set.of("PIPELINE_SYSTEM", "PIPELINE", "PIPELINE_SEGMENT", "TOPOLOGY_NODE", "FACILITY", "EQUIPMENT").contains(targetTypeCode)) {
+        if (!EngineeringTargetKind.supports(targetTypeCode)) {
             throw new IllegalArgumentException("Unsupported targetTypeCode");
         }
         if (requestedAt == null) {

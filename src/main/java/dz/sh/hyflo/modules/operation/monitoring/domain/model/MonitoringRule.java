@@ -19,6 +19,7 @@
 
 package dz.sh.hyflo.modules.operation.monitoring.domain.model;
 
+import dz.sh.hyflo.modules.foundation.reference.contract.MeasurementReference;
 import jakarta.persistence.*;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
@@ -33,6 +34,7 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 
 @Entity
+@org.hibernate.annotations.Check(name = "T_40_02_03_CK_01", constraints = "(F_06 IS NOT NULL AND F_11 IS NULL) OR (F_06 IS NULL AND F_11 IS NOT NULL AND F_11 > 0)")
 @Table(name = "T_40_02_03", uniqueConstraints = {@UniqueConstraint(name = "T_40_02_03_UK_01", columnNames = {"F_01"})})
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
@@ -66,8 +68,7 @@ public class MonitoringRule {
     private String targetTypeCode;
 
     @Size(max = 64)
-    @NotBlank
-    @Column(name = "F_06", nullable = false, updatable = false, length = 64)
+    @Column(name = "F_06", nullable = true, updatable = false, length = 64)
     private String metricCode;
 
     @Column(name = "F_07", nullable = false)
@@ -82,7 +83,14 @@ public class MonitoringRule {
     @Column(name = "F_10", nullable = true, updatable = false)
     private Long telemetryPointId;
 
+    @Column(name = "F_11", nullable = true, updatable = false)
+    private Long measurementMetricId;
+
     public MonitoringRule(String code, String nameAr, String nameFr, String nameEn, String targetTypeCode, String metricCode, boolean active, Long createdByActorId, Long targetId, Long telemetryPointId) {
+        this(code, nameAr, nameFr, nameEn, targetTypeCode, metricCode, active, createdByActorId, targetId, telemetryPointId, null);
+    }
+
+    public MonitoringRule(String code, String nameAr, String nameFr, String nameEn, String targetTypeCode, String metricCode, boolean active, Long createdByActorId, Long targetId, Long telemetryPointId, MeasurementReference.Metric measurementReference) {
         if (code != null) {
             code = code.strip().toUpperCase(Locale.ROOT);
         }
@@ -113,7 +121,7 @@ public class MonitoringRule {
         if (metricCode != null) {
             metricCode = metricCode.strip().toUpperCase(Locale.ROOT);
         }
-        if (metricCode == null || (metricCode.isBlank() || metricCode.length() > 64)) {
+        if (metricCode != null && (metricCode.isBlank() || metricCode.length() > 64)) {
             throw new IllegalArgumentException("Invalid metricCode");
         }
         if (metricCode != null && !metricCode.matches("[A-Z][A-Z0-9_.-]{0,63}")) {
@@ -136,6 +144,10 @@ public class MonitoringRule {
         this.nameFr = nameFr;
         this.nameEn = nameEn;
         this.targetTypeCode = targetTypeCode;
+        if ((metricCode == null) == (measurementReference == null)) {
+            throw new IllegalArgumentException("Exactly one metric identity form is required");
+        }
+        this.measurementMetricId = measurementReference == null ? null : measurementReference.id();
         this.metricCode = metricCode;
         this.active = active;
         this.createdByActorId = createdByActorId;

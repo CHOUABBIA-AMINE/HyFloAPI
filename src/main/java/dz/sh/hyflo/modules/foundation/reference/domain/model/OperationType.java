@@ -11,13 +11,13 @@
  *
  * @Type        : Class
  * @Layer       : Model
- * @Module      : Modules / Operation / Telemetry
- * @Package     : dz.sh.hyflo.modules.operation.telemetry.domain.model
+ * @Module      : Modules / Foundation / Reference
+ * @Package     : dz.sh.hyflo.modules.foundation.reference.domain.model
  *
  * @Description : Persists owner-controlled OperationType business data.
  */
 
-package dz.sh.hyflo.modules.operation.telemetry.domain.model;
+package dz.sh.hyflo.modules.foundation.reference.domain.model;
 
 import jakarta.persistence.*;
 import jakarta.validation.constraints.NotBlank;
@@ -33,7 +33,7 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 
 @Entity
-@Table(name = "T_40_01_06", uniqueConstraints = {@UniqueConstraint(name = "T_40_01_06_UK_01", columnNames = {"F_01"})})
+@Table(name = "T_10_03_11", uniqueConstraints = {@UniqueConstraint(name = "T_10_03_11_UK_01", columnNames = {"F_01"})})
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class OperationType {

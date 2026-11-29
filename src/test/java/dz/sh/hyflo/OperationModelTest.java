@@ -5,8 +5,8 @@ import dz.sh.hyflo.modules.operation.telemetry.domain.model.DataSource;
 import dz.sh.hyflo.modules.operation.telemetry.domain.model.ReadingSlot;
 import dz.sh.hyflo.modules.operation.telemetry.domain.model.QualityFlag;
 import dz.sh.hyflo.modules.operation.telemetry.domain.model.ValidationStatus;
-import dz.sh.hyflo.modules.operation.telemetry.domain.model.OperationType;
-import dz.sh.hyflo.modules.operation.telemetry.domain.model.MeasurementMetric;
+import dz.sh.hyflo.modules.foundation.reference.contract.MeasurementReference;
+
 import dz.sh.hyflo.modules.operation.telemetry.domain.model.TelemetryPoint;
 import dz.sh.hyflo.modules.operation.telemetry.domain.model.TelemetryPointBinding;
 import dz.sh.hyflo.modules.operation.telemetry.domain.model.TelemetryIngestionBatch;
@@ -80,12 +80,14 @@ class OperationModelTest {
         var readingSlot = new ReadingSlot("SYNTHETIC_READINGSLOT", null, null, "Synthetic ReadingSlot", LocalTime.MIDNIGHT, LocalTime.NOON, 1, true);
         var qualityFlag = new QualityFlag("SYNTHETIC_QUALITYFLAG", null, null, "Synthetic QualityFlag", null, null, null, true, "SYNTHETIC_QUALITYFLAG");
         var validationStatus = new ValidationStatus("SYNTHETIC_VALIDATIONSTATUS", null, null, "Synthetic ValidationStatus", null, null, null, true);
-        var operationType = new OperationType("SYNTHETIC_OPERATIONTYPE", null, null, "Synthetic OperationType", null, null, null, true);
-        var measurementMetric = new MeasurementMetric("SYNTHETIC_MEASUREMENTMETRIC", null, null, "Synthetic MeasurementMetric", null, null, null, true, 1L);
-        var telemetryPoint = new TelemetryPoint("SYNTHETIC_TELEMETRYPOINT", null, null, "Synthetic TelemetryPoint", "NUMERIC", 60, true, 1L, measurementMetric);
+        Long operationTypeId = 1L;
+        var measurementReference = new MeasurementReference(
+                new MeasurementReference.Metric(1L, 1L, "PRESSURE"),
+                new MeasurementReference.Unit(1L, 1L, "PRESSURE", "BAR"));
+        var telemetryPoint = new TelemetryPoint("SYNTHETIC_TELEMETRYPOINT", null, null, "Synthetic TelemetryPoint", "NUMERIC", 60, true, 1L, measurementReference);
         var telemetryPointBinding = new TelemetryPointBinding("PIPELINE", NOW, END, 1L, null, telemetryPoint, dataSource);
         var telemetryIngestionBatch = new TelemetryIngestionBatch("batch-1", NOW, NOW.plusSeconds(300), 1, 1, 0, 0, 0, null, dataSource);
-        var telemetryReading = new TelemetryReading(DAY, NOW.plusSeconds(60), NOW.plusSeconds(90), NOW.plusSeconds(120), NOW, END, null, "reading-1", d("12"), null, null, "ABSOLUTE", null, null, null, null, null, null, 1L, null, 1L, 1L, telemetryPointBinding, telemetryIngestionBatch, readingSlot, qualityFlag, operationType, null);
+        var telemetryReading = new TelemetryReading(DAY, NOW.plusSeconds(60), NOW.plusSeconds(90), NOW.plusSeconds(120), NOW, END, null, "reading-1", d("12"), null, null, "ABSOLUTE", null, null, null, null, null, null, 1L, null, 1L, 1L, telemetryPointBinding, telemetryIngestionBatch, readingSlot, qualityFlag, operationTypeId, null, measurementReference);
         var telemetryQualityAssessment = new TelemetryQualityAssessment(NOW.plusSeconds(130), NOW.plusSeconds(150), null, 1L, null, 1L, telemetryReading, validationStatus, qualityFlag);
         var trustedTelemetryReading = new TrustedTelemetryReading(NOW.plusSeconds(180), d("12"), null, null, "ABSOLUTE", null, null, null, 1L, telemetryReading, telemetryQualityAssessment);
         var monitoringSeverity = new MonitoringSeverity("SYNTHETIC_MONITORINGSEVERITY", null, null, "Synthetic MonitoringSeverity", null, null, null, true);
@@ -142,24 +144,38 @@ class OperationModelTest {
         var reportOutputArtifact = new ReportOutputArtifact("SYNTHETIC_REPORTOUTPUTARTIFACT", "Synthetic fileName", "a".repeat(64), NOW.plusSeconds(8), END, 1L, 1L, reportRun);
         var otherSource = new DataSource("OTHER_SOURCE", null, null, "Synthetic DataSource", null, null, null, true, 1L, null, readingSourceNature);
         var otherBatch = new TelemetryIngestionBatch("batch-1", NOW, NOW.plusSeconds(300), 1, 1, 0, 0, 0, null, otherSource);
-        var otherReading = new TelemetryReading(DAY, NOW.plusSeconds(60), NOW.plusSeconds(90), NOW.plusSeconds(120), NOW, END, null, "other-reading", d("12"), null, null, "ABSOLUTE", null, null, null, null, null, null, 1L, null, 1L, 1L, telemetryPointBinding, telemetryIngestionBatch, readingSlot, qualityFlag, operationType, null);
+        assertThat(telemetryPoint.getMeasurementMetricId()).isEqualTo(1L);
+        assertThat(telemetryReading.getOperationTypeId()).isEqualTo(1L);
+        assertThatIllegalArgumentException().isThrownBy(() -> new TelemetryReading(DAY, NOW.plusSeconds(60),
+                NOW.plusSeconds(90), NOW.plusSeconds(120), NOW, END, null, "missing-basis",
+                d("12"), null, null, null, null, null, null, null, null, null, 1L, null, 1L, 1L,
+                telemetryPointBinding, telemetryIngestionBatch, readingSlot, qualityFlag, operationTypeId, null, measurementReference));
+        assertThatIllegalArgumentException().isThrownBy(() -> new TelemetryPoint("BAD_UNIT", null, null, "Bad unit",
+                "NUMERIC", 60, true, 2L, measurementReference));
+        assertThat(new MonitoringRule("CANONICAL_MONITOR", null, null, "Canonical monitor", "PIPELINE", null,
+                true, 1L, 1L, null, measurementReference.metric()).getMeasurementMetricId()).isEqualTo(1L);
+        assertThatIllegalArgumentException().isThrownBy(() -> new MonitoringRule("DUAL_MONITOR", null, null,
+                "Dual", "PIPELINE", "PRESSURE", true, 1L, 1L, null, measurementReference.metric()));
+        assertThatIllegalArgumentException().isThrownBy(() -> new MonitoringRule("MISSING_METRIC", null, null,
+                "Missing", "PIPELINE", null, true, 1L, 1L, null));
+        var otherReading = new TelemetryReading(DAY, NOW.plusSeconds(60), NOW.plusSeconds(90), NOW.plusSeconds(120), NOW, END, null, "other-reading", d("12"), null, null, "ABSOLUTE", null, null, null, null, null, null, 1L, null, 1L, 1L, telemetryPointBinding, telemetryIngestionBatch, readingSlot, qualityFlag, operationTypeId, null, measurementReference);
         var otherAssessment = new TelemetryQualityAssessment(NOW.plusSeconds(130), NOW.plusSeconds(150), null, 1L, null, 1L, otherReading, validationStatus, qualityFlag);
         var otherDocument = new Document("OTHER_DOCUMENT", null, null, "Synthetic Document", "Synthetic ownerModule", "SYNTHETIC_DOCUMENT", NOW, null, 1L, 1L, 1L, documentType, documentClassification, documentStatus);
         var otherRevision = new ReportDefinitionRevision(2, "a".repeat(64), NOW, NOW.plusSeconds(1), null, true, true, 1L, 1L, reportDefinition);
         var otherParameter = new ReportParameterDefinition("SYNTHETIC_REPORTPARAMETERDEFINITION", null, null, "Synthetic ReportParameterDefinition", "NUMERIC", true, 1, otherRevision);
         assertThatIllegalArgumentException().isThrownBy(() -> new ReadingSlot("SYNTHETIC_READINGSLOT", null, null, "Synthetic ReadingSlot", LocalTime.MIDNIGHT, LocalTime.MIDNIGHT, 1, true));
-        assertThatIllegalArgumentException().isThrownBy(() -> new TelemetryPoint("SYNTHETIC_TELEMETRYPOINT", null, null, "Synthetic TelemetryPoint", "NUMERIC", 60, true, null, measurementMetric));
-        assertThatIllegalArgumentException().isThrownBy(() -> new TelemetryPoint("SYNTHETIC_TELEMETRYPOINT", null, null, "Synthetic TelemetryPoint", "DATE", 60, true, 1L, measurementMetric));
+        assertThatIllegalArgumentException().isThrownBy(() -> new TelemetryPoint("SYNTHETIC_TELEMETRYPOINT", null, null, "Synthetic TelemetryPoint", "NUMERIC", 60, true, null, measurementReference));
+        assertThatIllegalArgumentException().isThrownBy(() -> new TelemetryPoint("SYNTHETIC_TELEMETRYPOINT", null, null, "Synthetic TelemetryPoint", "DATE", 60, true, 1L, measurementReference));
         assertThatIllegalArgumentException().isThrownBy(() -> new TelemetryPointBinding("PIPELINE", NOW, NOW, 1L, null, telemetryPoint, dataSource));
         assertThatIllegalArgumentException().isThrownBy(() -> new TelemetryIngestionBatch("batch-1", NOW, NOW.plusSeconds(300), 0, 1, 0, 0, 0, null, dataSource));
-        assertThatIllegalArgumentException().isThrownBy(() -> new TelemetryReading(DAY, NOW.plusSeconds(60), NOW.plusSeconds(90), NOW.plusSeconds(120), NOW, END, null, "reading-1", null, null, null, "ABSOLUTE", null, null, null, null, null, null, 1L, null, 1L, 1L, telemetryPointBinding, telemetryIngestionBatch, readingSlot, qualityFlag, operationType, null));
-        assertThatIllegalArgumentException().isThrownBy(() -> new TelemetryReading(DAY, NOW.plusSeconds(60), NOW.plusSeconds(90), NOW.plusSeconds(120), NOW, END, null, "reading-1", d("12"), "extra", null, "ABSOLUTE", null, null, null, null, null, null, 1L, null, 1L, 1L, telemetryPointBinding, telemetryIngestionBatch, readingSlot, qualityFlag, operationType, null));
-        assertThatIllegalArgumentException().isThrownBy(() -> new TelemetryReading(DAY, NOW.plusSeconds(60), NOW.plusSeconds(90), NOW.plusSeconds(120), NOW, END, null, "reading-1", d("12"), null, null, "ABSOLUTE", null, null, null, null, null, null, null, null, 1L, 1L, telemetryPointBinding, telemetryIngestionBatch, readingSlot, qualityFlag, operationType, null));
-        assertThatIllegalArgumentException().isThrownBy(() -> new TelemetryReading(DAY, NOW.plusSeconds(60), NOW.plusSeconds(90), NOW.plusSeconds(120), NOW, END, null, "reading-1", d("12"), null, null, "ABSOLUTE", "STANDARD", null, null, null, null, null, 1L, null, 1L, 1L, telemetryPointBinding, telemetryIngestionBatch, readingSlot, qualityFlag, operationType, null));
-        assertThatIllegalArgumentException().isThrownBy(() -> new TelemetryReading(DAY, NOW.plusSeconds(60), NOW.plusSeconds(90), NOW, NOW, END, null, "reading-1", d("12"), null, null, "ABSOLUTE", null, null, null, null, null, null, 1L, null, 1L, 1L, telemetryPointBinding, telemetryIngestionBatch, readingSlot, qualityFlag, operationType, null));
-        assertThatIllegalArgumentException().isThrownBy(() -> new TelemetryReading(DAY, NOW.plusSeconds(60), NOW.plusSeconds(90), NOW.plusSeconds(120), NOW, END, null, "reading-1", d("12"), null, null, "ABSOLUTE", null, null, null, null, "ESTIMATE", END, 1L, null, 1L, 1L, telemetryPointBinding, telemetryIngestionBatch, readingSlot, qualityFlag, operationType, null));
-        assertThatIllegalArgumentException().isThrownBy(() -> new TelemetryReading(DAY, NOW.plusSeconds(60), NOW.plusSeconds(90), NOW.plusSeconds(120), NOW, null, null, "reading-1", d("12"), null, null, "ABSOLUTE", null, null, null, null, null, null, 1L, null, 1L, 1L, telemetryPointBinding, telemetryIngestionBatch, readingSlot, qualityFlag, operationType, null));
-        assertThatIllegalArgumentException().isThrownBy(() -> new TelemetryReading(DAY, NOW.plusSeconds(60), NOW.plusSeconds(90), NOW.plusSeconds(120), NOW, END, null, "reading-1", d("12"), null, null, "ABSOLUTE", null, null, null, null, null, null, 1L, null, 1L, 1L, telemetryPointBinding, otherBatch, readingSlot, qualityFlag, operationType, null));
+        assertThatIllegalArgumentException().isThrownBy(() -> new TelemetryReading(DAY, NOW.plusSeconds(60), NOW.plusSeconds(90), NOW.plusSeconds(120), NOW, END, null, "reading-1", null, null, null, "ABSOLUTE", null, null, null, null, null, null, 1L, null, 1L, 1L, telemetryPointBinding, telemetryIngestionBatch, readingSlot, qualityFlag, operationTypeId, null, measurementReference));
+        assertThatIllegalArgumentException().isThrownBy(() -> new TelemetryReading(DAY, NOW.plusSeconds(60), NOW.plusSeconds(90), NOW.plusSeconds(120), NOW, END, null, "reading-1", d("12"), "extra", null, "ABSOLUTE", null, null, null, null, null, null, 1L, null, 1L, 1L, telemetryPointBinding, telemetryIngestionBatch, readingSlot, qualityFlag, operationTypeId, null, measurementReference));
+        assertThatIllegalArgumentException().isThrownBy(() -> new TelemetryReading(DAY, NOW.plusSeconds(60), NOW.plusSeconds(90), NOW.plusSeconds(120), NOW, END, null, "reading-1", d("12"), null, null, "ABSOLUTE", null, null, null, null, null, null, null, null, 1L, 1L, telemetryPointBinding, telemetryIngestionBatch, readingSlot, qualityFlag, operationTypeId, null, measurementReference));
+        assertThatIllegalArgumentException().isThrownBy(() -> new TelemetryReading(DAY, NOW.plusSeconds(60), NOW.plusSeconds(90), NOW.plusSeconds(120), NOW, END, null, "reading-1", d("12"), null, null, "ABSOLUTE", "STANDARD", null, null, null, null, null, 1L, null, 1L, 1L, telemetryPointBinding, telemetryIngestionBatch, readingSlot, qualityFlag, operationTypeId, null, measurementReference));
+        assertThatIllegalArgumentException().isThrownBy(() -> new TelemetryReading(DAY, NOW.plusSeconds(60), NOW.plusSeconds(90), NOW, NOW, END, null, "reading-1", d("12"), null, null, "ABSOLUTE", null, null, null, null, null, null, 1L, null, 1L, 1L, telemetryPointBinding, telemetryIngestionBatch, readingSlot, qualityFlag, operationTypeId, null, measurementReference));
+        assertThatIllegalArgumentException().isThrownBy(() -> new TelemetryReading(DAY, NOW.plusSeconds(60), NOW.plusSeconds(90), NOW.plusSeconds(120), NOW, END, null, "reading-1", d("12"), null, null, "ABSOLUTE", null, null, null, null, "ESTIMATE", END, 1L, null, 1L, 1L, telemetryPointBinding, telemetryIngestionBatch, readingSlot, qualityFlag, operationTypeId, null, measurementReference));
+        assertThatIllegalArgumentException().isThrownBy(() -> new TelemetryReading(DAY, NOW.plusSeconds(60), NOW.plusSeconds(90), NOW.plusSeconds(120), NOW, null, null, "reading-1", d("12"), null, null, "ABSOLUTE", null, null, null, null, null, null, 1L, null, 1L, 1L, telemetryPointBinding, telemetryIngestionBatch, readingSlot, qualityFlag, operationTypeId, null, measurementReference));
+        assertThatIllegalArgumentException().isThrownBy(() -> new TelemetryReading(DAY, NOW.plusSeconds(60), NOW.plusSeconds(90), NOW.plusSeconds(120), NOW, END, null, "reading-1", d("12"), null, null, "ABSOLUTE", null, null, null, null, null, null, 1L, null, 1L, 1L, telemetryPointBinding, otherBatch, readingSlot, qualityFlag, operationTypeId, null, measurementReference));
         assertThatIllegalArgumentException().isThrownBy(() -> new TrustedTelemetryReading(NOW.plusSeconds(180), d("13"), null, null, "ABSOLUTE", null, null, null, 1L, telemetryReading, telemetryQualityAssessment));
         assertThatIllegalArgumentException().isThrownBy(() -> new TrustedTelemetryReading(NOW.plusSeconds(180), d("12"), null, null, "ABSOLUTE", null, null, null, 2L, telemetryReading, telemetryQualityAssessment));
         assertThatIllegalArgumentException().isThrownBy(() -> new TrustedTelemetryReading(NOW, d("12"), null, null, "ABSOLUTE", null, null, null, 1L, telemetryReading, telemetryQualityAssessment));

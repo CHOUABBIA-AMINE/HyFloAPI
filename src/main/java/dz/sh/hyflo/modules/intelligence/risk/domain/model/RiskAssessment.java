@@ -19,6 +19,7 @@
 
 package dz.sh.hyflo.modules.intelligence.risk.domain.model;
 
+import dz.sh.hyflo.modules.engineering.topology.contract.EngineeringTargetKind;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.FetchType;
@@ -129,10 +130,10 @@ public class RiskAssessment {
         if (riskMatrixCell == null) {
             throw new IllegalArgumentException("riskMatrixCell is required");
         }
-        if (!Set.of("PIPELINE_SYSTEM", "PIPELINE", "PIPELINE_SEGMENT", "TOPOLOGY_NODE", "FACILITY", "EQUIPMENT").contains(subjectTypeCode)) {
+        if (!EngineeringTargetKind.supports(subjectTypeCode)) {
             throw new IllegalArgumentException("Unsupported subject type");
         }
-        if (Set.of("PIPELINE_SYSTEM", "PIPELINE", "PIPELINE_SEGMENT", "TOPOLOGY_NODE").contains(subjectTypeCode)
+        if (EngineeringTargetKind.isTopology(subjectTypeCode)
                 && topologyRevisionId == null) {
             throw new IllegalArgumentException("Topology-dependent risk subject requires a topology revision");
         }

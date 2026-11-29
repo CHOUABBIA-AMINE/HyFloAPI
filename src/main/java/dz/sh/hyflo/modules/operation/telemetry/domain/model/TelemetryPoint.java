@@ -19,6 +19,7 @@
 
 package dz.sh.hyflo.modules.operation.telemetry.domain.model;
 
+import dz.sh.hyflo.modules.foundation.reference.contract.MeasurementReference;
 import jakarta.persistence.*;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
@@ -74,11 +75,10 @@ public class TelemetryPoint {
     @Column(name = "F_08", nullable = true, updatable = false)
     private Long measurementUnitId;
 
-    @ManyToOne(fetch = FetchType.LAZY, optional = false)
-    @JoinColumn(name = "F_09", referencedColumnName = "F_00", nullable = false, updatable = false, foreignKey = @ForeignKey(name = "T_40_01_08_FK_01"))
-    private MeasurementMetric measurementMetric;
+    @Column(name = "F_09", nullable = false, updatable = false)
+    private Long measurementMetricId;
 
-    public TelemetryPoint(String code, String nameAr, String nameFr, String nameEn, String valueType, Integer samplingPeriodSeconds, boolean active, Long measurementUnitId, MeasurementMetric measurementMetric) {
+    public TelemetryPoint(String code, String nameAr, String nameFr, String nameEn, String valueType, Integer samplingPeriodSeconds, boolean active, Long measurementUnitId, MeasurementReference measurementReference) {
         if (code != null) {
             code = code.strip().toUpperCase(Locale.ROOT);
         }
@@ -112,8 +112,8 @@ public class TelemetryPoint {
         if (measurementUnitId != null && measurementUnitId <= 0) {
             throw new IllegalArgumentException("Invalid measurementUnitId");
         }
-        if (measurementMetric == null) {
-            throw new IllegalArgumentException("measurementMetric is required");
+        if (measurementReference == null) {
+            throw new IllegalArgumentException("Resolved measurement reference is required");
         }
         if (nameAr == null && nameFr == null && nameEn == null) {
             throw new IllegalArgumentException("At least one localized name is required");
@@ -124,9 +124,7 @@ public class TelemetryPoint {
         if (valueType.equals("NUMERIC") != (measurementUnitId != null)) {
             throw new IllegalArgumentException("Numeric point requires a unit");
         }
-        if (valueType.equals("NUMERIC") != (measurementMetric.getMeasurementDomainId() != null)) {
-            throw new IllegalArgumentException("Numeric point requires a measurement domain");
-        }
+        measurementReference.requirePoint(valueType, measurementUnitId);
         this.code = code;
         this.nameAr = nameAr;
         this.nameFr = nameFr;
@@ -135,7 +133,7 @@ public class TelemetryPoint {
         this.samplingPeriodSeconds = samplingPeriodSeconds;
         this.active = active;
         this.measurementUnitId = measurementUnitId;
-        this.measurementMetric = measurementMetric;
+        this.measurementMetricId = measurementReference.metricId();
     }
 
     public void retire() {

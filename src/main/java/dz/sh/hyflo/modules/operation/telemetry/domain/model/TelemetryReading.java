@@ -19,6 +19,7 @@
 
 package dz.sh.hyflo.modules.operation.telemetry.domain.model;
 
+import dz.sh.hyflo.modules.foundation.reference.contract.MeasurementReference;
 import jakarta.persistence.*;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
@@ -117,31 +118,30 @@ public class TelemetryReading {
     @Column(name = "F_22", nullable = true, updatable = false)
     private Long recordedByEmployeeId;
 
+    @Column(name = "F_23", nullable = true, updatable = false)
+    private Long operationTypeId;
+
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
-    @JoinColumn(name = "F_23", referencedColumnName = "F_00", nullable = false, updatable = false, foreignKey = @ForeignKey(name = "T_40_01_11_FK_01"))
+    @JoinColumn(name = "F_24", referencedColumnName = "F_00", nullable = false, updatable = false, foreignKey = @ForeignKey(name = "T_40_01_11_FK_02"))
     private TelemetryPointBinding telemetryPointBinding;
 
     @ManyToOne(fetch = FetchType.LAZY, optional = true)
-    @JoinColumn(name = "F_24", referencedColumnName = "F_00", nullable = true, updatable = false, foreignKey = @ForeignKey(name = "T_40_01_11_FK_02"))
+    @JoinColumn(name = "F_25", referencedColumnName = "F_00", nullable = true, updatable = false, foreignKey = @ForeignKey(name = "T_40_01_11_FK_03"))
     private TelemetryIngestionBatch telemetryIngestionBatch;
 
     @ManyToOne(fetch = FetchType.LAZY, optional = true)
-    @JoinColumn(name = "F_25", referencedColumnName = "F_00", nullable = true, updatable = false, foreignKey = @ForeignKey(name = "T_40_01_11_FK_03"))
+    @JoinColumn(name = "F_26", referencedColumnName = "F_00", nullable = true, updatable = false, foreignKey = @ForeignKey(name = "T_40_01_11_FK_04"))
     private ReadingSlot readingSlot;
 
     @ManyToOne(fetch = FetchType.LAZY, optional = true)
-    @JoinColumn(name = "F_26", referencedColumnName = "F_00", nullable = true, updatable = false, foreignKey = @ForeignKey(name = "T_40_01_11_FK_04"))
-    private QualityFlag qualityFlag;
-
-    @ManyToOne(fetch = FetchType.LAZY, optional = true)
     @JoinColumn(name = "F_27", referencedColumnName = "F_00", nullable = true, updatable = false, foreignKey = @ForeignKey(name = "T_40_01_11_FK_05"))
-    private OperationType operationType;
+    private QualityFlag qualityFlag;
 
     @ManyToOne(fetch = FetchType.LAZY, optional = true)
     @JoinColumn(name = "F_28", referencedColumnName = "F_00", nullable = true, updatable = false, foreignKey = @ForeignKey(name = "T_40_01_11_FK_06"))
     private TelemetryReading sourceTelemetryReading;
 
-    public TelemetryReading(LocalDate readingDate, Instant sourceTimestamp, Instant recordedAt, Instant receivedAt, Instant periodStart, Instant periodEnd, String sourceSequenceNumber, String correlationId, BigDecimal numericValue, String textValue, Boolean booleanValue, String pressureBasis, String volumeBasis, BigDecimal referenceTemperatureK, BigDecimal referencePressureBarAbsolute, String notes, String calculationMethod, Instant calculatedAt, Long measurementUnitId, Long productId, Long recordedByActorId, Long recordedByEmployeeId, TelemetryPointBinding telemetryPointBinding, TelemetryIngestionBatch telemetryIngestionBatch, ReadingSlot readingSlot, QualityFlag qualityFlag, OperationType operationType, TelemetryReading sourceTelemetryReading) {
+    public TelemetryReading(LocalDate readingDate, Instant sourceTimestamp, Instant recordedAt, Instant receivedAt, Instant periodStart, Instant periodEnd, String sourceSequenceNumber, String correlationId, BigDecimal numericValue, String textValue, Boolean booleanValue, String pressureBasis, String volumeBasis, BigDecimal referenceTemperatureK, BigDecimal referencePressureBarAbsolute, String notes, String calculationMethod, Instant calculatedAt, Long measurementUnitId, Long productId, Long recordedByActorId, Long recordedByEmployeeId, TelemetryPointBinding telemetryPointBinding, TelemetryIngestionBatch telemetryIngestionBatch, ReadingSlot readingSlot, QualityFlag qualityFlag, Long operationTypeId, TelemetryReading sourceTelemetryReading, MeasurementReference measurementReference) {
         if (readingDate == null) {
             throw new IllegalArgumentException("readingDate is required");
         }
@@ -277,6 +277,18 @@ public class TelemetryReading {
         if (telemetryIngestionBatch != null && !(telemetryIngestionBatch.getDataSource() == telemetryPointBinding.getDataSource() || (telemetryIngestionBatch.getDataSource() != null && telemetryPointBinding.getDataSource() != null && telemetryIngestionBatch.getDataSource().getId() != null && telemetryIngestionBatch.getDataSource().getId().equals(telemetryPointBinding.getDataSource().getId())))) {
             throw new IllegalArgumentException("Batch source differs from binding source");
         }
+        if (operationTypeId != null && operationTypeId <= 0) {
+            throw new IllegalArgumentException("Invalid operationTypeId");
+        }
+        var point = telemetryPointBinding.getTelemetryPoint();
+        if (measurementReference == null || !point.getMeasurementMetricId().equals(measurementReference.metricId())) {
+            throw new IllegalArgumentException("Reading metric differs from resolved point metric");
+        }
+        measurementReference.requirePoint(point.getValueType(), measurementUnitId);
+        if (numericValue != null) {
+            measurementReference.requireNumeric(measurementUnitId, pressureBasis, volumeBasis,
+                    referenceTemperatureK, MeasurementReference.barAbsoluteToPa(referencePressureBarAbsolute));
+        }
         this.readingDate = readingDate;
         this.sourceTimestamp = sourceTimestamp;
         this.recordedAt = recordedAt;
@@ -303,7 +315,7 @@ public class TelemetryReading {
         this.telemetryIngestionBatch = telemetryIngestionBatch;
         this.readingSlot = readingSlot;
         this.qualityFlag = qualityFlag;
-        this.operationType = operationType;
+        this.operationTypeId = operationTypeId;
         this.sourceTelemetryReading = sourceTelemetryReading;
     }
 }

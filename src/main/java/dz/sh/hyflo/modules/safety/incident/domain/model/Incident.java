@@ -19,6 +19,7 @@
 
 package dz.sh.hyflo.modules.safety.incident.domain.model;
 
+import dz.sh.hyflo.modules.engineering.topology.contract.EngineeringTargetKind;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.FetchType;
@@ -172,7 +173,7 @@ public class Incident {
             throw new IllegalArgumentException("Invalid subjectTypeCode");
         }
         if (subjectTypeCode != null
-                && !Set.of("PIPELINE_SYSTEM", "PIPELINE", "PIPELINE_SEGMENT", "TOPOLOGY_NODE", "FACILITY", "EQUIPMENT").contains(subjectTypeCode)) {
+                && !EngineeringTargetKind.supports(subjectTypeCode)) {
             throw new IllegalArgumentException("Unsupported subjectTypeCode");
         }
         if (subjectId != null && subjectId <= 0) {

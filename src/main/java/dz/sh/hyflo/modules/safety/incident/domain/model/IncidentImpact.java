@@ -19,6 +19,7 @@
 
 package dz.sh.hyflo.modules.safety.incident.domain.model;
 
+import dz.sh.hyflo.modules.engineering.topology.contract.EngineeringTargetKind;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.FetchType;
@@ -95,7 +96,7 @@ public class IncidentImpact {
             throw new IllegalArgumentException("Invalid affectedTargetTypeCode");
         }
         if (affectedTargetTypeCode != null
-                && !Set.of("PIPELINE_SYSTEM", "PIPELINE", "PIPELINE_SEGMENT", "TOPOLOGY_NODE", "FACILITY", "EQUIPMENT").contains(affectedTargetTypeCode)) {
+                && !EngineeringTargetKind.supports(affectedTargetTypeCode)) {
             throw new IllegalArgumentException("Unsupported affectedTargetTypeCode");
         }
         if (estimatedLoss != null

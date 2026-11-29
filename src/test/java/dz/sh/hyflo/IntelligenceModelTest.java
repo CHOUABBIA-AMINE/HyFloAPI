@@ -19,6 +19,7 @@
 
 package dz.sh.hyflo;
 
+import dz.sh.hyflo.modules.foundation.reference.contract.MeasurementReference;
 import dz.sh.hyflo.modules.intelligence.analytics.domain.model.AnalyticsDataset;
 import dz.sh.hyflo.modules.intelligence.analytics.domain.model.AnalyticsDatasetVersion;
 import dz.sh.hyflo.modules.intelligence.analytics.domain.model.AnalyticsDatasetSource;
@@ -82,6 +83,14 @@ class IntelligenceModelTest {
         var value = new AnalyticsMetricValue(1, OBSERVED, "VOLUME", d("8.5"), null, "STANDARD",
                 d("288.15"), d("101325"), 31L, run);
         assertThat(value.getNumericValue()).isEqualByComparingTo(d("8.5"));
+        var reference = new MeasurementReference(new MeasurementReference.Metric(32L, 3L, "VOLUME"),
+                new MeasurementReference.Unit(31L, 3L, "VOLUME", "M3"));
+        var canonical = new AnalyticsMetricValue(2, OBSERVED, null, d("8.5"), null, "STANDARD",
+                d("288.15"), d("101325"), 31L, run, reference);
+        assertThat(canonical.getMetricCode()).isNull();
+        assertThat(canonical.getMeasurementMetricId()).isEqualTo(32L);
+        assertThatIllegalArgumentException().isThrownBy(() -> new AnalyticsMetricValue(2, OBSERVED,
+                "VOLUME", d("8.5"), null, "STANDARD", d("288.15"), d("101325"), 31L, run, reference));
         assertThatIllegalArgumentException().isThrownBy(() -> new AnalyticsMetricValue(2, OBSERVED,
                 "VOLUME", d("8.5"), null, "STANDARD", d("288.15"), null, 31L, run));
         assertThatIllegalArgumentException().isThrownBy(() -> new AnalyticsInsight(1, "ANOMALY",
@@ -114,11 +123,15 @@ class IntelligenceModelTest {
     void simulationChecksBoundaryBasisAndRevisionMembership() {
         var steady = scenarioVersion("STEADY");
         var transientVersion = scenarioVersion("TRANSIENT");
+        var pressureUnit = new MeasurementReference.Unit(12L, 3L, "PRESSURE", "PA");
+        var massFlowUnit = new MeasurementReference.Unit(13L, 4L, "MASS_FLOW", "KG_PER_S");
         var boundary = new SimulationBoundaryCondition(1, "PRESSURE", d("500000"), null, "ABSOLUTE",
-                null, null, null, 11L, 12L, steady);
+                null, null, null, 11L, 12L, steady, pressureUnit);
+        assertThatIllegalArgumentException().isThrownBy(() -> new SimulationBoundaryCondition(1, "PRESSURE",
+                d("500000"), null, "ABSOLUTE", null, null, null, 11L, 13L, steady, massFlowUnit));
         assertThat(boundary.getPressureBasis()).isEqualTo("ABSOLUTE");
         assertThat(new SimulationBoundaryCondition(1, "MASS_FLOW", d("-10"), OBSERVED, null,
-                null, null, null, 11L, 12L, transientVersion).getEffectiveAt()).isEqualTo(OBSERVED);
+                null, null, null, 11L, 13L, transientVersion, massFlowUnit).getEffectiveAt()).isEqualTo(OBSERVED);
         assertThatIllegalArgumentException().isThrownBy(() -> new SimulationBoundaryCondition(1, "PRESSURE",
                 d("1"), null, "GAUGE", null, null, null, 11L, 12L, steady));
         assertThatIllegalArgumentException().isThrownBy(() -> new SimulationBoundaryCondition(1, "MASS_FLOW",
