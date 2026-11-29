@@ -81,6 +81,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.ApplicationContext;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.repository.support.Repositories;
+import org.springframework.jdbc.UncategorizedSQLException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.ActiveProfiles;
@@ -652,10 +653,10 @@ class OperationPersistenceIT {
                 INSERT INTO T_40_04_14 (F_01,F_02,F_04,F_05,F_07,F_08,F_09)
                 SELECT F_01,F_02,F_04,F_05,F_07,F_08,F_09 FROM T_40_04_14 WHERE F_00=?
                 """, canonicalSampleId)).isInstanceOf(DataIntegrityViolationException.class);
-        assertThatThrownBy(() -> jdbc.update("UPDATE T_40_04_14 SET F_03=NULL WHERE F_00=?", custodyQualitySampleId))
-                .isInstanceOf(DataIntegrityViolationException.class);
-        assertThatThrownBy(() -> jdbc.update("UPDATE T_40_04_14 SET F_03='REDUNDANT' WHERE F_00=?", canonicalSampleId))
-                .isInstanceOf(DataIntegrityViolationException.class);
+        assertMetricIdentityCheckRejected(() ->
+                jdbc.update("UPDATE T_40_04_14 SET F_03=NULL WHERE F_00=?", custodyQualitySampleId));
+        assertMetricIdentityCheckRejected(() ->
+                jdbc.update("UPDATE T_40_04_14 SET F_03='REDUNDANT' WHERE F_00=?", canonicalSampleId));
         var retiredMetric = entityManager.find(MeasurementMetric.class, measurementMetricId);
         retiredMetric.retire();
         entityManager.flush();
@@ -674,6 +675,17 @@ class OperationPersistenceIT {
         assertThat(entityManager.find(DocumentVersion.class, documentVersionId).getFileId()).isEqualTo(1L);
         assertThat(entityManager.find(ReportInputSnapshot.class, reportInputSnapshotId).getReportRun().getId()).isEqualTo(reportRunId);
         assertThat(entityManager.find(ReportOutputArtifact.class, reportOutputArtifactId).getReportRun().getId()).isEqualTo(reportRunId);
+    }
+
+    private static void assertMetricIdentityCheckRejected(org.assertj.core.api.ThrowableAssert.ThrowingCallable write) {
+        // MySQL 8.4 reports CHECK violations as HY000/3819, which Spring leaves uncategorized.
+        // Assert the exact database rejection, not merely the presence of a JDBC exception.
+        assertThatThrownBy(write).isInstanceOfSatisfying(UncategorizedSQLException.class, failure -> {
+            var sql = failure.getSQLException();
+            assertThat(sql.getSQLState()).isEqualTo("HY000");
+            assertThat(sql.getErrorCode()).isEqualTo(3819);
+            assertThat(sql.getMessage()).contains("T_40_04_14_CK_01");
+        });
     }
 
     @Test
