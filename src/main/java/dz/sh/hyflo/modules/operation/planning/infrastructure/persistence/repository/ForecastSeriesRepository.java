@@ -23,4 +23,5 @@ import dz.sh.hyflo.modules.operation.planning.domain.model.ForecastSeries;
 import org.springframework.data.repository.Repository;
 
 public interface ForecastSeriesRepository extends Repository<ForecastSeries, Long> {
+    ForecastSeries save(ForecastSeries series);
 }

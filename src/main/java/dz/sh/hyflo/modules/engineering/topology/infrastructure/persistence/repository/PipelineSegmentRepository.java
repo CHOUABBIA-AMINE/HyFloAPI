@@ -23,4 +23,5 @@ import dz.sh.hyflo.modules.engineering.topology.domain.model.PipelineSegment;
 import org.springframework.data.repository.Repository;
 
 public interface PipelineSegmentRepository extends Repository<PipelineSegment, Long> {
+    boolean existsById(Long id);
 }

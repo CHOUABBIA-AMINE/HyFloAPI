@@ -23,4 +23,5 @@ import dz.sh.hyflo.modules.engineering.topology.domain.model.TopologyNode;
 import org.springframework.data.repository.Repository;
 
 public interface TopologyNodeRepository extends Repository<TopologyNode, Long> {
+    boolean existsById(Long id);
 }

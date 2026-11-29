@@ -23,4 +23,5 @@ import dz.sh.hyflo.modules.engineering.assets.domain.model.Equipment;
 import org.springframework.data.repository.Repository;
 
 public interface EquipmentRepository extends Repository<Equipment, Long> {
+    boolean existsById(Long id);
 }

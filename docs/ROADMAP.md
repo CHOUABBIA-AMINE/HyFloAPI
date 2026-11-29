@@ -5088,3 +5088,20 @@ Status: IN PROGRESS — source implementation submitted for hosted acceptance. T
 Applied the registered allowlist (6 creates, 17 updates, 0 deletes). Boxed 13 reference declarations spanning 14 required BIGINT columns and preserved primitive accessors. Notification source keys remain opaque on the existing column. Added six-kind dispatch through the two Engineering owners and write-transaction admission for ForecastSeries. A cited AnalyticsRun must be the exact succeeded run available by forecast generation. Its two version IDs come from the Analytics owner. The nullable scalar FK restricts update and deletion of cited runs. Existing trace limits and same-owner mappings were preserved.
 
 Added the eight registered acceptance cases and extended the existing Workflow and Operation round trips for byte-exact correlation. Local evidence covers Java source parsing, allowlist, import boundaries, baseline evidence preservation and Git diff checks. Local Java is 21, Maven dependency retrieval was unavailable and Docker was absent. No local Maven, Spring runtime or MySQL result is claimed. Exact implementation-SHA Build must verify the registered tests and artifacts before this task can be accepted. DM-REV-04 remains proposed and requires an executable envelope.
+
+### DM-REV-03 compiler correction — 2026-11-29
+
+Status: IN PROGRESS — CI repair. [HyFloAPI Build #126](https://github.com/CHOUABBIA-AMINE/HyFloAPI/actions/runs/46272771081), attempt 1, failed in Maven compilation on exact SHA `e12f1477d757c9ca25fd547281d7320a2f02d7a7`, parent `fa9702b5d259c108ebf8a9e40032de536965646e`, tree `3daa131182cf2ffe794f4e47339ab190313c3a9c`. The verify log reported eight unresolved calls. The owner repositories extend Spring Data's marker Repository and these methods were missing from their typed interfaces. Surefire, Failsafe and the verified JAR step were not reached.
+
+Corrective commit `fix(data): declare owner repository methods for reference integrity`. Scope is nine updates, zero creates and zero deletes. Append this evidence to `docs/ROADMAP.md` and add one exact method in each of these eight existing owner repositories.
+
+- `src/main/java/dz/sh/hyflo/modules/engineering/topology/infrastructure/persistence/repository/PipelineSystemRepository.java` — `boolean existsById(Long id);`
+- `src/main/java/dz/sh/hyflo/modules/engineering/topology/infrastructure/persistence/repository/PipelineRepository.java` — `boolean existsById(Long id);`
+- `src/main/java/dz/sh/hyflo/modules/engineering/topology/infrastructure/persistence/repository/PipelineSegmentRepository.java` — `boolean existsById(Long id);`
+- `src/main/java/dz/sh/hyflo/modules/engineering/topology/infrastructure/persistence/repository/TopologyNodeRepository.java` — `boolean existsById(Long id);`
+- `src/main/java/dz/sh/hyflo/modules/engineering/assets/infrastructure/persistence/repository/FacilityRepository.java` — `boolean existsById(Long id);`
+- `src/main/java/dz/sh/hyflo/modules/engineering/assets/infrastructure/persistence/repository/EquipmentRepository.java` — `boolean existsById(Long id);`
+- `src/main/java/dz/sh/hyflo/modules/intelligence/analytics/infrastructure/persistence/repository/AnalyticsRunRepository.java` — `Optional<AnalyticsRun> findById(Long id);`
+- `src/main/java/dz/sh/hyflo/modules/operation/planning/infrastructure/persistence/repository/ForecastSeriesRepository.java` — `ForecastSeries save(ForecastSeries series);`
+
+Keep the repository marker base, model mappings, services, transaction boundaries, foreign keys and all tests intact. This correction completes the existing DM-REV-03 owner bindings. Exact-SHA acceptance remains the registered Java 25 Maven clean verify, including all eight named cases, real MySQL 8.4, zero failures/errors/skips and mandatory verification artifacts. Local verification is limited to changed-source parsing, the typed repository signatures, scope and Git diff. Stop after observing CI startup on the corrective commit.
