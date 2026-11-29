@@ -20,7 +20,9 @@
 package dz.sh.hyflo.modules.foundation.infra.infrastructure.persistence.repository;
 
 import dz.sh.hyflo.modules.foundation.infra.domain.model.File;
+import java.util.Optional;
 import org.springframework.data.repository.Repository;
 
 public interface FileRepository extends Repository<File, Long> {
+    Optional<File> findById(Long id);
 }

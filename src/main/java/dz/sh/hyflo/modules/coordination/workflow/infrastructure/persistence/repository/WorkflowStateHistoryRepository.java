@@ -20,7 +20,9 @@
 package dz.sh.hyflo.modules.coordination.workflow.infrastructure.persistence.repository;
 
 import dz.sh.hyflo.modules.coordination.workflow.domain.model.WorkflowStateHistory;
+import java.util.List;
 import org.springframework.data.repository.Repository;
 
 public interface WorkflowStateHistoryRepository extends Repository<WorkflowStateHistory, Long> {
+    List<WorkflowStateHistory> findByWorkflowInstance_IdOrderBySequence(Long id);
 }

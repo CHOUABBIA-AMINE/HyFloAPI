@@ -5315,3 +5315,11 @@ Repository changes are restricted to typed findById for selected exact lookups, 
 Use the existing isolated MySQL 8.4 test patterns with synthetic fixtures, fresh grants and persisted round trips. Run the Java 25 Maven clean verify in HyFloAPI Build on the exact implementation SHA. Require all five tests and existing suites with zero failures, errors or skips and mandatory verification artifacts. No production files, policies, migrations, external routes or numerical execution are selected.
 
 Registration publication: append only to `docs/ROADMAP.md` (0 creates, 1 update, 0 deletes). Commit `docs(roadmap): register DM-REV-06 evidence admission envelope`. Verify parent, tree, paths and append-only scope. Stop after the exact registration SHA's build starts.
+
+### DM-REV-06 implementation submission - 2026-11-29
+
+Status: IN PROGRESS - implementation submitted for exact-SHA hosted acceptance after owner Next. Registration SHA `eae4be0052811a90e257bf44d9b041a206841df4`, parent `3bd40aed5a30b8ea5793be7595d99b14f7e98628`, tree `bda194220fcb9bb59d6346bc814eab280a23803f`. [HyFloAPI Build #135](https://github.com/CHOUABBIA-AMINE/HyFloAPI/actions/runs/46301587843) passed on that registration SHA.
+
+Applied the registered 9 creates and 16 updates. The internal transaction-bound evidence services verify retained files, exact topology membership, consumer references, purpose-specific telemetry qualification, current actor authority on exact Workflow decisions, and Planning, Custody and Simulation input admission. Planning uses the owning plan ID and exact revision number to bind approval while preserving the model's workflow reference ordering. All five registered cases are present in EvidenceAdmissionIT. Fixture cases use persisted synthetic permissions and source records, including legacy drift inputs for guards already enforced by constructors.
+
+Local Java syntax parsing, constructor argument counts, owner repository scope, exact allowlist and append-only preservation were checked. Maven test-compile could not resolve the Spring Boot parent because Maven Central DNS resolution failed. Java 25 compilation and MySQL 8.4 acceptance are pending hosted verification. No acceptance or workflow execution is claimed.

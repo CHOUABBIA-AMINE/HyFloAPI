@@ -20,7 +20,9 @@
 package dz.sh.hyflo.modules.intelligence.simulation.infrastructure.persistence.repository;
 
 import dz.sh.hyflo.modules.intelligence.simulation.domain.model.SimulationInputSnapshot;
+import java.util.Optional;
 import org.springframework.data.repository.Repository;
 
 public interface SimulationInputSnapshotRepository extends Repository<SimulationInputSnapshot, Long> {
+    Optional<SimulationInputSnapshot> findById(Long id);
 }

@@ -20,7 +20,9 @@
 package dz.sh.hyflo.modules.operation.telemetry.infrastructure.persistence.repository;
 
 import dz.sh.hyflo.modules.operation.telemetry.domain.model.TrustedTelemetryReading;
+import java.util.Optional;
 import org.springframework.data.repository.Repository;
 
 public interface TrustedTelemetryReadingRepository extends Repository<TrustedTelemetryReading, Long> {
+    Optional<TrustedTelemetryReading> findById(Long id);
 }

@@ -20,7 +20,9 @@
 package dz.sh.hyflo.modules.operation.planning.infrastructure.persistence.repository;
 
 import dz.sh.hyflo.modules.operation.planning.domain.model.PlanRevision;
+import java.util.Optional;
 import org.springframework.data.repository.Repository;
 
 public interface PlanRevisionRepository extends Repository<PlanRevision, Long> {
+    Optional<PlanRevision> findById(Long id);
 }

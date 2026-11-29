@@ -20,7 +20,9 @@
 package dz.sh.hyflo.modules.engineering.topology.infrastructure.persistence.repository;
 
 import dz.sh.hyflo.modules.engineering.topology.domain.model.TopologyRevision;
+import java.util.Optional;
 import org.springframework.data.repository.Repository;
 
 public interface TopologyRevisionRepository extends Repository<TopologyRevision, Long> {
+    Optional<TopologyRevision> findById(Long id);
 }

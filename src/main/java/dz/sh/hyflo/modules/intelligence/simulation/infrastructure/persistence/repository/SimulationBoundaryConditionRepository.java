@@ -20,7 +20,9 @@
 package dz.sh.hyflo.modules.intelligence.simulation.infrastructure.persistence.repository;
 
 import dz.sh.hyflo.modules.intelligence.simulation.domain.model.SimulationBoundaryCondition;
+import java.util.List;
 import org.springframework.data.repository.Repository;
 
 public interface SimulationBoundaryConditionRepository extends Repository<SimulationBoundaryCondition, Long> {
+    List<SimulationBoundaryCondition> findBySimulationScenarioVersion_IdOrderBySequence(Long id);
 }

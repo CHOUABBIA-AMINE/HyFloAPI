@@ -20,7 +20,9 @@
 package dz.sh.hyflo.modules.intelligence.simulation.infrastructure.persistence.repository;
 
 import dz.sh.hyflo.modules.intelligence.simulation.domain.model.SimulationInputReference;
+import java.util.List;
 import org.springframework.data.repository.Repository;
 
 public interface SimulationInputReferenceRepository extends Repository<SimulationInputReference, Long> {
+    List<SimulationInputReference> findBySimulationInputSnapshot_IdOrderBySequence(Long id);
 }

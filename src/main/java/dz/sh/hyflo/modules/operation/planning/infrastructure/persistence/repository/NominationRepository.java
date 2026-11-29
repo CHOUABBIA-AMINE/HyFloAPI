@@ -20,7 +20,9 @@
 package dz.sh.hyflo.modules.operation.planning.infrastructure.persistence.repository;
 
 import dz.sh.hyflo.modules.operation.planning.domain.model.Nomination;
+import java.util.Optional;
 import org.springframework.data.repository.Repository;
 
 public interface NominationRepository extends Repository<Nomination, Long> {
+    Optional<Nomination> findById(Long id);
 }

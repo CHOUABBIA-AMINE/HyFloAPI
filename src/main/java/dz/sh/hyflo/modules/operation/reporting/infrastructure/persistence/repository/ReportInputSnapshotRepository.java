@@ -20,7 +20,9 @@
 package dz.sh.hyflo.modules.operation.reporting.infrastructure.persistence.repository;
 
 import dz.sh.hyflo.modules.operation.reporting.domain.model.ReportInputSnapshot;
+import java.util.Optional;
 import org.springframework.data.repository.Repository;
 
 public interface ReportInputSnapshotRepository extends Repository<ReportInputSnapshot, Long> {
+    Optional<ReportInputSnapshot> findById(Long id);
 }

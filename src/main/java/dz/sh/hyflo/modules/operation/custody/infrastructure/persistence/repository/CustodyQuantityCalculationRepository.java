@@ -20,7 +20,9 @@
 package dz.sh.hyflo.modules.operation.custody.infrastructure.persistence.repository;
 
 import dz.sh.hyflo.modules.operation.custody.domain.model.CustodyQuantityCalculation;
+import java.util.Optional;
 import org.springframework.data.repository.Repository;
 
 public interface CustodyQuantityCalculationRepository extends Repository<CustodyQuantityCalculation, Long> {
+    Optional<CustodyQuantityCalculation> findById(Long id);
 }

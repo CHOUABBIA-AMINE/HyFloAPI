@@ -20,7 +20,9 @@
 package dz.sh.hyflo.modules.operation.custody.infrastructure.persistence.repository;
 
 import dz.sh.hyflo.modules.operation.custody.domain.model.CustodyMeasurementSnapshot;
+import java.util.Optional;
 import org.springframework.data.repository.Repository;
 
 public interface CustodyMeasurementSnapshotRepository extends Repository<CustodyMeasurementSnapshot, Long> {
+    Optional<CustodyMeasurementSnapshot> findById(Long id);
 }
