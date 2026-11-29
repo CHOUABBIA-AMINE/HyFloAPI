@@ -5397,3 +5397,11 @@ Total: 4 creates, 5 updates, 0 deletes. Repository additions are typed exact-ID 
 Use synthetic fixtures and the existing isolated MySQL 8.4 and real grant patterns. Exact implementation-SHA Java 25 Maven clean verify must execute all five cases and existing suites with zero failures, errors or skips, and retain test, SBOM and verified JAR artifacts. Industrial qualification, production imports and deployments remain separate.
 
 Registration publication: append to `docs/ROADMAP.md` only (0 creates, 1 update, 0 deletes), commit `docs(roadmap): register DM-REV-07 historical safety and risk envelope`. Verify append-only scope, parent, tree and blob. Stop after observing the registration SHA's build startup.
+
+### DM-REV-07 implementation submission - 2026-11-29
+
+Status: IN PROGRESS. Implementation submitted against registration SHA `3f0bda157a7f8decc8e16991400a1df6ac01a731`, parent `83f72d1a58b0dca02e8ba7df743b1425e985b0d7`, tree `907aa6489e7323c91567073c4b849bd9e768a3a5`. [HyFloAPI Build #139](https://github.com/CHOUABBIA-AMINE/HyFloAPI/actions/runs/46309770192) passed on that exact SHA.
+
+Applied the registered scope of four creates and five updates. Documents verifies retained JSON evidence and attributes resolved segment observations by meaning. Incident keeps original values and uncertainty readable while admitting comparison only for qualified values with matching measurement context. Risk preserves separate assessment views and compares only within a verified matrix version and exact assessment lineage. All five registered HistoricalSafetyRiskEvidenceIT methods use isolated MySQL fixtures. No schema or REST contract changes are included.
+
+Local Java syntax, fixture constructor arities, exact file scope and append-only preservation were checked. Local Maven could not resolve the Spring Boot parent because of DNS failure. Hosted Java 25 Maven clean verify and execution of MySQL acceptance cases remain pending. DM-REV-08 remains unselected.

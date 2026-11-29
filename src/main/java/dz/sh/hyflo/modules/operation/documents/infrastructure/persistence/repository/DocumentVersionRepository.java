@@ -20,7 +20,9 @@
 package dz.sh.hyflo.modules.operation.documents.infrastructure.persistence.repository;
 
 import dz.sh.hyflo.modules.operation.documents.domain.model.DocumentVersion;
+import java.util.Optional;
 import org.springframework.data.repository.Repository;
 
 public interface DocumentVersionRepository extends Repository<DocumentVersion, Long> {
+    Optional<DocumentVersion> findById(Long id);
 }

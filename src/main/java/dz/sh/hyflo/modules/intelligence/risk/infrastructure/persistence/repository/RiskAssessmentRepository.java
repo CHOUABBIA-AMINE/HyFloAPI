@@ -20,7 +20,9 @@
 package dz.sh.hyflo.modules.intelligence.risk.infrastructure.persistence.repository;
 
 import dz.sh.hyflo.modules.intelligence.risk.domain.model.RiskAssessment;
+import java.util.Optional;
 import org.springframework.data.repository.Repository;
 
 public interface RiskAssessmentRepository extends Repository<RiskAssessment, Long> {
+    Optional<RiskAssessment> findById(Long id);
 }

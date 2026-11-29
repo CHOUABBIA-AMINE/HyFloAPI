@@ -20,7 +20,9 @@
 package dz.sh.hyflo.modules.safety.incident.infrastructure.persistence.repository;
 
 import dz.sh.hyflo.modules.safety.incident.domain.model.IncidentImpact;
+import java.util.Optional;
 import org.springframework.data.repository.Repository;
 
 public interface IncidentImpactRepository extends Repository<IncidentImpact, Long> {
+    Optional<IncidentImpact> findById(Long id);
 }
