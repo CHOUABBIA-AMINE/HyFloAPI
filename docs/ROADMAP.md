@@ -5185,3 +5185,35 @@ Proposed next registration for issues 15-18: retain the accepted model and add i
 Candidate implementation scope is update-only: `src/test/java/dz/sh/hyflo/EngineeringPersistenceIT.java` for a focused two-network case, `docs/ARCHITECTURE.md` for ownership and relationship semantics, and `docs/ROADMAP.md` for submission evidence. Before implementation, separately register exact fixtures, test name, acceptance and commit message. DM-REV-05 source work is unselected.
 
 Acceptance/preflight publication: append to `docs/ROADMAP.md` only. Commit `docs(roadmap): record DM-REV-04 acceptance and DM-REV-05 preflight`. Validate append-only scope and stop after exact-SHA build startup.
+
+### DM-REV-05 implementation registration - 2026-11-29
+
+Status: IN PROGRESS - implementation envelope registered after owner Next. Source work is gated on this registration's exact-SHA build and a subsequent Next. Baseline `0e78ee86f3cab0905f5c9d12dfe6c9959f10fb14`, parent `af4c72eef42a18b7f2a760946f0bf2b107b80e5a`, tree `832fddd8166c3edfddfff3c4659d7efdae0b6e53`. [HyFloAPI Build #131](https://github.com/CHOUABBIA-AMINE/HyFloAPI/actions/runs/46292505997) passed mandatory verify on the exact baseline. Optional security scan skipped. DM-REV-01 and applicable DM-REV-02/03 contracts remain accepted prerequisites. Use the DM-REV-04 accepted equipment model authority as the baseline.
+
+Registration publication: append only to `docs/ROADMAP.md` (0 creates, 1 update, 0 deletes). Commit `docs(roadmap): register DM-REV-05 synthetic network verification envelope`. Verify append-only scope and stop after exact-SHA CI startup.
+
+#### DM-REV-05 implementation allowlist
+
+Commit `test(engineering): verify generic gas and liquid networks`. 0 creates, 3 updates, 0 deletes.
+
+- `src/test/java/dz/sh/hyflo/EngineeringPersistenceIT.java` - add transactional `roundTripsDistinctGasAndLiquidNetworksUsingSharedModels` using the existing MySQL 8.4 container and EntityManager.
+- `docs/ARCHITECTURE.md` - explain existing physical containment, network association and Product reference semantics. Record ownership and deferred use cases for issues 16-18.
+- `docs/ROADMAP.md` - append implementation submission, registered scope and measured evidence.
+
+#### Registered fixtures and evidence
+
+| Fixture | Topology | Facilities and equipment | Product |
+|---|---|---|---|
+| `REV05_GAS` | Three nodes and two directed edges, S -> M and M -> T. One pipeline and two distinct contiguous segments, one per edge. | Two facilities, a root and its contained child. Persist a PipelineSystemFacility association to the root only and a FacilityProduct association at the child. Install one linked Equipment at the child with canonical EquipmentModel facts. | Persist Reference Product `REV05_GAS_PRODUCT` and use its generated ID consistently at system, pipeline and child facility assignment. |
+| `REV05_LIQUID` | Four nodes and three directed edges, S -> J, J -> E and J -> W. Three pipelines with one segment each, one per edge. | Two independent root facilities with null parentFacility. Associate both with the network, and add FacilityProduct at one of them. Install one unlinked Equipment at the other, with an alternative equipment type and explicit model number and manufacturer fallback. | Persist Reference Product `REV05_LIQUID_PRODUCT` and use its generated ID at system, all three pipelines and the selected facility assignment. |
+
+Use distinct fixture codes with the registered prefixes, actual persisted IDs for tested scalar links and valid synthetic catalog/status rows. Reuse the same production entities and mappings for both fixtures. Supply no production process values, real site data, or phase/flow calculations.
+
+| Exact case | Acceptance |
+|---|---|
+| `EngineeringPersistenceIT.roundTripsDistinctGasAndLiquidNetworksUsingSharedModels` | Flush and clear once both fixtures are persisted. Query connections and pipelines by the exact system IDs and assert four properties for each network: exact directed endpoint pairs and edge/node counts; matching segment IDs and each segment's owning pipeline/system; exact system/pipeline product IDs and facility product membership; exact facility membership, independent parentage and equipment installation with linked canonical or unlinked fallback readback. Assert the Liquid junction has two outgoing edges and all loaded endpoint, segment, facility and product IDs belong to the selected fixture. Confirm the two product IDs and network inventories are distinct. Use an explicit sort or order-independent set assertions. |
+| `EngineeringPersistenceIT.mapsEveryEngineeringTableConstraintAndOwnerRepository` and `EngineeringPersistenceIT.roundTripsSyntheticEngineeringRecords` | Preserve and rerun the existing mapping, owner repository and DM-REV-04 evidence checks. |
+| Scope and ownership | Production Java, schema and workflow paths are excluded. Verify the diff and scan production Java for pilot-site literals driving model behavior. Record that Facility.parentFacility is an optional physical parent per facility and that PipelineSystemFacility supplies many-to-many association across systems/facilities through distinct link rows. Document the single optional product per system/pipeline and multiple FacilityProduct assignments. Scalar IDs retain existing semantics. These fixtures prove persistence portability. |
+| Hosted gate | Exact implementation-SHA HyFloAPI Build with Java 25, Maven clean verify, Surefire and real MySQL 8.4 Failsafe. Require the named cases and zero failures, errors and skips plus mandatory report, SBOM and JAR evidence. |
+
+Topology owns typed-node and survey deferrals, with Engineering providing survey evidence. Assets owns installed-unit data, maintenance plans and spares, with Integrity consulted on condition history. Assets and Engineering own source performance curves, with Simulation as consumer. Reference owns Product identity; Topology and Assets own their assignments. Processing/feed/service links, effective-dated product assignments, batching, composition and property revision contracts remain deferred until a concrete use case selects cardinality and lifecycle. No new entities, classification enums, APIs, migration or operational calibration are selected.
