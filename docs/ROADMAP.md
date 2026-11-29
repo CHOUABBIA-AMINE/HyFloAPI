@@ -1777,7 +1777,7 @@ Owner explicitly selected Option A and continued with Next/continue. This supers
 | DM-C3 | Engineering: topology, assets, party | COMPLETED — Build #107 passed; final review deferred to DM-REV |
 | DM-C4 | Operation: telemetry, monitoring, planning, custody, documents, reporting | COMPLETED — Build #110 passed for persistence |
 | DM-C5 | Safety: alarm, incident, integrity, leakdetection, hse | COMPLETED — Build #113 passed for persistence |
-| DM-C6 | Intelligence: analytics, risk, simulation data contracts only | IN PROGRESS — assessment selected |
+| DM-C6 | Intelligence: analytics, risk, simulation data contracts only | PLANNED — implementation envelope registered |
 | DM-REV | Global ownership, relationships, schema and dependency consistency review | PLANNED — not selected |
 | Vertical development | Usable authorized business workflows through application and REST | PLANNED — after horizontal acceptance |
 | Optimization / production preparation | Separately selected performance, migration and operational readiness | DEFERRED |
@@ -4059,3 +4059,482 @@ Status: IN PROGRESS — owner selected the assessment on 2026-11-29. Dependencie
 Assessment registration scope: update `docs/ROADMAP.md` only. Zero creates and zero deletes. Commit `docs(intelligence): accept C5 and select C6 assessment`.
 
 Next registered stage: after successful exact-SHA CI for this assessment registration, produce the whole-circle C6 class diagrams and register the exact implementation allowlist, owner references, data types, integrity rules, verified physical allocations and synthetic persistence acceptance. Record unresolved cross-circle dispositions for DM-REV. C6 Java implementation follows successful design registration and explicit Next.
+
+### DM-C6 — Intelligence data model and implementation envelope — 2026-11-29
+
+Status: PLANNED — the whole C6 implementation package is registered for explicit Next after the design commit passes CI. Dependencies: accepted C1–C5 and successful C6 assessment registration. Assessment baseline `a6a6fdd1eea5c97300278a54b86ce60aead7c3e6`, parent `7dddc0c903eae8c5dd3070f4092c610bf5622ee9`, tree `6b334ecd1722c7d00bbaebff5a26e70f07c5f412`. [HyFloAPI Build #114 attempt 1](https://github.com/CHOUABBIA-AMINE/HyFloAPI/actions/runs/46244499091) passed the mandatory verify job 141288461313, including Java 25, Maven clean verify, evidence checks and verified JAR upload. The optional security scan was skipped. This accepts the assessment registration and existing baseline.
+
+Current HyFloAPI owns module boundaries and mapping conventions. Historical HyFloAPI `ed68fdb1399c6e78c24909032d1cea58c8d941f8` is primary for business field dispositions. HidraAPI main `d72fc3a7e0b1b3c288e01b731b4bf0032f160410) is complementary. The three Intelligence model packages contain package declarations only. The proposed ranges T_60_01–03 were checked against 887 current Java paths, 604 historical Java paths and all eight historical SQL files, with no identifier collisions found.
+
+Design registration modifies `docs/ROADMAP.md` only. Zero creates and deletes. Commit `docs(intelligence): register C6 data model and implementation envelope`. Implementation commit `feat(intelligence): add initial intelligence data model`.
+
+#### Source dispositions and owner contracts
+
+| Owner | Historical/complementary evidence and retained scope | Owner references and application gates |
+|---|---|---|
+| Analytics | Historical FlowAnomaly type, severity/confidence, explanation and detected time map to Insight. Model name maps to an exact analytical definition version. Reading, segment and topology context are qualified source and subject references. Legacy score scales are unresolved and require source evidence before conversion. Historical FlowForecast actual/adopted/adjusted values, accuracy, supervisor and adjustment remain Planning records. When applicable, retain a reference to the adopting plan revision. Compare Hidra dataset versions/lineage, metric definitions/runs/values, projection runs and insights. Initial scope uses a versioned common analytical definition, run, metric values and insights. Feature stores, model training and a separate readiness subsystem are deferred. | Telemetry qualifies inputs, Engineering owns topology membership, Planning owns adopted forecasts, Safety owns its source evidence, and Infra owns retained files. Analytics must resolve owner source revision and hash/quality before relying on it. An insight is advisory. |
+| Risk | The C5 assessment disposition leaves legacy environmental sensitivity, corrosion index and criticality open for DM-REV with Integrity and HSE. Do not silently translate legacy values into risk ranks. Complementary Hidra RiskRegister, RiskMatrix, RiskMatrixCell, RiskAssessment, evidence, treatment and acceptance records support a small versioned register. Residual assessment preserves its predecessor. Risk records a proposal or decision rationale and retains a Workflow reference for binding decisions. | Engineering owns asset identity and revision, Safety owns incidents, defects and HSE evidence, Assets owns execution of maintenance, and Workflow owns exact approval decisions. Authorization and exact decision/target/revision resolution apply before reliance. No default industrial threshold or automatic risk acceptance. |
+| Simulation | There is no accepted HyFlo C1–C5 simulation persistence slice. Hidra model/version, scenario/assumption, input snapshots, run/results, and validation findings inform the contract. Preserve independent model and scenario revisions, explicit boundary conditions, recorded runs and evidence files. A run retains its input snapshot and engine identity if execution is claimed. A validation finding is separate from a recorded result. Optimization candidates, recommendations and operator decisions are later deliveries. | Engineering owns the published topology revision and snapshot. Telemetry qualifies readings, Planning owns plan revisions, and Reference owns engineering units. Each simulation input manifest must resolve required sources, exact hashes and topology membership before later execution. Persistence adds no numerical engine, engine adapter, runner, industrial qualification or live control. |
+
+#### Mapping and data types
+
+- Each entity has an identity-generated Long id in `F_00`. Ordered fields begin at `F_01`. A question mark marks a nullable column. A colon gives the type of a same-owner lazy to-one association. Use restrictive named and sequential FKs to `F_00`, named sequential UKs in the shown order and no delete cascade. Use the existing immutable-field and typed owner repository conventions. Restrict evidence repositories to their narrow owner surface.
+- IDs are positive Long values, except `correlationId`, which is opaque case-preserving String(160). Cross-owner IDs remain scalar. A suffix At or From/To or a window Start/End is UTC Instant. Revisions, sequence and ranks are positive int. `rowCount` is nonnegative Long. Numeric values are BigDecimal(24,9), with bounds and storage precision checked before persistence. Known confidence and severity values are normalized to [0,1]. Severity of a different scale requires explicit conversion evidence.
+- Business identifiers, stable codes and contract discriminators are uppercase String(64). Titles, methodVersion, engineVersion, sourceRevisionKey, and mediaType are bounded String(160). Source revision keys, engine/method versions and correlations preserve case, and revision-key UK comparisons are case-sensitive. Content and evidence hashes are 64 lowercase SHA-256 hex characters. Narratives, summaries and scenarioPurpose are String(1000). Require nonblank supplied values. Reject negative row counts, zero/negative ranks, malformed hashes and unbounded inputs. Runtime business values such as matrix ratings, methods, metrics and study assumptions remain configurable. The technical code sets in this section constrain the data shape only.
+- Target kinds for subject types are PIPELINE_SYSTEM, PIPELINE, PIPELINE_SEGMENT, TOPOLOGY_NODE, FACILITY and EQUIPMENT. Analytics source kinds include TRUSTED_TELEMETRY, PLAN_REVISION, MONITORING_EVALUATION, TOPOLOGY_REVISION and DOCUMENT_VERSION. Risk evidence kinds include INCIDENT, INTEGRITY_ASSESSMENT, HSE_CASE, TOPOLOGY_REVISION and DOCUMENT_VERSION. Simulation input kinds include TOPOLOGY_REVISION, TRUSTED_TELEMETRY, PLAN_REVISION, INTEGRITY_ASSESSMENT and DOCUMENT_VERSION. For sources with no natural revision, sourceRevisionKey identifies a retained immutable snapshot. The associated evidence file/hash is mandatory. Source kind and ID are interpreted by the owning contract, with scope, time and content verification deferred to use cases.
+- Shared numeric basis fields are explicit where applicable. Pressure basis accepts ABSOLUTE, GAUGE or DIFFERENTIAL. Volume basis accepts ACTUAL or STANDARD. Reference conditions are a complete positive pair, temperature K and pressure Pa absolute, required only for STANDARD volume. Store no implicit unit or conversion. For Simulation boundary kinds PRESSURE, TEMPERATURE, MASS_FLOW and VOLUMETRIC_FLOW, require ABSOLUTE pressure basis for PRESSURE, explicit volume basis for VOLUMETRIC_FLOW and prohibit unrelated basis fields. Absolute pressure and temperature boundary values must be positive, and signed flows are allowed with sign determined by the later input contract. Reference owner verifies metric/unit dimensions and conversions during admission. This persistence slice adds no new unit master.
+- `lifecycleState` is a technical record discriminator for AnalyticsRun and SimulationRun: REQUESTED, RUNNING, SUCCEEDED, FAILED or CANCELLED. REQUESTED has no start or end, RUNNING has start only, SUCCEEDED and FAILED have ordered start/end, CANCELLED has end and may have a start. Failure reason is mandatory only for FAILED. Timestamps cannot predate the request. All timestamps and owner revisions in a dependent evidence record must remain immutable. Completion transactions and operational state transitions are later use cases.
+
+#### Model invariants and deferred controls
+
+- **Analytics.** A dataset version has a strict observation window, valid nonnegative row count, required schema/data hashes, data file and quality summary. Capture is no earlier than the window end. A published version has publication time and actor, with publication at or after capture. Source windows lie inside the dataset window and lineage is unique per source identity/revision. Runs pin a published dataset version and immutable definition version, both available by request time. A metric value or insight requires a successful run. Keep occurrence time for observations and a detection timestamp for insights at or after run start. Unit and stated basis are preserved. Insight subject type and ID are paired, with topology revision required when a subject is present. Subject/evidence admission and Planning adoption verification remain owner gates.
+- **Risk.** Matrix approval pairs actor, time and workflow with an effective interval. Assessments select a cell from a matrix version approved and effective at the assessment time. Cells have unique likelihood/consequence coordinates and rank and rating are data, independent of displayed labels. Risk subject uses the typed Engineering scope and a topology revision when the subject is topology-dependent. BASELINE begins at revision one. RESIDUAL requires a predecessor for the same register, assessment number and subject, with consecutive revision and later time. Model tests cover invalid predecessor membership and cell effective dates. Evidence links and proposed treatment follow the assessment. Decision kinds ACCEPT, REJECT or DEFER require rationale and actor, with workflow mandatory for ACCEPT/REJECT. Decision authority, matrix coverage, revision immutability under concurrent writes and residual comparability across changed methods are later transactional or engineering gates.
+- **Simulation.** Model versions retain specification hash, file and topology revision. Scenario version pins the exact model version, regime STEADY or TRANSIENT, and a named purpose. Scenario assumption provenance and boundary units are mandatory. Effective time is absent for steady boundary records and mandatory for transient records. The unique sequence covers every boundary record. The nullable time key also guards duplicate transient node/quantity/time rows. Duplicate steady node/quantity pairs must be rejected by the later scenario-admission transaction. Input snapshot pins one scenario revision and a manifest hash/file. Its typed topology input must match the scenario model revision's topology ID. A complete manifest must be verified against all declared inputs and file hashes before use. Lifecycle transitions and required manifest completeness are later owner-service gates. Engine code/version are an all-or-none pair and required for RUNNING, SUCCEEDED and FAILED. A result is one immutable file/hash per successful run, recorded no earlier than run end. A validation finding verifies one result at or after its recording time. Findings use PASS, FAIL or INCONCLUSIVE and preserve method/version and evidence. A positive finding in synthetic persistence fixtures establishes neither a functioning solver nor an applicable engineering validation protocol.
+
+#### Exact physical inventory and class diagrams
+
+The three diagrams cover every local entity and association. The owner-contract table above supplies the cross-module relationships carried by scalar IDs.
+
+##### analytics
+
+| Table | Entity | Ordered fields after F_00 | Unique keys |
+|---|---|---|---|
+| T_60_01_01 | AnalyticsDataset | code, title, description?, createdAt, ownerOrganizationUnitId, createdByActorId | code |
+| T_60_01_02 | AnalyticsDatasetVersion | revisionNumber, schemaHash, dataHash, capturedAt, windowStart, windowEnd, rowCount, qualitySummary, publishedAt?, dataFileId, createdByActorId, publishedByActorId?, analyticsDataset:AnalyticsDataset | analyticsDataset + revisionNumber |
+| T_60_01_03 | AnalyticsDatasetSource | sequence, sourceKind, sourceRevisionKey, evidenceHash, observedFrom, observedTo, sourceRecordId, evidenceFileId, analyticsDatasetVersion:AnalyticsDatasetVersion | analyticsDatasetVersion + sequence; analyticsDatasetVersion + sourceKind + sourceRecordId + sourceRevisionKey |
+| T_60_01_04 | AnalyticsDefinition | code, title, description?, analysisKind, createdAt, ownerOrganizationUnitId, createdByActorId | code |
+| T_60_01_05 | AnalyticsDefinitionVersion | revisionNumber, methodCode, methodVersion, contentHash, createdAt, definitionFileId, createdByActorId, analyticsDefinition:AnalyticsDefinition | analyticsDefinition + revisionNumber |
+| T_60_01_06 | AnalyticsRun | runNumber, lifecycleState, requestedAt, startedAt?, endedAt?, failureReason?, correlationId, requestedByActorId, analyticsDefinitionVersion:AnalyticsDefinitionVersion, analyticsDatasetVersion:AnalyticsDatasetVersion | runNumber |
+| T_60_01_07 | AnalyticsMetricValue | sequence, observedAt, metricCode, numericValue, pressureBasis?, volumeBasis?, referenceTemperatureK?, referencePressurePaAbsolute?, measurementUnitId, analyticsRun:AnalyticsRun | analyticsRun + sequence |
+| T_60_01_08 | AnalyticsInsight | sequence, insightTypeCode, title, explanation, severityScore?, confidenceScore?, detectedAt, limitations?, evidenceHash, subjectTypeCode?, evidenceFileId, subjectId?, topologyRevisionId?, adoptedPlanRevisionId?, analyticsRun:AnalyticsRun | analyticsRun + sequence |
+
+```mermaid
+classDiagram
+direction TB
+class AnalyticsDataset {
+    Long id
+    String code
+    String title
+    String description
+    Instant createdAt
+    Long ownerOrganizationUnitId
+    Long createdByActorId
+}
+class AnalyticsDatasetVersion {
+    Long id
+    int revisionNumber
+    String schemaHash
+    String dataHash
+    Instant capturedAt
+    Instant windowStart
+    Instant windowEnd
+    Long rowCount
+    String qualitySummary
+    Instant publishedAt
+    Long dataFileId
+    Long createdByActorId
+    Long publishedByActorId
+}
+class AnalyticsDatasetSource {
+    Long id
+    int sequence
+    String sourceKind
+    String sourceRevisionKey
+    String evidenceHash
+    Instant observedFrom
+    Instant observedTo
+    Long sourceRecordId
+    Long evidenceFileId
+}
+class AnalyticsDefinition {
+    Long id
+    String code
+    String title
+    String description
+    String analysisKind
+    Instant createdAt
+    Long ownerOrganizationUnitId
+    Long createdByActorId
+}
+class AnalyticsDefinitionVersion {
+    Long id
+    int revisionNumber
+    String methodCode
+    String methodVersion
+    String contentHash
+    Instant createdAt
+    Long definitionFileId
+    Long createdByActorId
+}
+class AnalyticsRun {
+    Long id
+    String runNumber
+    String lifecycleState
+    Instant requestedAt
+    Instant startedAt
+    Instant endedAt
+    String failureReason
+    String correlationId
+    Long requestedByActorId
+}
+class AnalyticsMetricValue {
+    Long id
+    int sequence
+    Instant observedAt
+    String metricCode
+    BigDecimal numericValue
+    String pressureBasis
+    String volumeBasis
+    BigDecimal referenceTemperatureK
+    BigDecimal referencePressurePaAbsolute
+    Long measurementUnitId
+}
+class AnalyticsInsight {
+    Long id
+    int sequence
+    String insightTypeCode
+    String title
+    String explanation
+    BigDecimal severityScore
+    BigDecimal confidenceScore
+    Instant detectedAt
+    String limitations
+    String evidenceHash
+    String subjectTypeCode
+    Long evidenceFileId
+    Long subjectId
+    Long topologyRevisionId
+    Long adoptedPlanRevisionId
+}
+AnalyticsDatasetVersion "0..*" --> "1" AnalyticsDataset : analyticsDataset
+AnalyticsDatasetSource "0..*" --> "1" AnalyticsDatasetVersion : analyticsDatasetVersion
+AnalyticsDefinitionVersion "0..*" --> "1" AnalyticsDefinition : analyticsDefinition
+AnalyticsRun "0..*" --> "1" AnalyticsDefinitionVersion : analyticsDefinitionVersion
+AnalyticsRun "0..*" --> "1" AnalyticsDatasetVersion : analyticsDatasetVersion
+AnalyticsMetricValue "0..*" --> "1" AnalyticsRun : analyticsRun
+AnalyticsInsight "0..*" --> "1" AnalyticsRun : analyticsRun
+```
+
+##### risk
+
+| Table | Entity | Ordered fields after F_00 | Unique keys |
+|---|---|---|---|
+| T_60_02_01 | RiskRegister | code, title, description?, createdAt, ownerOrganizationUnitId, createdByActorId | code |
+| T_60_02_02 | RiskMatrix | code, title, description?, createdAt, ownerOrganizationUnitId, createdByActorId | code |
+| T_60_02_03 | RiskMatrixVersion | revisionNumber, methodCode, methodVersion, definitionHash, effectiveFrom, effectiveTo?, approvedAt?, definitionFileId, createdByActorId, approvedByActorId?, workflowInstanceId?, riskMatrix:RiskMatrix | riskMatrix + revisionNumber |
+| T_60_02_04 | RiskMatrixCell | likelihoodRank, consequenceRank, ratingCode, priorityRank, criteria, riskMatrixVersion:RiskMatrixVersion | riskMatrixVersion + likelihoodRank + consequenceRank |
+| T_60_02_05 | RiskAssessment | assessmentNumber, revisionNumber, assessmentKind, subjectTypeCode, assessedAt, rationale, subjectId, topologyRevisionId?, assessedByActorId, riskRegister:RiskRegister, riskMatrixCell:RiskMatrixCell, previousRiskAssessment?:RiskAssessment | riskRegister + assessmentNumber + revisionNumber |
+| T_60_02_06 | RiskEvidenceLink | sequence, sourceKind, sourceRevisionKey, evidenceHash, linkedAt, sourceRecordId, evidenceFileId, linkedByActorId, riskAssessment:RiskAssessment | riskAssessment + sequence; riskAssessment + sourceKind + sourceRecordId + sourceRevisionKey |
+| T_60_02_07 | RiskTreatmentAction | sequence, actionSummary, proposedAt, dueAt?, proposedByActorId, responsibleOrganizationUnitId, maintenanceWorkOrderId?, riskAssessment:RiskAssessment | riskAssessment + sequence |
+| T_60_02_08 | RiskDecision | sequence, decisionKind, rationale, decidedAt, decidedByActorId, workflowInstanceId?, riskAssessment:RiskAssessment | riskAssessment + sequence |
+
+```mermaid
+classDiagram
+direction TB
+class RiskRegister {
+    Long id
+    String code
+    String title
+    String description
+    Instant createdAt
+    Long ownerOrganizationUnitId
+    Long createdByActorId
+}
+class RiskMatrix {
+    Long id
+    String code
+    String title
+    String description
+    Instant createdAt
+    Long ownerOrganizationUnitId
+    Long createdByActorId
+}
+class RiskMatrixVersion {
+    Long id
+    int revisionNumber
+    String methodCode
+    String methodVersion
+    String definitionHash
+    Instant effectiveFrom
+    Instant effectiveTo
+    Instant approvedAt
+    Long definitionFileId
+    Long createdByActorId
+    Long approvedByActorId
+    Long workflowInstanceId
+}
+class RiskMatrixCell {
+    Long id
+    int likelihoodRank
+    int consequenceRank
+    String ratingCode
+    int priorityRank
+    String criteria
+}
+class RiskAssessment {
+    Long id
+    String assessmentNumber
+    int revisionNumber
+    String assessmentKind
+    String subjectTypeCode
+    Instant assessedAt
+    String rationale
+    Long subjectId
+    Long topologyRevisionId
+    Long assessedByActorId
+}
+class RiskEvidenceLink {
+    Long id
+    int sequence
+    String sourceKind
+    String sourceRevisionKey
+    String evidenceHash
+    Instant linkedAt
+    Long sourceRecordId
+    Long evidenceFileId
+    Long linkedByActorId
+}
+class RiskTreatmentAction {
+    Long id
+    int sequence
+    String actionSummary
+    Instant proposedAt
+    Instant dueAt
+    Long proposedByActorId
+    Long responsibleOrganizationUnitId
+    Long maintenanceWorkOrderId
+}
+class RiskDecision {
+    Long id
+    int sequence
+    String decisionKind
+    String rationale
+    Instant decidedAt
+    Long decidedByActorId
+    Long workflowInstanceId
+}
+RiskMatrixVersion "0..*" --> "1" RiskMatrix : riskMatrix
+RiskMatrixCell "0..*" --> "1" RiskMatrixVersion : riskMatrixVersion
+RiskAssessment "0..*" --> "1" RiskRegister : riskRegister
+RiskAssessment "0..*" --> "1" RiskMatrixCell : riskMatrixCell
+RiskAssessment "0..*" --> "0..1" RiskAssessment : previousRiskAssessment
+RiskEvidenceLink "0..*" --> "1" RiskAssessment : riskAssessment
+RiskTreatmentAction "0..*" --> "1" RiskAssessment : riskAssessment
+RiskDecision "0..*" --> "1" RiskAssessment : riskAssessment
+```
+
+##### simulation
+
+| Table | Entity | Ordered fields after F_00 | Unique keys |
+|---|---|---|---|
+| T_60_03_01 | SimulationModel | code, title, description?, createdAt, ownerOrganizationUnitId, createdByActorId | code |
+| T_60_03_02 | SimulationModelVersion | revisionNumber, specificationHash, declaredAt, topologyRevisionId, specificationFileId, declaredByActorId, simulationModel:SimulationModel | simulationModel + revisionNumber |
+| T_60_03_03 | SimulationScenario | code, title, description?, createdAt, ownerOrganizationUnitId, createdByActorId | code |
+| T_60_03_04 | SimulationScenarioVersion | revisionNumber, regime, scenarioPurpose, declaredAt, simulationScenario:SimulationScenario, simulationModelVersion:SimulationModelVersion | simulationScenario + revisionNumber |
+| T_60_03_05 | SimulationScenarioAssumption | sequence, assumptionCode, statement, justification, recordedAt, recordedByActorId, evidenceFileId?, simulationScenarioVersion:SimulationScenarioVersion | simulationScenarioVersion + sequence; simulationScenarioVersion + assumptionCode |
+| T_60_03_06 | SimulationBoundaryCondition | sequence, quantityCode, value, effectiveAt?, pressureBasis?, volumeBasis?, referenceTemperatureK?, referencePressurePaAbsolute?, topologyNodeId, measurementUnitId, simulationScenarioVersion:SimulationScenarioVersion | simulationScenarioVersion + sequence; simulationScenarioVersion + topologyNodeId + quantityCode + effectiveAt |
+| T_60_03_07 | SimulationInputSnapshot | snapshotNumber, manifestHash, capturedAt, manifestFileId, capturedByActorId, simulationScenarioVersion:SimulationScenarioVersion | snapshotNumber |
+| T_60_03_08 | SimulationInputReference | sequence, sourceKind, sourceRevisionKey, evidenceHash, sourceRecordId, evidenceFileId, simulationInputSnapshot:SimulationInputSnapshot | simulationInputSnapshot + sequence; simulationInputSnapshot + sourceKind + sourceRecordId + sourceRevisionKey |
+| T_60_03_09 | SimulationRun | runNumber, lifecycleState, requestedAt, startedAt?, endedAt?, failureReason?, correlationId, engineCode?, engineVersion?, requestedByActorId, simulationInputSnapshot:SimulationInputSnapshot | runNumber |
+| T_60_03_10 | SimulationResult | resultHash, mediaType, recordedAt, limitations?, resultFileId, recordedByActorId, simulationRun:SimulationRun | simulationRun |
+| T_60_03_11 | SimulationValidationFinding | sequence, validationMethod, methodVersion, outcomeCode, explanation, verifiedAt, evidenceHash, evidenceFileId, verifiedByActorId, simulationResult:SimulationResult | simulationResult + sequence |
+
+```mermaid
+classDiagram
+direction TB
+class SimulationModel {
+    Long id
+    String code
+    String title
+    String description
+    Instant createdAt
+    Long ownerOrganizationUnitId
+    Long createdByActorId
+}
+class SimulationModelVersion {
+    Long id
+    int revisionNumber
+    String specificationHash
+    Instant declaredAt
+    Long topologyRevisionId
+    Long specificationFileId
+    Long declaredByActorId
+}
+class SimulationScenario {
+    Long id
+    String code
+    String title
+    String description
+    Instant createdAt
+    Long ownerOrganizationUnitId
+    Long createdByActorId
+}
+class SimulationScenarioVersion {
+    Long id
+    int revisionNumber
+    String regime
+    String scenarioPurpose
+    Instant declaredAt
+}
+class SimulationScenarioAssumption {
+    Long id
+    int sequence
+    String assumptionCode
+    String statement
+    String justification
+    Instant recordedAt
+    Long recordedByActorId
+    Long evidenceFileId
+}
+class SimulationBoundaryCondition {
+    Long id
+    int sequence
+    String quantityCode
+    BigDecimal value
+    Instant effectiveAt
+    String pressureBasis
+    String volumeBasis
+    BigDecimal referenceTemperatureK
+    BigDecimal referencePressurePaAbsolute
+    Long topologyNodeId
+    Long measurementUnitId
+}
+class SimulationInputSnapshot {
+    Long id
+    String snapshotNumber
+    String manifestHash
+    Instant capturedAt
+    Long manifestFileId
+    Long capturedByActorId
+}
+class SimulationInputReference {
+    Long id
+    int sequence
+    String sourceKind
+    String sourceRevisionKey
+    String evidenceHash
+    Long sourceRecordId
+    Long evidenceFileId
+}
+class SimulationRun {
+    Long id
+    String runNumber
+    String lifecycleState
+    Instant requestedAt
+    Instant startedAt
+    Instant endedAt
+    String failureReason
+    String correlationId
+    String engineCode
+    String engineVersion
+    Long requestedByActorId
+}
+class SimulationResult {
+    Long id
+    String resultHash
+    String mediaType
+    Instant recordedAt
+    String limitations
+    Long resultFileId
+    Long recordedByActorId
+}
+class SimulationValidationFinding {
+    Long id
+    int sequence
+    String validationMethod
+    String methodVersion
+    String outcomeCode
+    String explanation
+    Instant verifiedAt
+    String evidenceHash
+    Long evidenceFileId
+    Long verifiedByActorId
+}
+SimulationModelVersion "0..*" --> "1" SimulationModel : simulationModel
+SimulationScenarioVersion "0..*" --> "1" SimulationScenario : simulationScenario
+SimulationScenarioVersion "0..*" --> "1" SimulationModelVersion : simulationModelVersion
+SimulationScenarioAssumption "0..*" --> "1" SimulationScenarioVersion : simulationScenarioVersion
+SimulationBoundaryCondition "0..*" --> "1" SimulationScenarioVersion : simulationScenarioVersion
+SimulationInputSnapshot "0..*" --> "1" SimulationScenarioVersion : simulationScenarioVersion
+SimulationInputReference "0..*" --> "1" SimulationInputSnapshot : simulationInputSnapshot
+SimulationRun "0..*" --> "1" SimulationInputSnapshot : simulationInputSnapshot
+SimulationResult "0..1" --> "1" SimulationRun : simulationRun
+SimulationValidationFinding "0..*" --> "1" SimulationResult : simulationResult
+```
+
+#### Exact implementation allowlist
+
+Create (56):
+
+- `src/main/java/dz/sh/hyflo/modules/intelligence/analytics/domain/model/AnalyticsDataset.java`
+- `src/main/java/dz/sh/hyflo/modules/intelligence/analytics/infrastructure/persistence/repository/AnalyticsDatasetRepository.java`
+- `src/main/java/dz/sh/hyflo/modules/intelligence/analytics/domain/model/AnalyticsDatasetVersion.java`
+- `src/main/java/dz/sh/hyflo/modules/intelligence/analytics/infrastructure/persistence/repository/AnalyticsDatasetVersionRepository.java`
+- `src/main/java/dz/sh/hyflo/modules/intelligence/analytics/domain/model/AnalyticsDatasetSource.java`
+- `src/main/java/dz/sh/hyflo/modules/intelligence/analytics/infrastructure/persistence/repository/AnalyticsDatasetSourceRepository.java`
+- `src/main/java/dz/sh/hyflo/modules/intelligence/analytics/domain/model/AnalyticsDefinition.java`
+- `src/main/java/dz/sh/hyflo/modules/intelligence/analytics/infrastructure/persistence/repository/AnalyticsDefinitionRepository.java`
+- `src/main/java/dz/sh/hyflo/modules/intelligence/analytics/domain/model/AnalyticsDefinitionVersion.java`
+- `src/main/java/dz/sh/hyflo/modules/intelligence/analytics/infrastructure/persistence/repository/AnalyticsDefinitionVersionRepository.java`
+- `src/main/java/dz/sh/hyflo/modules/intelligence/analytics/domain/model/AnalyticsRun.java`
+- `src/main/java/dz/sh/hyflo/modules/intelligence/analytics/infrastructure/persistence/repository/AnalyticsRunRepository.java`
+- `src/main/java/dz/sh/hyflo/modules/intelligence/analytics/domain/model/AnalyticsMetricValue.java`
+- `src/main/java/dz/sh/hyflo/modules/intelligence/analytics/infrastructure/persistence/repository/AnalyticsMetricValueRepository.java`
+- `src/main/java/dz/sh/hyflo/modules/intelligence/analytics/domain/model/AnalyticsInsight.java`
+- `src/main/java/dz/sh/hyflo/modules/intelligence/analytics/infrastructure/persistence/repository/AnalyticsInsightRepository.java`
+- `src/main/java/dz/sh/hyflo/modules/intelligence/risk/domain/model/RiskRegister.java`
+- `src/main/java/dz/sh/hyflo/modules/intelligence/risk/infrastructure/persistence/repository/RiskRegisterRepository.java`
+- `src/main/java/dz/sh/hyflo/modules/intelligence/risk/domain/model/RiskMatrix.java`
+- `src/main/java/dz/sh/hyflo/modules/intelligence/risk/infrastructure/persistence/repository/RiskMatrixRepository.java`
+- `src/main/java/dz/sh/hyflo/modules/intelligence/risk/domain/model/RiskMatrixVersion.java`
+- `src/main/java/dz/sh/hyflo/modules/intelligence/risk/infrastructure/persistence/repository/RiskMatrixVersionRepository.java`
+- `src/main/java/dz/sh/hyflo/modules/intelligence/risk/domain/model/RiskMatrixCell.java`
+- `src/main/java/dz/sh/hyflo/modules/intelligence/risk/infrastructure/persistence/repository/RiskMatrixCellRepository.java`
+- `src/main/java/dz/sh/hyflo/modules/intelligence/risk/domain/model/RiskAssessment.java`
+- `src/main/java/dz/sh/hyflo/modules/intelligence/risk/infrastructure/persistence/repository/RiskAssessmentRepository.java`
+- `src/main/java/dz/sh/hyflo/modules/intelligence/risk/domain/model/RiskEvidenceLink.java`
+- `src/main/java/dz/sh/hyflo/modules/intelligence/risk/infrastructure/persistence/repository/RiskEvidenceLinkRepository.java`
+- `src/main/java/dz/sh/hyflo/modules/intelligence/risk/domain/model/RiskTreatmentAction.java`
+- `src/main/java/dz/sh/hyflo/modules/intelligence/risk/infrastructure/persistence/repository/RiskTreatmentActionRepository.java`
+- `src/main/java/dz/sh/hyflo/modules/intelligence/risk/domain/model/RiskDecision.java`
+- `src/main/java/dz/sh/hyflo/modules/intelligence/risk/infrastructure/persistence/repository/RiskDecisionRepository.java`
+- `src/main/java/dz/sh/hyflo/modules/intelligence/simulation/domain/model/SimulationModel.java`
+- `src/main/java/dz/sh/hyflo/modules/intelligence/simulation/infrastructure/persistence/repository/SimulationModelRepository.java`
+- `src/main/java/dz/sh/hyflo/modules/intelligence/simulation/domain/model/SimulationModelVersion.java`
+- `src/main/java/dz/sh/hyflo/modules/intelligence/simulation/infrastructure/persistence/repository/SimulationModelVersionRepository.java`
+- `src/main/java/dz/sh/hyflo/modules/intelligence/simulation/domain/model/SimulationScenario.java`
+- `src/main/java/dz/sh/hyflo/modules/intelligence/simulation/infrastructure/persistence/repository/SimulationScenarioRepository.java`
+- `src/main/java/dz/sh/hyflo/modules/intelligence/simulation/domain/model/SimulationScenarioVersion.java`
+- `src/main/java/dz/sh/hyflo/modules/intelligence/simulation/infrastructure/persistence/repository/SimulationScenarioVersionRepository.java`
+- `src/main/java/dz/sh/hyflo/modules/intelligence/simulation/domain/model/SimulationScenarioAssumption.java`
+- `src/main/java/dz/sh/hyflo/modules/intelligence/simulation/infrastructure/persistence/repository/SimulationScenarioAssumptionRepository.java`
+- `src/main/java/dz/sh/hyflo/modules/intelligence/simulation/domain/model/SimulationBoundaryCondition.java`
+- `src/main/java/dz/sh/hyflo/modules/intelligence/simulation/infrastructure/persistence/repository/SimulationBoundaryConditionRepository.java`
+- `src/main/java/dz/sh/hyflo/modules/intelligence/simulation/domain/model/SimulationInputSnapshot.java`
+- `src/main/java/dz/sh/hyflo/modules/intelligence/simulation/infrastructure/persistence/repository/SimulationInputSnapshotRepository.java`
+- `src/main/java/dz/sh/hyflo/modules/intelligence/simulation/domain/model/SimulationInputReference.java`
+- `src/main/java/dz/sh/hyflo/modules/intelligence/simulation/infrastructure/persistence/repository/SimulationInputReferenceRepository.java`
+- `src/main/java/dz/sh/hyflo/modules/intelligence/simulation/domain/model/SimulationRun.java`
+- `src/main/java/dz/sh/hyflo/modules/intelligence/simulation/infrastructure/persistence/repository/SimulationRunRepository.java`
+- `src/main/java/dz/sh/hyflo/modules/intelligence/simulation/domain/model/SimulationResult.java`
+- `src/main/java/dz/sh/hyflo/modules/intelligence/simulation/infrastructure/persistence/repository/SimulationResultRepository.java`
+- `src/main/java/dz/sh/hyflo/modules/intelligence/simulation/domain/model/SimulationValidationFinding.java`
+- `src/main/java/dz/sh/hyflo/modules/intelligence/simulation/infrastructure/persistence/repository/SimulationValidationFindingRepository.java`
+- `src/test/java/dz/sh/hyflo/IntelligenceModelTest.java`
+- `src/test/java/dz/sh/hyflo/IntelligencePersistenceIT.java`
+
+Update (2):
+
+- `docs/ARCHITECTURE.md` — record the implemented physical inventory and owner boundaries.
+- `docs/ROADMAP.md` — record implementation submission and preserve acceptance evidence.
+
+Delete: none. Total 56 creates, two updates and zero deletes. Each entity has one typed owner repository. Preserve C1–C5 mappings, tests and configuration.
+
+#### Acceptance and review
+
+1. Validate allowlist, Java packages, physical IDs, same-owner relationships, named constraints and no dependency changes. Model tests cover incomplete publication, invalid source, target or lifecycle shapes, lineage/window bounds, version and subject membership, risk cell effective dates and decision evidence, pressure and volume basis pairs, steady/transient timestamps, snapshot topology agreement, run lifecycle and result/validation ownership.
+2. Under MySQL 8.4 Testcontainers on a fresh isolated schema, attest all 27 entity mappings and 27 typed repositories, ordered columns, nullable types, numeric precision, named UKs/FKs and repository discovery. Round-trip one complete synthetic graph per owner: dataset lineage and analytics run, matrix and decision provenance, scenario, model and snapshot inputs plus a recorded synthetic result and its validation finding. In isolated transactions show duplicate version/cell/input coordinates and dangling same-owner references are rejected. Confirm case-sensitive revision keys and preserve C1–C5 tests. Validate synthetic fixtures as storage evidence only.
+3. Require exact implementation-SHA HyFloAPI Build with Java 25 Maven clean verify, executed Surefire and Failsafe suites with zero failures, errors or skips, retained verification reports/SBOM and verified JAR. No REST APIs, production data, seed, migration, numerical solver implementation or live operation is in this package.
+4. DM-REV retains C1–C5 findings and adds C6 metric identity and basis semantics, catalog and correlation alignment, owner source resolution, topology/content retrievability, Risk matrix methods and residual comparability, and scenario completeness. Do not apply global changes in the C6 slice.
+
+Next registered stage: implement the entire C6 horizontal persistence package on explicit Next after the design registration CI passes. DM-REV follows exact-SHA acceptance of C6.
