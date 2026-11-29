@@ -1777,7 +1777,7 @@ Owner explicitly selected Option A and continued with Next/continue. This supers
 | DM-C3 | Engineering: topology, assets, party | COMPLETED — Build #107 passed; final review deferred to DM-REV |
 | DM-C4 | Operation: telemetry, monitoring, planning, custody, documents, reporting | COMPLETED — Build #110 passed for persistence |
 | DM-C5 | Safety: alarm, incident, integrity, leakdetection, hse | COMPLETED — Build #113 passed for persistence |
-| DM-C6 | Intelligence: analytics, risk, simulation data contracts only | IN PROGRESS — implementation submitted for hosted acceptance |
+| DM-C6 | Intelligence: analytics, risk, simulation data contracts only | COMPLETED — Build #116 passed for persistence |
 | DM-REV | Global ownership, relationships, schema and dependency consistency review | PLANNED — not selected |
 | Vertical development | Usable authorized business workflows through application and REST | PLANNED — after horizontal acceptance |
 | Optimization / production preparation | Separately selected performance, migration and operational readiness | DEFERRED |
@@ -4546,3 +4546,11 @@ Status: IN PROGRESS — implemented the registered Intelligence persistence pack
 Scope: 56 creates (27 entities, 27 typed owner repositories and two Intelligence test classes), two documentation updates, and zero deletes. Analytics contributes eight entities, Risk eight and Simulation eleven. Static checks matched ordered physical columns, types and nullability, named constraint declarations, typed repositories and the exact allowed creation paths. Source revision keys retain case-sensitive storage. Cross-owner links retain scalar IDs and hashes with validation by their owners reserved for application use cases.
 
 Focused local compilation of all new source and tests used Eclipse Compiler, Java 21 and the pinned repository dependency versions. All four Intelligence model tests passed in JUnit. Hosted Java 25 Maven clean verify and real MySQL 8.4 integration execution remain the acceptance gate. The Simulation model stores scenarios and recorded evidence. Solver execution, source admission, engineering validation and actual decisions require separately authorized workflows. DM-REV remains the next registered stage after C6 acceptance.
+
+### DM-C6 acceptance — 2026-11-29
+
+Status: COMPLETED for the registered horizontal Intelligence persistence scope. Implementation SHA `0ab8ae3d81057b155b940457c90d463b1d9189e4`, parent `2103d7f7455a4acde32dcbb58aca8f958503deb8`, tree `7f51b4c53912405ddd90ca9e194e0564cbf68494`. [HyFloAPI Build #116 attempt 1](https://github.com/CHOUABBIA-AMINE/HyFloAPI/actions/runs/46246652274) completed successfully. Verify job 141295205870 passed Java 25, Maven clean verify, required test and SBOM checks, and verified JAR upload. The retained verification archive matched the published SHA-256. Surefire executed 37 unit tests including four Intelligence model tests, and Failsafe executed 51 MySQL 8.4 integration tests including four Intelligence persistence tests. Both suites had zero failures, errors or skips. The optional security scan was skipped.
+
+Scope: 56 creates, two documentation updates, and zero deletes. HyFloAPI has 224 business entities across C1–C6. Acceptance covers initial persistence with synthetic data. Cross-owner qualification, numerical execution and operational authority remain governed by their registered application and engineering gates.
+
+Acceptance registration scope: update `docs/ROADMAP.md` only. Zero creates and deletes. Commit `docs(intelligence): record C6 persistence acceptance`. DM-REV is eligible for explicit Next.
