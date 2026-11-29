@@ -4889,3 +4889,79 @@ DM-REV-02: BLOCKED for implementation — explicitly requested by the owner (Nex
 The earlier candidate paths and commit message remain proposals; no implementation allowlist has been silently expanded. Before implementation, confirm the above shared ownership and semantic contracts, preservation mechanism for existing named Telemetry FKs and the compatible publication boundary for Engineering target kinds. Register the exact final create/update/delete paths and acceptance, including all impacted model/fixture references, wrong domain, missing basis/conditions, equal bar/Pa, rejected unsupported targets, named FK preservation and fresh MySQL 8.4 validation. No seed rows, production migration, solver, new REST operations or deployment.
 
 This acceptance/preflight changes only `docs/ROADMAP.md` (0 creates, 1 update, 0 deletes), appending to the existing historical record. Commit: `docs(roadmap): record DM-REV-01 acceptance and DM-REV-02 preflight`. Source inspection and append-only/path checks are the local evidence for this documentation submission; no new local Java/MySQL execution is claimed. Mandatory HyFloAPI Build on the resulting SHA remains pending. Stop after CI creation/start; do not select DM-REV-03.
+
+
+### DM-REV-02 consolidated owner approval and implementation registration — 2026-11-29
+
+Status: IN PROGRESS — owner approved D01–D09 and explicitly selected Next. This single approval/registration commit removes the design-approval blocker in the preceding preflight. No second approval is needed. Baseline `d43aac4451351ce9ce48c47f4c70b287a5a3cae9`, parent `f44029c6872b8cd2ffe3d059a3cb34aadee0dd60`, tree `58eaa159ed578db6f6439d7cf21bffddeb078021`. [HyFloAPI Build #120](https://github.com/CHOUABBIA-AMINE/HyFloAPI/actions/runs/46255783871) completed successfully on the baseline, including required verification; optional scan skipped. This is not implementation acceptance.
+
+**Approved design.** Reference owns MeasurementDomain, MeasurementUnit, MeasurementMetric and OperationType. D04 expressly supersedes the proposed retention of old table names: OperationType moves from T_40_01_06 to T_10_03_11, MeasurementMetric from T_40_01_07 to T_10_03_12. Product T_10_03_09 and Alloy T_10_03_10 are occupied and unchanged. Keep stable code/Long identity semantics, not a claim of preserved row IDs across a new empty schema. No duplicate old-table mappings. Renumber affected constraints/columns where needed; keep other entity tables unchanged (including gaps in the Telemetry table sequence resulting from the move). Use only a new disposable schema; no in-place rename/backfill, migration, or production reset. Checked current architecture inventory, current code search for both new identifiers and eight SQL files at historical HyFLoAPI-Model `ed68fdb1399c6e78c24909032d1cea58c8d941f8` (data_only, v01, v03 SDR, v03.1, v03, ws_01, hyflo_db, iaas_db; last two read by exact blob). No collision found. Historical Java mapping coverage for these identifiers is not exhaustive in this registration: finish historical Java check before mutating implementation, stop on a genuine collision and record it. No second owner approval for routine implementation details.
+
+**Exact implementation contract.**
+
+- Move both classes and repositories (delete original classes/repositories). Keep catalog code, localized names/descriptions, active/retirement invariants and physical fields F_00–F_08. MeasurementMetric F_09 becomes a nullable local association named measurementDomain, T_10_03_12_FK_01 to T_10_03_08.F_00. Unit/domain remain independent; the same domain admits many units and many distinct metrics. New Reference owner services satisfy existing Foundation repository/service discovery (48 entities; Operation 57; total 224). No general CRUD or seed rows.
+- Preserve TelemetryPoint F_09 as a required immutable Long measurementMetricId. TelemetryReading moves optional immutable Long operationTypeId to F_23 before local associations; F_24–F_27 become pointBinding/batch/slot/qualityFlag, F_28 remains source reading. Preserve the six named restrictive FKs on the reading table (FK_01 for operation type, FK_02–05 for shifted associations, FK_06 for source reading); TelemetryPoint FK_01 points to new metric table. No foreign entity imports. Implement the two scalar physical FKs in TelemetryReferenceConstraints following existing UserEmployeeReferenceConstraint precedent: verify actual table/column, named single-column target and restrictive actions; only create absent keys in dev/update or test/create-drop on empty source tables; default validate fails closed, malformed definitions never silently repaired, test teardown removes managed keys before Hibernate drop. No DDL against an existing populated schema, no production schema migration. This is the approved bounded exception to DM-REV-03 sequencing, not blanket cross-owner FK rollout. Preserve all other existing keys.
+- Register the narrow, framework-independent public contracts foundation.reference.contract.MeasurementReference (immutable scalar measurement descriptor/validation contract, not JPA) and engineering.topology.contract.EngineeringTargetKind (technical discriminator vocabulary, no Java enum catalog, no foreign entities/repositories/application implementations). Owner services use repositories privately; consumers may use these explicitly exported pure contracts in domain checks. No general dependency exception. Engineering owns six existing kinds PIPELINE_SYSTEM, PIPELINE, PIPELINE_SEGMENT, TOPOLOGY_NODE, FACILITY, EQUIPMENT. Replace repeated six-kind predicates in the seven listed Safety/Intelligence models with the same contract, retaining each model's exact nullable/revision requirements, including Risk's stricter topology revision rule. No new target kind, no newly narrowed Planning or Monitoring generic target codes; actual target/revision membership resolution remains DM-REV-03/06.
+- MeasurementReferenceService loads actual persisted metric, unit and domain with read-only owner repository methods. Resolve ID to an immutable descriptor; require positive IDs, matching domain for numeric metric/unit, no physical unit for a nonnumeric metric, active eligibility for new admitted selections; historical lookup does not retire existing evidence. TelemetryPoint retains original numeric/nonnumeric shape guard using the resolved descriptor without storing a duplicated domain ID. For TelemetryReading and numeric consumer creation with a resolved metric, check supplied unit/domain and applicable pressure/volume basis using the descriptor/owner contract; do not claim arbitrary direct repository writes enforce all semantic eligibility. Future protected owner admission paths must call the service in their transaction; no new REST here. For DefectMeasurement retain existing metric ID optionality and required unit. For SimulationBoundaryCondition retain quantityCode technical semantics, explicitly map supported PRESSURE, TEMPERATURE, MASS_FLOW, VOLUMETRIC_FLOW to quantity domains; validate resolved unit domain without changing solver scope or numerical admissibility. ForecastSeries already has scalar operationTypeId; no Java change required; its Reference-owned meaning is recorded, owner resolution deferred until its admission workflow.
+- Five free metricCode consumers (AnalyticsMetricValue, CustodyMeasurementSnapshot, CustodyQualitySample, MonitoringRule, PlanTarget) support canonical Long measurementMetricId for approved/resolved meanings. Retain legacy metricCode only for unqualified historical representations without an established equivalent; require exactly one identity form, never persist a redundant code for the same canonical ID. Do not invent mappings from labels, units, or SYNTHETIC_* fixture strings. New qualified fixture paths use persisted Reference identities and explicit units; legacy test paths remain to prove preservation and do not imply qualified business use. Keep metricCode nullable, add scalar ID before local associations and renumber only affected columns/keys in declaration order. CustodyQualitySample must preserve uniqueness for both alternatives with two named unique keys (period/sampleCode/metricCode and period/sampleCode/measurementMetricId), and reject both/neither identity; AnalyticsMetricValue retains run/sequence uniqueness after shifting the run column. Preserve original values and precision. No newly invented accepted industrial catalog or product-specific field.
+- Reference validates domain/basis in the supported calculation contract: pressure requires explicit ABSOLUTE, GAUGE or DIFFERENTIAL; volume/volumetric flow requires ACTUAL or STANDARD, and STANDARD requires both positive reference temperature K and absolute reference pressure Pa. Basis is prohibited for unrelated/nonphysical quantities; unknown domain semantics do not establish conversion eligibility. Existing persisted bar-absolute reference-condition fields remain bar, explicitly converted to Pa at the contract boundary; Analytics and Simulation remain Pa. Implement exact BigDecimal fixed scale BAR↔PA using 100000 only for supported pressure-unit identities and matching domain, preserve original basis/value/unit, reject unsupported unit conversions and missing/invalid conditions. No gauge-to-absolute, actual-to-standard, gas EOS, calibration or conversion of historical evidence by assumption. Custody observed/corrected values retain distinct units and their original bar reference conditions; no acceptance or correction-method inference.
+- Runtime-configurable catalog rows remain data, not seeded code. Stable supported physical/discriminator codes express executable capability only. No changes to Identity authority, business workflow, generic CRUD, Flyway, security policy, engine, release or deployment. The existing candidate application/contract target path is superseded by the pure exported contract above; two catalog service classes, scalar FK component and unit repository read contract are explicitly added for the approved implementation. No speculative extra scope.
+
+Approval/registration commit: `docs(roadmap): approve and register DM-REV-02 measurement reconciliation`.
+Implementation commit (unchanged): `feat(reference): reconcile shared measurement and operation catalogs`.
+
+#### Exact implementation allowlist — supersedes candidate list
+
+Create (11):
+- `src/main/java/dz/sh/hyflo/modules/foundation/reference/domain/model/MeasurementMetric.java`
+- `src/main/java/dz/sh/hyflo/modules/foundation/reference/infrastructure/persistence/repository/MeasurementMetricRepository.java`
+- `src/main/java/dz/sh/hyflo/modules/foundation/reference/application/service/MeasurementMetricService.java`
+- `src/main/java/dz/sh/hyflo/modules/foundation/reference/domain/model/OperationType.java`
+- `src/main/java/dz/sh/hyflo/modules/foundation/reference/infrastructure/persistence/repository/OperationTypeRepository.java`
+- `src/main/java/dz/sh/hyflo/modules/foundation/reference/application/service/OperationTypeService.java`
+- `src/main/java/dz/sh/hyflo/modules/foundation/reference/contract/MeasurementReference.java`
+- `src/main/java/dz/sh/hyflo/modules/foundation/reference/application/service/MeasurementReferenceService.java`
+- `src/main/java/dz/sh/hyflo/modules/engineering/topology/contract/EngineeringTargetKind.java`
+- `src/main/java/dz/sh/hyflo/modules/operation/telemetry/infrastructure/persistence/TelemetryReferenceConstraints.java`
+- `src/test/java/dz/sh/hyflo/MeasurementReferenceTest.java`
+
+Update (27):
+- `src/main/java/dz/sh/hyflo/modules/foundation/reference/infrastructure/persistence/repository/MeasurementUnitRepository.java`
+- `src/main/java/dz/sh/hyflo/modules/intelligence/analytics/domain/model/AnalyticsMetricValue.java`
+- `src/main/java/dz/sh/hyflo/modules/operation/custody/domain/model/CustodyMeasurementSnapshot.java`
+- `src/main/java/dz/sh/hyflo/modules/operation/custody/domain/model/CustodyQualitySample.java`
+- `src/main/java/dz/sh/hyflo/modules/operation/monitoring/domain/model/MonitoringRule.java`
+- `src/main/java/dz/sh/hyflo/modules/operation/planning/domain/model/PlanTarget.java`
+- `src/main/java/dz/sh/hyflo/modules/operation/telemetry/domain/model/TelemetryPoint.java`
+- `src/main/java/dz/sh/hyflo/modules/operation/telemetry/domain/model/TelemetryReading.java`
+- `src/main/java/dz/sh/hyflo/modules/safety/integrity/domain/model/DefectMeasurement.java`
+- `src/main/java/dz/sh/hyflo/modules/intelligence/simulation/domain/model/SimulationBoundaryCondition.java`
+- `src/main/java/dz/sh/hyflo/modules/intelligence/analytics/domain/model/AnalyticsInsight.java`
+- `src/main/java/dz/sh/hyflo/modules/intelligence/risk/domain/model/RiskAssessment.java`
+- `src/main/java/dz/sh/hyflo/modules/safety/alarm/domain/model/Alarm.java`
+- `src/main/java/dz/sh/hyflo/modules/safety/hse/domain/model/HseCase.java`
+- `src/main/java/dz/sh/hyflo/modules/safety/hse/domain/model/PermitToWork.java`
+- `src/main/java/dz/sh/hyflo/modules/safety/incident/domain/model/Incident.java`
+- `src/main/java/dz/sh/hyflo/modules/safety/incident/domain/model/IncidentImpact.java`
+- `src/test/java/dz/sh/hyflo/HyFloApiIT.java`
+- `src/test/java/dz/sh/hyflo/OperationModelTest.java`
+- `src/test/java/dz/sh/hyflo/OperationPersistenceIT.java`
+- `src/test/java/dz/sh/hyflo/SafetyModelTest.java`
+- `src/test/java/dz/sh/hyflo/SafetyPersistenceIT.java`
+- `src/test/java/dz/sh/hyflo/IntelligenceModelTest.java`
+- `src/test/java/dz/sh/hyflo/IntelligencePersistenceIT.java`
+- `docs/ARCHITECTURE.md`
+- `docs/MODULES.md`
+- `docs/ROADMAP.md`
+
+Delete (4):
+- `src/main/java/dz/sh/hyflo/modules/operation/telemetry/domain/model/MeasurementMetric.java`
+- `src/main/java/dz/sh/hyflo/modules/operation/telemetry/infrastructure/persistence/repository/MeasurementMetricRepository.java`
+- `src/main/java/dz/sh/hyflo/modules/operation/telemetry/domain/model/OperationType.java`
+- `src/main/java/dz/sh/hyflo/modules/operation/telemetry/infrastructure/persistence/repository/OperationTypeRepository.java`
+
+#### Acceptance and execution gate
+
+All files in the allowlist verified present/absent as appropriate at registration. Before source mutation, refresh registration HEAD, exact-SHA CI and historical collision check. Execute one whole DM-REV-02 implementation with the registered message, no new task split. Test Foundation 48 and Operation 57 owner entities, total 224, one typed owner repository per entity and existing service binding. Test local metric/domain FK, both restrictive scalar Telemetry FKs including missing-target rejection and optional operation type, preserved remaining named FKs, sequential columns, no old catalog tables in isolated fresh MySQL 8.4, and no foreign JPA coupling. OperationPersistenceIT must explicitly account for scalar FKs in physical verification rather than dropping the assertion. Test persisted metrics/units and legacy-vs-canonical identity, duplicate custody coordinates for each identity form, matching domain, mismatched unit, numeric/nonnumeric pairing, retired catalog eligibility, 1 bar = 100000 Pa, explicit basis and missing/invalid standard conditions, unchanged source evidence, supported/unsupported Engineering targets and preserved revision invariants. Reuse existing Operation/Safety/Intelligence tests; do not weaken accepted rejection coverage. Run applicable local checks if available and exact-SHA Java 25 Maven clean verify with actual Surefire/Failsafe MySQL, zero failures/errors/skips and required SBOM/JAR evidence. No local Java/MySQL execution is claimed for this registration. DM-REV-03 remains unselected until DM-REV-02 implementation acceptance.
+
+Registration publication scope: only docs/ROADMAP.md, append-only, no source or schema changes. Stop after observing mandatory build creation/start on this registration commit. Next after green registration executes the approved whole implementation; no additional approval cycle.
