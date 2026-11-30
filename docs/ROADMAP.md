@@ -5411,3 +5411,26 @@ Local Java syntax, fixture constructor arities, exact file scope and append-only
 Status: IN PROGRESS. [HyFloAPI Build #140](https://github.com/CHOUABBIA-AMINE/HyFloAPI/actions/runs/46312121946) failed on `8ea616523beb1719421a008dfb80c2b6388daeb3`, parent `3f0bda157a7f8decc8e16991400a1df6ac01a731`, tree `4e5bd5f84aac7458f716d8a44e227cffeda400d0`. Verify job 141500643476 stopped during Java 25 main compilation because the Documents evidence service imported `tools.jackson.core.JsonFactory`, which does not exist in the pinned Jackson version. Unit and MySQL tests were not reached.
 
 Corrective envelope (0 creates, 2 updates, 0 deletes): `src/main/java/dz/sh/hyflo/modules/operation/documents/application/service/HistoricalDocumentEvidenceService.java` and append-only `docs/ROADMAP.md`. Commit `fix(documents): initialize historical evidence parser with Jackson 3`. Configure the existing Jackson 3 mapper builder directly and preserve duplicate-key detection, trailing-token rejection, existing evidence contracts and registered tests. Require exact repair-SHA Java 25 Maven clean verify with all five historical evidence cases and existing test suites, zero failures/errors/skips and mandatory verification artifacts. Stop after the repair build starts. DM-REV-07 acceptance remains pending.
+
+### DM-REV-07 acceptance and DM-REV-08 preflight - 2026-11-30
+
+DM-REV-07: COMPLETED for the registered internal evidence and synthetic persistence scope. Accepted repair SHA `7d9796173559b237d359229eb79815ad6ac75989`, parent `8ea616523beb1719421a008dfb80c2b6388daeb3`, tree `1cd03dd52aa3836492c600eb6b71a112a2a65e6e`. [HyFloAPI Build #141 attempt 1](https://github.com/CHOUABBIA-AMINE/HyFloAPI/actions/runs/46312445241) passed on that SHA. Mandatory verify job 141501711368 ran Java 25 Maven clean verify and published test, JaCoCo, CycloneDX and verified JAR evidence. The optional security scan was skipped.
+
+Verified the SHA-256 digest and ZIP integrity of artifact 15330648378 and inspected its XML reports. Surefire passed 45 tests across 10 suites. Failsafe passed 66 tests across 11 isolated MySQL integration suites. Both reported zero failures, errors and skips. Failsafe also reported zero flakes. All five named HistoricalSafetyRiskEvidenceIT methods passed, covering exact version and owner routing, preservation of unqualified impact evidence, compatible impact basis, verified Risk matrix and lineage, and authorization before disclosure. Verified JAR artifact 15331080844 was published. This acceptance applies to the software and synthetic MySQL 8.4 scope. Operational qualification and cross-version Risk mappings remain deferred.
+
+DM-REV-08 remains PROPOSED for item 14 and final review of all 26 decisions. The accepted source confirms the following diagram-label discrepancies. Each listed source field is an opaque, required, non-updatable `String` with JPA length 160. The earlier class diagrams show `Long correlationId`.
+
+| Circle | Class | Physical column |
+|---|---|---|
+| C4 | TelemetryIngestionBatch | F_01 |
+| C4 | TelemetryReading | F_08 |
+| C4 | MonitoringEvaluation | F_08 |
+| C4 | ReportRequest | F_02 |
+| C5 | Alarm | F_08 |
+| C5 | Incident | F_10 |
+| C5 | LeakCandidate | F_04 |
+| C5 | HseCase | F_06 |
+
+Registration input for DM-REV-08: preserve historical roadmap entries and register how the corrected diagrams and inventories will supersede them. Trace decisions 1–26 to current source and accepted exact-SHA evidence. Reconcile type, nullability, cardinality, keys and owner references, distinguishing scalar references from physical foreign keys. Record each deferred item's owner, rationale and remaining gate. This preflight identifies discrepancies and closure requirements. DM-REV-08 registration and closure are separate stages.
+
+Publication: append to `docs/ROADMAP.md` only (0 creates, 1 update, 0 deletes). Commit `docs(roadmap): record DM-REV-07 acceptance and DM-REV-08 preflight`. Verify append-only scope, parent, tree and blob, then stop after exact-SHA build startup.
