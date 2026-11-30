@@ -5524,3 +5524,25 @@ Status: IN PROGRESS. Registration SHA `9e16dd7d81e7ff8a4fa72c377ecc1e12b64b79fe`
 Implemented the registered three creates and three updates. The push workflow routes verified Markdown-only changes to documentation checks, with full verification for code, mixed or uncertain changes and manual dispatch. The unit/package job builds the candidate and compiled inputs once. Three isolated MySQL jobs use those same inputs, and the aggregate gate requires exact report coverage, successful jobs and combined coverage before releasing verified JAR evidence. See [CI verification](CI-VERIFICATION.md) for exact-SHA dispatch and report layout.
 
 Local checks passed: actionlint, workflow topology and POM XML, Markdown link checks, and routing fixtures for Markdown-only, mixed, unavailable ancestry, initial push, symlink and manual cases. Replay of Build #144 reports accounted for all 45 unit and 66 integration cases via contributions of 28, 22 and 16 integration cases. Missing, duplicate and failed report cases were rejected. Hosted end-to-end Maven/MySQL, merged coverage execution, docs-only and manual full runs, and measured savings remain acceptance gates. Vertical development remains unselected.
+
+### CI-01 full-run verification and documentation-lane probe - 2026-11-30
+
+Status: IN PROGRESS. [Build #147 attempt 1](https://github.com/CHOUABBIA-AMINE/HyFloAPI/actions/runs/46340602316) passed full verification on implementation SHA `502318ec97f489a4dc4e02a8335971d620a18f3b`, parent `9e16dd7d81e7ff8a4fa72c377ecc1e12b64b79fe`, tree `2957d37b2a8750d3020aa2caebf9b407c15e2923`. Route, unit/package, all three simultaneously scheduled integration jobs and aggregate verify succeeded. Documentation and the optional security scan were skipped.
+
+Verified the SHA-256 digest and ZIP integrity of aggregate artifact 15342512228. Its XML cases match the exact 45 unit and 66 integration case identities in Build #144, each exactly once. Shards A, B and C passed 28, 22 and 16 cases respectively, with zero failures, errors, skips or reported flakes. Merged JaCoCo, CycloneDX SBOM, effective POM and dependency tree were present. Verified JAR artifact 15342512240 was published.
+
+| Build #147 timing | Observed duration |
+|---|---:|
+| Run creation to route job start | 3s |
+| Route job | 6s |
+| Unit and package job (Maven step) | 68s (42s) |
+| MySQL A job (shard step) | 266s (255s) |
+| MySQL B job (shard step) | 303s (287s) |
+| MySQL C job (shard step) | 211s (197s) |
+| Aggregate verify job (case accounting and coverage step) | 20s (5s) |
+| Critical path from route start to verify completion | 405s (6m 45s) |
+| Sum of non-skipped job wall durations | 874s (14m 34s) |
+
+The full critical path was 171s shorter than serial #141 (576s, 30%), 381s shorter than #143 (786s, 48%) and 232s shorter than #144 (637s, 36%). Summed job time increased by 237s versus #144. These are observed comparisons for one full sharded push.
+
+This roadmap-only publication is the hosted documentation-lane probe. Scope: zero creates, one append-only update to `docs/ROADMAP.md`, zero deletes. Commit `docs(roadmap): record CI-01 full-run evidence and exercise docs lane`. On its exact SHA require route, documentation and aggregate verify success, unit/package and all integration jobs skipped, and no verified JAR or full reports. Stop after observing the push build start. A subsequent exact-SHA manual full dispatch and acceptance review remain pending. Vertical development remains unselected.
