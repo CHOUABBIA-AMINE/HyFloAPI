@@ -5590,3 +5590,13 @@ Status: IN PROGRESS. [Registration Build #152](https://github.com/CHOUABBIA-AMIN
 Applied the registered one create and five updates. Identity, Telemetry and Planning normalize only expected metadata table names on MySQL mode 1, including referenced tables and retired catalog detection. Existing model names, DDL and constraint rules are preserved. Added the fresh lowercase-metadata dev startup and negative constraint test to shard C.
 
 Local Java syntax parsing, shard inventory, changed path checks and roadmap preservation passed. Full Java 25 and MySQL execution remains pending hosted verification. No local Windows server was accessed or changed.
+
+### DEV-01 hosted acceptance - 2026-11-30
+
+Status: COMPLETED for the registered code and hosted compatibility scope. [HyFloAPI Build #153](https://github.com/CHOUABBIA-AMINE/HyFloAPI/actions/runs/46391992072) passed full verification on implementation SHA `e9e71733d2e7ad4a637545918826a184cbd245f3`, parent `f070952beecdff2564b74407819f90ed50efe3a0`, tree `6dded0f409ec03dc7387a9f11ec546cab8fcc097`. All three MySQL jobs and aggregate verify job 141759437169 passed. The optional security scan was skipped.
+
+Verified the digest and XML evidence of artifact 15364222019. All 45 unit tests and 67 integration cases ran once with no failures, errors or skips. Shards A/B/C ran 28/22/17 cases with zero reported flakes. Shard C passed `MySqlMetadataCaseIT.startsOnFreshLowercaseMetadataAndPreservesRequiredConstraints` against isolated MySQL 8.4 initialized with `lower_case_table_names=1`. It exercised startup using the dev profile, Identity uniqueness and nullability, the four exact foreign keys, and rejection of missing or nonunique indexes, a wrong foreign-key target, a cascading deletion rule and a retired Telemetry catalog. JaCoCo, CycloneDX SBOM, effective POM and dependency tree were present. Verified JAR artifact 15363837553 was published.
+
+Owner-side confirmation remains a clean start on the existing native Windows MySQL `hyflo_dev` schema and a successful application health response. The owner database was not accessed during verification. No database reset or migration is part of DEV-01. Vertical task selection remains separate.
+
+Acceptance publication: append to `docs/ROADMAP.md` only. Commit `docs(roadmap): record DEV-01 hosted acceptance`. Verify append-only scope and observe the documentation-lane build start.
