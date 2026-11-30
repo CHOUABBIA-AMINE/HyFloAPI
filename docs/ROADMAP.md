@@ -5561,3 +5561,24 @@ The Build #150 verification archive 15342657721 matched its recorded SHA-256 dig
 Mixed, unavailable-diff and malformed/missing/duplicated report behavior was checked in the registered local cases. The aggregate workflow requires successful full-lane jobs and successful evidence verification before the verified JAR step. Failure handling was checked by local negative fixtures and workflow inspection. No intentionally failing hosted run was dispatched for that check.
 
 Acceptance publication: append to `docs/ROADMAP.md` only (zero creates, one update, zero deletes). Commit `docs(roadmap): accept CI-01 verification routes`. Verify append-only scope and observe the resulting documentation-lane build start. The next project stage is vertical task selection using the prerequisites in [DM-REV-08](DM-REV-08-CLOSURE.md#gates-before-dependent-vertical-development).
+
+### DEV-01 native Windows MySQL metadata compatibility registration - 2026-11-30
+
+Status: IN PROGRESS for registration. Owner's local development instance uses native Windows MySQL without Docker. The schema was freshly created with no application data. The operator verified `@@lower_case_table_names=1` and one unique index entry for `t_10_01_08.T_10_01_08_UK_03` on `F_03`. The Identity startup guard misses this existing index when it applies a binary comparison against the uppercase table name. Source inspection confirmed the same assumption in the Telemetry and Planning metadata queries.
+
+Baseline `48d5552334b0c3ac1c48fda255b2bac1846e1c00`, parent `20f13234bab0310cdf7f10bf4886f72dcba29b48`, tree `dc58c2a4c0e4ace2cab78b76fb18567f9338c876`. [Documentation Build #151](https://github.com/CHOUABBIA-AMINE/HyFloAPI/actions/runs/46343331903) passed on the baseline. The accepted manual full run [Build #150](https://github.com/CHOUABBIA-AMINE/HyFloAPI/actions/runs/46342109580) proved the executable baseline on the existing MySQL CI configuration.
+
+Implementation commit: `fix(persistence): honor MySQL table metadata casing`. Keep the uppercase identifiers declared in JPA, existing SQL DDL, constraint names and all shape and lifecycle checks. For metadata table-name comparisons use the server's canonical expectation: lowercase the expected identifier only for `@@lower_case_table_names=1`, and compare exact bytes against the returned name. Preserve exact matching on case-sensitive servers. Apply this to both source and referenced table names and to the former-catalog discovery check. Preserve current-database restrictions and all checks for index uniqueness and column nullability, FK targets and actions, and repair eligibility. Preserve Flyway deferral and existing schema/data.
+
+| Operation | Exact path |
+|---|---|
+| Update | `src/main/java/dz/sh/hyflo/modules/foundation/identity/infrastructure/persistence/UserEmployeeReferenceConstraint.java` |
+| Update | `src/main/java/dz/sh/hyflo/modules/operation/planning/infrastructure/persistence/PlanningReferenceConstraints.java` |
+| Update | `src/main/java/dz/sh/hyflo/modules/operation/telemetry/infrastructure/persistence/TelemetryReferenceConstraints.java` |
+| Create | `src/test/java/dz/sh/hyflo/MySqlMetadataCaseIT.java` |
+| Update | `.github/ci/integration-shards.json` |
+| Update | `docs/ROADMAP.md` |
+
+Acceptance: full exact-SHA Build, including case-sensitive existing suites and `MySqlMetadataCaseIT.startsOnFreshLowercaseMetadataAndPreservesRequiredConstraints` registered in shard C. New test starts an isolated MySQL 8.4 initialized with `--lower-case-table-names=1` and an empty synthetic schema. Boot with the dev schema setting and assert successful schema checks, real lowercase table metadata and the exact Identity unique/FK, Telemetry FKs and Planning FK. Recheck the guards against altered metadata in a disposable fixture and confirm a missing or wrong uniqueness definition, wrong FK target/actions, and retired Telemetry catalogs are still rejected. Verify the expected XML case identities, evidence and JAR. Hosted lower-case semantics proof does not substitute for a startup observation on the owner's Windows instance.
+
+Registration publication: append to `docs/ROADMAP.md` only, commit `docs(roadmap): register DEV-01 MySQL metadata casing fix`. Verify append-only scope and registration CI startup, then stop. Source implementation follows successful registration CI and Next.
