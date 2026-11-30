@@ -5434,3 +5434,29 @@ DM-REV-08 remains PROPOSED for item 14 and final review of all 26 decisions. The
 Registration input for DM-REV-08: preserve historical roadmap entries and register how the corrected diagrams and inventories will supersede them. Trace decisions 1–26 to current source and accepted exact-SHA evidence. Reconcile type, nullability, cardinality, keys and owner references, distinguishing scalar references from physical foreign keys. Record each deferred item's owner, rationale and remaining gate. This preflight identifies discrepancies and closure requirements. DM-REV-08 registration and closure are separate stages.
 
 Publication: append to `docs/ROADMAP.md` only (0 creates, 1 update, 0 deletes). Commit `docs(roadmap): record DM-REV-07 acceptance and DM-REV-08 preflight`. Verify append-only scope, parent, tree and blob, then stop after exact-SHA build startup.
+
+### DM-REV-08 implementation registration - 2026-11-30
+
+Status: IN PROGRESS for registration. The selected scope is the documentation correction for item 14 and the evidence review of decisions 1–26. Source baseline `3f6b6f77ab1989f3ae6862f9f78d6b7c3f548e2c`, parent `7d9796173559b237d359229eb79815ad6ac75989`, tree `752b2adfdb5c86399bccc9735bd6eee91ae9e30a`. [HyFloAPI Build #142](https://github.com/CHOUABBIA-AMINE/HyFloAPI/actions/runs/46333832329) passed mandatory verify job 141569490322 on that exact SHA. The accepted DM-REV-01–07 roadmap entries and the DM-REV-03 reference matrix are dependencies. Implementation requires a green build on this registration commit and a subsequent Next. Implementation commit `docs(architecture): reconcile data-model decisions and closure evidence`.
+
+#### Exact implementation scope
+
+| Operation | Path | Deliverable |
+|---|---|---|
+| Create | `docs/DM-REV-08-CLOSURE.md` | Current C4/C5 diagrams and mapping reconciliation, a 26-row decision matrix, and outstanding gates. |
+| Update | `docs/ARCHITECTURE.md` | Link the current reconciliation from the C4/C5 inventories and correct any conflicting inventory assertions for the eight entities and DM-REV-02–07 mapping changes. Preserve historical context. |
+| Update | `docs/ROADMAP.md` | Append the submission and link to the closure evidence. Preserve all earlier decisions and historic diagrams byte-for-byte. |
+
+Total: one create, two updates, zero deletes. The closure report is supporting evidence. The roadmap remains the task register. Build workflow, source, schema, tests, and release configuration are outside the allowlist.
+
+#### Exact acceptance checks
+
+| Check | Required proof |
+|---|---|
+| C4/C5 diagram reconciliation | Publish current Mermaid extracts covering TelemetryIngestionBatch, TelemetryReading, MonitoringEvaluation, ReportRequest, Alarm, Incident, LeakCandidate and HseCase. Each shows required opaque `String correlationId` with mapping length 160, physical column and updateability in the accompanying inventory. Verify exactly eight current entries against source and identify the historical sketches they supersede. |
+| Mapping semantics | For those eight entities and the persistence mappings changed under accepted DM-REV-02–07, compare source annotations with diagrams and inventory. Record logical type, physical names, nullability, cardinality, named keys and owner reference semantics for affected mappings. Distinguish JPA associations, named database-only constraints, scalar IDs, polymorphic references and internal service validation. Cite source, accepted MySQL assertions or the existing DM-REV-03 matrix for each applicable category. Mark any unresolved mismatch with an owner and verification gate. |
+| Decision coverage | Require exactly one row for each integer 1–26, in order. Each row records the original decision reference, declaring owner, disposition, source or documentation anchor, and exact accepted commit/run/test evidence where applicable. Preserve the difference between a design decision, a tested implementation and a deferred or partially evidenced behavior. For item 14, identify the current documentation diff and leave its CI evidence pending until the exact submission build finishes. |
+| Outstanding gates | Record an owner, rationale and prerequisite for every identified deferred or partially evidenced decision before dependent vertical development. Preserve scoped exclusions such as cross-version Risk mappings, unresolved historical evidence, execution/integration and industrial qualification. Summarize technical and operational gates without approving or selecting downstream work. |
+| Publication and verification | Check all relative links and named evidence anchors used in the new reconciliation, eight source mappings, 26 unique decision IDs, allowed paths, and appendix-only roadmap diff. Inspect the recorded accepted exact-SHA CI artifacts and MySQL tests for selected claims. Require the existing Java 25 Maven clean verify, isolated synthetic MySQL 8.4 suites, and mandatory evidence outputs on the exact documentation implementation SHA before acceptance. |
+
+Registration publication: append to `docs/ROADMAP.md` only (zero creates, one update, zero deletes). Commit `docs(roadmap): register DM-REV-08 closure envelope`. Verify append-only scope, parent, tree and blob. Stop after the registration SHA build starts.
