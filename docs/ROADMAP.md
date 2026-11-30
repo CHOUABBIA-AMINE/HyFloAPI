@@ -5546,3 +5546,18 @@ Verified the SHA-256 digest and ZIP integrity of aggregate artifact 15342512228.
 The full critical path was 171s shorter than serial #141 (576s, 30%), 381s shorter than #143 (786s, 48%) and 232s shorter than #144 (637s, 36%). Summed job time increased by 237s versus #144. These are observed comparisons for one full sharded push.
 
 This roadmap-only publication is the hosted documentation-lane probe. Scope: zero creates, one append-only update to `docs/ROADMAP.md`, zero deletes. Commit `docs(roadmap): record CI-01 full-run evidence and exercise docs lane`. On its exact SHA require route, documentation and aggregate verify success, unit/package and all integration jobs skipped, and no verified JAR or full reports. Stop after observing the push build start. A subsequent exact-SHA manual full dispatch and acceptance review remain pending. Vertical development remains unselected.
+
+### CI-01 acceptance and closure - 2026-11-30
+
+Status: COMPLETED for the registered CI routing, sharding and artifact gate. Accepted workflow implementation SHA `502318ec97f489a4dc4e02a8335971d620a18f3b` passed full push Build #147. The remaining two routes passed on exact probe SHA `20f13234bab0310cdf7f10bf4886f72dcba29b48`, parent `502318ec97f489a4dc4e02a8335971d620a18f3b`, tree `2ccb380f04e4a82bc23a39fa3490cee09b9cd6dc`.
+
+| Route | Hosted evidence | Observed timing |
+|---|---|---|
+| Documentation push | [Build #148](https://github.com/CHOUABBIA-AMINE/HyFloAPI/actions/runs/46341506867) passed route, documentation and aggregate verify. Unit/package and integration were skipped. The run published zero artifacts. | 21s from run creation to completion, 18s from route start to verify completion. |
+| Manual full | [Build #150](https://github.com/CHOUABBIA-AMINE/HyFloAPI/actions/runs/46342109580) completed successfully with event `workflow_dispatch` on the exact probe SHA. Unit/package, all three MySQL jobs and aggregate verify passed. Documentation and the optional security scan were skipped. Earlier manual Build #149 was cancelled and supplies no acceptance evidence. | 6m 08s from route start to verify completion, 42% shorter than serial Build #144. Non-skipped jobs totalled 13m 07s. |
+
+The Build #150 verification archive 15342657721 matched its recorded SHA-256 digest and passed ZIP integrity verification. Compared against serial Build #144, all 45 unit and 66 MySQL integration case identities matched and ran exactly once. Shards A/B/C passed 28/22/16 cases with zero failures, errors, skips or reported flakes. The archive contained merged JaCoCo, CycloneDX SBOM, effective POM and dependency tree. Verified application JAR artifact 15342444451 was published. Build #147 and #150 observed critical paths were 6m 45s and 6m 08s, against 10m 37s for serial #144. The corresponding summed runner times were 14m 34s and 13m 07s, against 10m 37s for #144.
+
+Mixed, unavailable-diff and malformed/missing/duplicated report behavior was checked in the registered local cases. The aggregate workflow requires successful full-lane jobs and successful evidence verification before the verified JAR step. Failure handling was checked by local negative fixtures and workflow inspection. No intentionally failing hosted run was dispatched for that check.
+
+Acceptance publication: append to `docs/ROADMAP.md` only (zero creates, one update, zero deletes). Commit `docs(roadmap): accept CI-01 verification routes`. Verify append-only scope and observe the resulting documentation-lane build start. The next project stage is vertical task selection using the prerequisites in [DM-REV-08](DM-REV-08-CLOSURE.md#gates-before-dependent-vertical-development).
