@@ -36,7 +36,8 @@
       "classes": [
         "IdentityAuthorizationIT",
         "CoordinationPersistenceIT",
-        "SafetyPersistenceIT"
+        "SafetyPersistenceIT",
+        "MySqlMetadataCaseIT"
       ],
       "bootstrapMethods": [
         "protectedLifecycleRechecksSessionExpiryAfterBlockingTargetLock",
@@ -123,6 +124,9 @@
       "roundTripsSyntheticEvidenceAcrossAllThreeOwners",
       "rejectsDuplicateVersionCellAndInputCoordinates",
       "rejectsDanglingResultRun"
+    ],
+    "MySqlMetadataCaseIT": [
+      "startsOnFreshLowercaseMetadataAndPreservesRequiredConstraints"
     ],
     "OperationPersistenceIT": [
       "mapsEveryOperationTableConstraintAndOwnerRepository",

@@ -61,7 +61,7 @@ public class UserEmployeeReferenceConstraint implements InitializingBean, Dispos
     private long foreignKeyNameCount() {
         return jdbc.queryForObject("""
                 SELECT COUNT(*) FROM information_schema.TABLE_CONSTRAINTS
-                WHERE CONSTRAINT_SCHEMA=DATABASE() AND BINARY TABLE_NAME='T_10_01_08'
+                WHERE CONSTRAINT_SCHEMA=DATABASE() AND BINARY TABLE_NAME=BINARY IF(@@lower_case_table_names=1, 't_10_01_08', 'T_10_01_08')
                     AND CONSTRAINT_NAME=?
                 """, Long.class, FK);
     }
@@ -70,18 +70,18 @@ public class UserEmployeeReferenceConstraint implements InitializingBean, Dispos
         return foreignKeyNameCount() == 1
                 && jdbc.queryForObject("""
                     SELECT COUNT(*) FROM information_schema.KEY_COLUMN_USAGE
-                    WHERE CONSTRAINT_SCHEMA=DATABASE() AND BINARY TABLE_NAME='T_10_01_08'
+                    WHERE CONSTRAINT_SCHEMA=DATABASE() AND BINARY TABLE_NAME=BINARY IF(@@lower_case_table_names=1, 't_10_01_08', 'T_10_01_08')
                         AND CONSTRAINT_NAME=? AND COLUMN_NAME='F_03'
-                        AND BINARY REFERENCED_TABLE_NAME='T_10_02_09'
+                        AND BINARY REFERENCED_TABLE_NAME=BINARY IF(@@lower_case_table_names=1, 't_10_02_09', 'T_10_02_09')
                         AND REFERENCED_TABLE_SCHEMA=DATABASE() AND REFERENCED_COLUMN_NAME='F_00'
                     """, Long.class, FK) == 1L
                 && jdbc.queryForObject("""
                     SELECT COUNT(*) FROM information_schema.KEY_COLUMN_USAGE
-                    WHERE CONSTRAINT_SCHEMA=DATABASE() AND BINARY TABLE_NAME='T_10_01_08' AND CONSTRAINT_NAME=?
+                    WHERE CONSTRAINT_SCHEMA=DATABASE() AND BINARY TABLE_NAME=BINARY IF(@@lower_case_table_names=1, 't_10_01_08', 'T_10_01_08') AND CONSTRAINT_NAME=?
                     """, Long.class, FK) == 1L
                 && jdbc.queryForObject("""
                     SELECT COUNT(*) FROM information_schema.REFERENTIAL_CONSTRAINTS
-                    WHERE CONSTRAINT_SCHEMA=DATABASE() AND BINARY TABLE_NAME='T_10_01_08' AND CONSTRAINT_NAME=?
+                    WHERE CONSTRAINT_SCHEMA=DATABASE() AND BINARY TABLE_NAME=BINARY IF(@@lower_case_table_names=1, 't_10_01_08', 'T_10_01_08') AND CONSTRAINT_NAME=?
                         AND DELETE_RULE IN ('RESTRICT','NO ACTION') AND UPDATE_RULE IN ('RESTRICT','NO ACTION')
                     """, Long.class, FK) == 1L;
     }
@@ -89,17 +89,17 @@ public class UserEmployeeReferenceConstraint implements InitializingBean, Dispos
     private boolean validUnique() {
         return jdbc.queryForObject("""
                 SELECT COUNT(*) FROM information_schema.STATISTICS
-                WHERE TABLE_SCHEMA=DATABASE() AND BINARY TABLE_NAME='T_10_01_08'
+                WHERE TABLE_SCHEMA=DATABASE() AND BINARY TABLE_NAME=BINARY IF(@@lower_case_table_names=1, 't_10_01_08', 'T_10_01_08')
                     AND INDEX_NAME='T_10_01_08_UK_03'
                 """, Long.class) == 1L
                 && jdbc.queryForObject("""
                     SELECT COUNT(*) FROM information_schema.STATISTICS
-                    WHERE TABLE_SCHEMA=DATABASE() AND BINARY TABLE_NAME='T_10_01_08'
+                    WHERE TABLE_SCHEMA=DATABASE() AND BINARY TABLE_NAME=BINARY IF(@@lower_case_table_names=1, 't_10_01_08', 'T_10_01_08')
                         AND INDEX_NAME='T_10_01_08_UK_03' AND COLUMN_NAME='F_03' AND NON_UNIQUE=0
                     """, Long.class) == 1L
                 && jdbc.queryForObject("""
                     SELECT COUNT(*) FROM information_schema.COLUMNS
-                    WHERE TABLE_SCHEMA=DATABASE() AND BINARY TABLE_NAME='T_10_01_08'
+                    WHERE TABLE_SCHEMA=DATABASE() AND BINARY TABLE_NAME=BINARY IF(@@lower_case_table_names=1, 't_10_01_08', 'T_10_01_08')
                         AND COLUMN_NAME='F_03' AND IS_NULLABLE='YES'
                     """, Long.class) == 1L;
     }

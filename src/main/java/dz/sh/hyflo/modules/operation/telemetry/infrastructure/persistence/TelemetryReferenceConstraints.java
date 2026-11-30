@@ -52,7 +52,9 @@ public class TelemetryReferenceConstraints implements InitializingBean, Disposab
         // The owner approved only a fresh schema. Never silently admit the old layout.
         if (jdbc.queryForObject("""
                 SELECT COUNT(*) FROM information_schema.TABLES
-                WHERE TABLE_SCHEMA=DATABASE() AND BINARY TABLE_NAME IN ('T_40_01_06','T_40_01_07')
+                WHERE TABLE_SCHEMA=DATABASE() AND BINARY TABLE_NAME IN (
+                    BINARY IF(@@lower_case_table_names=1, 't_40_01_06', 'T_40_01_06'),
+                    BINARY IF(@@lower_case_table_names=1, 't_40_01_07', 'T_40_01_07'))
                 """, Long.class) != 0L) {
             throw new IllegalStateException("Obsolete Telemetry catalogs require a reviewed schema transition");
         }
@@ -72,10 +74,12 @@ public class TelemetryReferenceConstraints implements InitializingBean, Disposab
         testConstraintManaged = test;
     }
 
+    // Numeric table identifiers have a single letter prefix. Fold it only when MySQL stores lowercase names.
     private boolean validColumn(Key key) {
         return jdbc.queryForObject("""
                 SELECT COUNT(*) FROM information_schema.COLUMNS
-                WHERE TABLE_SCHEMA=DATABASE() AND BINARY TABLE_NAME=BINARY ?
+                WHERE TABLE_SCHEMA=DATABASE()
+                    AND BINARY TABLE_NAME=BINARY CONCAT(IF(@@lower_case_table_names=1, 't', 'T'), SUBSTRING(?, 2))
                     AND COLUMN_NAME=? AND IS_NULLABLE=? AND DATA_TYPE='bigint'
                 """, Long.class, key.table(), key.column(), key.nullable()) == 1L;
     }
@@ -83,7 +87,9 @@ public class TelemetryReferenceConstraints implements InitializingBean, Disposab
     private long nameCount(Key key) {
         return jdbc.queryForObject("""
                 SELECT COUNT(*) FROM information_schema.TABLE_CONSTRAINTS
-                WHERE CONSTRAINT_SCHEMA=DATABASE() AND BINARY TABLE_NAME=BINARY ? AND CONSTRAINT_NAME=?
+                WHERE CONSTRAINT_SCHEMA=DATABASE()
+                    AND BINARY TABLE_NAME=BINARY CONCAT(IF(@@lower_case_table_names=1, 't', 'T'), SUBSTRING(?, 2))
+                    AND CONSTRAINT_NAME=?
                 """, Long.class, key.table(), key.name());
     }
 
@@ -91,17 +97,23 @@ public class TelemetryReferenceConstraints implements InitializingBean, Disposab
         return nameCount(key) == 1L
                 && jdbc.queryForObject("""
                     SELECT COUNT(*) FROM information_schema.KEY_COLUMN_USAGE
-                    WHERE CONSTRAINT_SCHEMA=DATABASE() AND BINARY TABLE_NAME=BINARY ? AND CONSTRAINT_NAME=?
+                    WHERE CONSTRAINT_SCHEMA=DATABASE()
+                        AND BINARY TABLE_NAME=BINARY CONCAT(IF(@@lower_case_table_names=1, 't', 'T'), SUBSTRING(?, 2))
+                        AND CONSTRAINT_NAME=?
                     """, Long.class, key.table(), key.name()) == 1L
                 && jdbc.queryForObject("""
                     SELECT COUNT(*) FROM information_schema.KEY_COLUMN_USAGE
-                    WHERE CONSTRAINT_SCHEMA=DATABASE() AND BINARY TABLE_NAME=BINARY ? AND CONSTRAINT_NAME=?
+                    WHERE CONSTRAINT_SCHEMA=DATABASE()
+                        AND BINARY TABLE_NAME=BINARY CONCAT(IF(@@lower_case_table_names=1, 't', 'T'), SUBSTRING(?, 2))
+                        AND CONSTRAINT_NAME=?
                         AND COLUMN_NAME=? AND REFERENCED_TABLE_SCHEMA=DATABASE()
-                        AND BINARY REFERENCED_TABLE_NAME=BINARY ? AND REFERENCED_COLUMN_NAME='F_00'
+                        AND BINARY REFERENCED_TABLE_NAME=BINARY CONCAT(IF(@@lower_case_table_names=1, 't', 'T'), SUBSTRING(?, 2)) AND REFERENCED_COLUMN_NAME='F_00'
                     """, Long.class, key.table(), key.name(), key.column(), key.target()) == 1L
                 && jdbc.queryForObject("""
                     SELECT COUNT(*) FROM information_schema.REFERENTIAL_CONSTRAINTS
-                    WHERE CONSTRAINT_SCHEMA=DATABASE() AND BINARY TABLE_NAME=BINARY ? AND CONSTRAINT_NAME=?
+                    WHERE CONSTRAINT_SCHEMA=DATABASE()
+                        AND BINARY TABLE_NAME=BINARY CONCAT(IF(@@lower_case_table_names=1, 't', 'T'), SUBSTRING(?, 2))
+                        AND CONSTRAINT_NAME=?
                         AND DELETE_RULE IN ('RESTRICT','NO ACTION') AND UPDATE_RULE IN ('RESTRICT','NO ACTION')
                     """, Long.class, key.table(), key.name()) == 1L;
     }

@@ -5582,3 +5582,11 @@ Implementation commit: `fix(persistence): honor MySQL table metadata casing`. Ke
 Acceptance: full exact-SHA Build, including case-sensitive existing suites and `MySqlMetadataCaseIT.startsOnFreshLowercaseMetadataAndPreservesRequiredConstraints` registered in shard C. New test starts an isolated MySQL 8.4 initialized with `--lower-case-table-names=1` and an empty synthetic schema. Boot with the dev schema setting and assert successful schema checks, real lowercase table metadata and the exact Identity unique/FK, Telemetry FKs and Planning FK. Recheck the guards against altered metadata in a disposable fixture and confirm a missing or wrong uniqueness definition, wrong FK target/actions, and retired Telemetry catalogs are still rejected. Verify the expected XML case identities, evidence and JAR. Hosted lower-case semantics proof does not substitute for a startup observation on the owner's Windows instance.
 
 Registration publication: append to `docs/ROADMAP.md` only, commit `docs(roadmap): register DEV-01 MySQL metadata casing fix`. Verify append-only scope and registration CI startup, then stop. Source implementation follows successful registration CI and Next.
+
+### DEV-01 implementation submission - 2026-11-30
+
+Status: IN PROGRESS. [Registration Build #152](https://github.com/CHOUABBIA-AMINE/HyFloAPI/actions/runs/46391344669) passed on `f070952beecdff2564b74407819f90ed50efe3a0`, parent `48d5552334b0c3ac1c48fda255b2bac1846e1c00`, tree `00d0f2eabc45f8c493d05add0398b31371928d71`.
+
+Applied the registered one create and five updates. Identity, Telemetry and Planning normalize only expected metadata table names on MySQL mode 1, including referenced tables and retired catalog detection. Existing model names, DDL and constraint rules are preserved. Added the fresh lowercase-metadata dev startup and negative constraint test to shard C.
+
+Local Java syntax parsing, shard inventory, changed path checks and roadmap preservation passed. Full Java 25 and MySQL execution remains pending hosted verification. No local Windows server was accessed or changed.

@@ -68,10 +68,12 @@ public class PlanningReferenceConstraints implements InitializingBean, Disposabl
         }
     }
 
+    // Numeric table identifiers have a single letter prefix. Fold it only when MySQL stores lowercase names.
     private boolean validColumn(String table, String column, String nullable) {
         return jdbc.queryForObject("""
                 SELECT COUNT(*) FROM information_schema.COLUMNS
-                WHERE TABLE_SCHEMA=DATABASE() AND BINARY TABLE_NAME=BINARY ?
+                WHERE TABLE_SCHEMA=DATABASE()
+                    AND BINARY TABLE_NAME=BINARY CONCAT(IF(@@lower_case_table_names=1, 't', 'T'), SUBSTRING(?, 2))
                     AND COLUMN_NAME=? AND IS_NULLABLE=? AND DATA_TYPE='bigint'
                     AND COLUMN_TYPE NOT LIKE '%unsigned%'
                 """, Long.class, table, column, nullable) == 1L;
@@ -81,7 +83,7 @@ public class PlanningReferenceConstraints implements InitializingBean, Disposabl
         return jdbc.queryForObject("""
                 SELECT IF(COUNT(*)=1 AND COALESCE(SUM(COLUMN_NAME='F_00' AND SEQ_IN_INDEX=1 AND NON_UNIQUE=0),0)=1,1,0)
                 FROM information_schema.STATISTICS
-                WHERE TABLE_SCHEMA=DATABASE() AND BINARY TABLE_NAME='T_60_01_06' AND INDEX_NAME='PRIMARY'
+                WHERE TABLE_SCHEMA=DATABASE() AND BINARY TABLE_NAME=BINARY IF(@@lower_case_table_names=1, 't_60_01_06', 'T_60_01_06') AND INDEX_NAME='PRIMARY'
                 """, Long.class) == 1L;
     }
 
@@ -99,9 +101,9 @@ public class PlanningReferenceConstraints implements InitializingBean, Disposabl
                   ON R.CONSTRAINT_SCHEMA=K.CONSTRAINT_SCHEMA AND R.CONSTRAINT_NAME=K.CONSTRAINT_NAME
                   AND R.TABLE_NAME=K.TABLE_NAME
                 WHERE K.CONSTRAINT_SCHEMA=DATABASE() AND K.TABLE_SCHEMA=DATABASE()
-                  AND BINARY K.TABLE_NAME='T_40_03_08' AND BINARY K.CONSTRAINT_NAME=BINARY ?
+                  AND BINARY K.TABLE_NAME=BINARY IF(@@lower_case_table_names=1, 't_40_03_08', 'T_40_03_08') AND BINARY K.CONSTRAINT_NAME=BINARY ?
                   AND K.COLUMN_NAME='F_09' AND K.REFERENCED_TABLE_SCHEMA=DATABASE()
-                  AND BINARY K.REFERENCED_TABLE_NAME='T_60_01_06' AND K.REFERENCED_COLUMN_NAME='F_00'
+                  AND BINARY K.REFERENCED_TABLE_NAME=BINARY IF(@@lower_case_table_names=1, 't_60_01_06', 'T_60_01_06') AND K.REFERENCED_COLUMN_NAME='F_00'
                   AND R.UNIQUE_CONSTRAINT_SCHEMA=DATABASE() AND R.UNIQUE_CONSTRAINT_NAME='PRIMARY'
                   AND R.DELETE_RULE IN ('RESTRICT','NO ACTION') AND R.UPDATE_RULE IN ('RESTRICT','NO ACTION')
                   AND (SELECT COUNT(*) FROM information_schema.KEY_COLUMN_USAGE M
