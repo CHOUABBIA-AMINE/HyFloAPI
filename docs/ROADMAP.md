@@ -5460,3 +5460,11 @@ Total: one create, two updates, zero deletes. The closure report is supporting e
 | Publication and verification | Check all relative links and named evidence anchors used in the new reconciliation, eight source mappings, 26 unique decision IDs, allowed paths, and appendix-only roadmap diff. Inspect the recorded accepted exact-SHA CI artifacts and MySQL tests for selected claims. Require the existing Java 25 Maven clean verify, isolated synthetic MySQL 8.4 suites, and mandatory evidence outputs on the exact documentation implementation SHA before acceptance. |
 
 Registration publication: append to `docs/ROADMAP.md` only (zero creates, one update, zero deletes). Commit `docs(roadmap): register DM-REV-08 closure envelope`. Verify append-only scope, parent, tree and blob. Stop after the registration SHA build starts.
+
+### DM-REV-08 implementation submission - 2026-11-30
+
+Status: IN PROGRESS pending exact submission-SHA acceptance. Registration SHA `d80b20630fe8c7421edeb5118c5a7b64c4edea26`, parent `3f6b6f77ab1989f3ae6862f9f78d6b7c3f548e2c`, tree `a4767396abb465cbc9dbf1f5bc5af89d9bbe3eda`. [HyFloAPI Build #143](https://github.com/CHOUABBIA-AMINE/HyFloAPI/actions/runs/46335191098) passed on that exact registration SHA.
+
+Published the documentation reconciliation for item 14 and the decision-by-decision evidence review for decisions 1–26 in [DM-REV-08 closure evidence](DM-REV-08-CLOSURE.md). Current Operation and Safety diagram extracts and mapped columns supersede the historical correlation labels. Architecture now records the current Notification source key and ForecastSeries provenance field and links both C4/C5 inventories to the reconciliation. The closure evidence distinguishes physical constraints from service validation and records owners and prerequisites for remaining vertical and qualification work.
+
+The scope is one create, two updates and zero deletes. Local verification covers eight exact correlation mappings, source and evidence anchors, all 26 distinct decision IDs, verification archive digests and XML results, documentation links and append-only history. Hosted acceptance on this documentation submission SHA remains pending. No downstream task, solver, release or deployment is selected.

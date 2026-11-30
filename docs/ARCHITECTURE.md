@@ -360,7 +360,7 @@ Configuration, Audit, Workflow, Notification and Integration own their own entit
 | T_20_03_08 | WorkflowStateHistory | sequence, actorNameSnapshot, reason?, decidedAt, correlationId, decidedByActorId, workflowInstance, workflowTransition, workflowTask? | workflowInstance + sequence |
 | T_20_04_01 | NotificationType | code, nameAr?, nameFr?, nameEn?, priority, active | code |
 | T_20_04_02 | NotificationTemplate | code, revisionNumber, locale, subject, body | code + revisionNumber + locale |
-| T_20_04_03 | NotificationRequest | sourceModule, sourceEventId, targetReference?, requestedAt, notificationType | — |
+| T_20_04_03 | NotificationRequest | sourceModule, sourceEventKey, targetReference?, requestedAt, notificationType | — |
 | T_20_04_04 | NotificationMessage | channelCode, renderedSubject, renderedBody, readAt?, recipientUserId, notificationRequest, notificationTemplate? | notificationRequest + recipientUserId + channelCode |
 | T_20_04_05 | NotificationDeliveryAttempt | attemptNumber, attemptedAt, outcome, failureCode?, notificationMessage | notificationMessage + attemptNumber |
 | T_20_05_01 | ExternalSystem | code, nameAr?, nameFr?, nameEn?, enabled, ownerOrganizationUnitId | code |
@@ -434,6 +434,8 @@ The 34 C3 models and two Reference prerequisites use generated Long identifiers,
 
 ## DM-C4 initial Operation persistence inventory
 
+See the [DM-REV-08 reconciliation](DM-REV-08-CLOSURE.md) for corrected correlation diagrams, column mappings and accepted reference evidence.
+
 57 Operation-owned models and typed repositories following DM-REV-02; 162 business entities across C1–C4 (48 Foundation, 23 Coordination, 34 Engineering, 57 Operation). F_00 generated Long, F_01 onward by the listed field order, '?' nullable, explicit same-module restrictive FK and UK names, scalar cross-owner IDs. DM-C4 originally had 59 Operation models. DM-REV-02 transfers OperationType and MeasurementMetric to Reference; no duplicate measurement catalog or unit master remains. The tables below reflect the reconciled physical inventory. Raw observations, qualified observations, planning targets, custody evidence, documents and reports have separate ownership. No runtime acquisition, evaluation, approval, fiscal calculation or report generation is implied. See ROADMAP.md DM-C4 for field types, conditions and owner eligibility gates.
 
 #### operation/telemetry
@@ -476,7 +478,7 @@ The 34 C3 models and two Reference prerequisites use generated Long identifiers,
 | T_40_03_05 | PlanTarget | targetTypeCode, metricCode?, targetValue, toleranceLow?, toleranceHigh?, validFrom, validTo, pressureBasis?, volumeBasis?, referenceTemperatureK?, referencePressureBarAbsolute?, targetId, telemetryPointId?, measurementUnitId, measurementMetricId?, planRevision | none |
 | T_40_03_06 | PlanConstraint | constraintCode, targetTypeCode, description, lowValue?, highValue?, blocking, validFrom, validTo, targetId, measurementUnitId?, planRevision | none |
 | T_40_03_07 | Nomination | code, periodStart, periodEnd, quantity, rate?, priority?, sourceTypeCode, destinationTypeCode, referenceTemperatureK?, referencePressureBarAbsolute?, productId, quantityUnitId, rateUnitId?, sourceId, destinationId, shipperPartyId, counterpartyId?, planRevision | planRevision+code |
-| T_40_03_08 | ForecastSeries | code, targetTypeCode, generatedAt, methodCode, targetId, productId?, operationTypeId?, supervisorEmployeeId?, analyticsResultId?, planningPeriod | code |
+| T_40_03_08 | ForecastSeries | code, targetTypeCode, generatedAt, methodCode, targetId, productId?, operationTypeId?, supervisorEmployeeId?, analyticsRunId?, planningPeriod | code |
 | T_40_03_09 | ForecastPoint | forecastAt, validFrom, validTo, predictedValue, adjustedValue?, adjustmentNotes?, confidence?, actualValue?, accuracy?, measurementUnitId, trustedTelemetryReadingId?, adjustedByActorId?, forecastSeries | forecastSeries+forecastAt+validFrom |
 
 #### operation/custody
@@ -526,6 +528,8 @@ The 34 C3 models and two Reference prerequisites use generated Long identifiers,
 Correlation identifiers in Operation are opaque bounded Strings (160), not owner entity IDs. This resolves the earlier diagram type inconsistency without changing physical column sequence or scope.
 
 ## DM-C5 initial Safety persistence inventory
+
+See the [DM-REV-08 reconciliation](DM-REV-08-CLOSURE.md) for corrected correlation diagrams, column mappings and accepted reference evidence.
 
 Safety adds 35 entity models and 35 typed repositories. HyFloAPI now maps 197 business entities across C1–C5. Alarm owns alarm history, restrictions and closure. Incident owns case, impact, response, investigation and closure. Integrity owns inspection and assessment evidence. Leak Detection owns suspect cases, evidence, localization and attributed dispositions. HSE owns corrective/preventive actions, obligations and permit evidence.
 
@@ -646,7 +650,7 @@ Owner-approved fresh disposable MySQL schema only. C1 Foundation 48, C2 Coordina
 
 Reference owns quantity domain, unit, metric and operation classification. OperationType T_10_03_11 and MeasurementMetric T_10_03_12 replace the two original Telemetry tables (T_40_01_06 and T_40_01_07). Reference Metric F_09 is a nullable named local association to MeasurementDomain T_10_03_08.F_00 (T_10_03_12_FK_01). Nonphysical metrics have no domain; numeric metrics require a domain-compatible unit at the resolved measurement boundary. No seed rows or REST catalog operations are introduced.
 
-TelemetryPoint F_09 is an immutable required scalar metric ID with T_40_01_08_FK_01 targeting T_10_03_12.F_00. TelemetryReading F_23 is an immutable optional scalar operation type ID with T_40_01_11_FK_01 targeting T_10_03_11.F_00. The existing local reading FKs move to F_24 (binding/FK_02), F_25 (batch/FK_03), F_26 (slot/FK_04), F_27 (quality/FK_05), and F_28 (source/FK_06). TelemetryReferenceConstraints follows the existing guarded scalar-FK pattern, verifying exact source, target, column, named constraint and restrictive actions; missing keys may be created only for empty source tables in disposable dev/update or test/create-drop. Validate mode does not repair DDL; old catalog tables are rejected by the component. Never start dev/update against the prior physical layout; no in-place schema transition is implemented. Other cross-owner FK rollout remains DM-REV-03.
+TelemetryPoint F_09 is an immutable required scalar metric ID with T_40_01_08_FK_01 targeting T_10_03_12.F_00. TelemetryReading F_23 is an immutable optional scalar operation type ID with T_40_01_11_FK_01 targeting T_10_03_11.F_00. The existing local reading FKs move to F_24 (binding/FK_02), F_25 (batch/FK_03), F_26 (slot/FK_04), F_27 (quality/FK_05), and F_28 (source/FK_06). TelemetryReferenceConstraints follows the existing guarded scalar-FK pattern, verifying exact source, target, column, named constraint and restrictive actions; missing keys may be created only for empty source tables in disposable dev/update or test/create-drop. Validate mode does not repair DDL; old catalog tables are rejected by the component. Never start dev/update against the prior physical layout; no in-place schema transition is implemented. DM-REV-03 added the selected restrictive ForecastSeries-to-AnalyticsRun FK. The field matrix records the remaining cross-owner dispositions.
 
 Reference exposes framework-independent immutable MeasurementReference descriptors (Metric, Unit, paired resolution) and the read-only MeasurementReferenceService. Actual metric/unit rows are owner-resolved, new selection rejects inactive rows, historical lookup can resolve retired rows, and metric/unit domain IDs and codes must agree. Telemetry stores scalar references rather than importing foreign entities. Five code-based consumers store exactly one metric identity form: canonical Long measurementMetricId or unresolved legacy metricCode. Each has a named CK_01 with exclusive alternatives; CustodyQualitySample has two uniqueness constraints for the distinct alternatives. Legacy constructors preserve unqualified evidence only; future protected admission paths must use owner-resolved descriptors and cannot infer equivalence from a label or unit. No new physical FK is claimed for these other scalar references.
 
