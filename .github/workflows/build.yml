@@ -4,6 +4,10 @@ on:
     branches: [main]
   workflow_dispatch:
     inputs:
+      expected_sha:
+        description: Expected main SHA for exact-commit verification
+        type: string
+        required: false
       security_scan:
         description: Run OWASP dependency scan (requires NVD_API_KEY secret)
         type: boolean
@@ -12,37 +16,214 @@ on:
 permissions:
   contents: read
 
+defaults:
+  run:
+    shell: bash
+
 jobs:
-  verify:
+  route:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 5
+    outputs:
+      lane: ${{ steps.route.outputs.lane }}
+      docs: ${{ steps.route.outputs.docs }}
     steps:
-      - name: Check out source
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Select verification lane
+        id: route
+        env:
+          BEFORE_SHA: ${{ github.event.before }}
+          EXPECTED_SHA: ${{ inputs.expected_sha }}
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then
+            test "$GITHUB_REF" = refs/heads/main
+            if [ -n "$EXPECTED_SHA" ]; then
+              test "$EXPECTED_SHA" = "$GITHUB_SHA"
+            fi
+          fi
+          python3 .github/ci/verify.py route "$GITHUB_EVENT_NAME" "$BEFORE_SHA" "$GITHUB_SHA"
+
+  documentation:
+    if: needs.route.outputs.lane == 'docs'
+    needs: route
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Check changed Markdown
+        env:
+          DOC_PATHS: ${{ needs.route.outputs.docs }}
+        run: python3 .github/ci/verify.py docs "$DOC_PATHS"
+
+  unit-and-package:
+    if: needs.route.outputs.lane == 'full'
+    needs: route
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
+        with:
+          distribution: temurin
+          java-version: '25'
+          cache: maven
+      - name: Check toolchain and integration inventory
+        run: |
+          ./mvnw --version
+          python3 .github/ci/verify.py select A > /dev/null
+      - name: Run unit tests and assemble candidate
+        run: ./mvnw --batch-mode --no-transfer-progress -DskipITs clean verify
+      - name: Retain build metadata
+        run: |
+          ./mvnw --batch-mode --no-transfer-progress help:effective-pom -Doutput=target/effective-pom.xml
+          ./mvnw --batch-mode --no-transfer-progress dependency:tree -DoutputFile=target/dependency-tree.txt
+      - name: Archive compiled inputs and candidate
+        run: |
+          test -s target/jacoco.exec
+          test -s target/classes/META-INF/sbom/application.cdx.json
+          tar -C target -czf compiled-inputs.tar.gz classes test-classes surefire-reports \
+            jacoco.exec effective-pom.xml dependency-tree.txt
+      - name: Upload unit reports
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: unit-reports-${{ github.sha }}-${{ github.run_attempt }}
+          path: target/surefire-reports/
+          if-no-files-found: warn
+          retention-days: 14
+      - name: Upload compiled inputs and candidate
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: candidate-${{ github.sha }}
+          path: |
+            compiled-inputs.tar.gz
+            target/HyFloAPI-*.jar
+          if-no-files-found: error
+          retention-days: 14
+          overwrite: true
+
+  integration:
+    needs: [route, unit-and-package]
+    if: needs.route.outputs.lane == 'full'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [A, B, C]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
+        with:
+          distribution: temurin
+          java-version: '25'
+          cache: maven
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: candidate-${{ github.sha }}
+          path: candidate
+      - name: Run the assigned MySQL shard
+        env:
+          SHARD: ${{ matrix.shard }}
+        run: |
+          mkdir -p target
+          tar -C target -xzf "$(find candidate -name compiled-inputs.tar.gz -print -quit)" classes test-classes
+          selectors="$(python3 .github/ci/verify.py select "$SHARD")"
+          ./mvnw --batch-mode --no-transfer-progress "-Dit.test=$selectors" \
+            jacoco:prepare-agent failsafe:integration-test failsafe:verify
+          test -s target/jacoco.exec
+      - name: Upload shard evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: integration-${{ github.sha }}-${{ matrix.shard }}
+          path: |
+            target/failsafe-reports/
+            target/jacoco.exec
+          if-no-files-found: warn
+          retention-days: 14
+          overwrite: true
+
+  verify:
+    if: always()
+    needs: [route, documentation, unit-and-package, integration]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Enforce the selected gate
+        env:
+          LANE: ${{ needs.route.outputs.lane }}
+          ROUTE: ${{ needs.route.result }}
+          DOCS: ${{ needs.documentation.result }}
+          UNIT: ${{ needs.unit-and-package.result }}
+          INTEGRATION: ${{ needs.integration.result }}
+        run: |
+          printf '### HyFloAPI verification\n\nLane: %s\n\n' "${LANE:-unavailable}" >> "$GITHUB_STEP_SUMMARY"
+          test "$ROUTE" = success
+          case "$LANE" in
+            docs)
+              test "$DOCS" = success
+              test "$UNIT" = skipped
+              test "$INTEGRATION" = skipped
+              echo 'Markdown checks passed. Java/MySQL acceptance evidence was not produced.' >> "$GITHUB_STEP_SUMMARY"
+              ;;
+            full)
+              test "$DOCS" = skipped
+              test "$UNIT" = success
+              test "$INTEGRATION" = success
+              ;;
+            *) exit 1 ;;
+          esac
+      - if: needs.route.outputs.lane == 'full'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
-      - name: Set up Java 25
+      - if: needs.route.outputs.lane == 'full'
         uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
         with:
           distribution: temurin
           java-version: '25'
           cache: maven
-      - name: Verify toolchain
-        run: ./mvnw --version
-      - name: Build and verify
-        run: ./mvnw --batch-mode --no-transfer-progress clean verify
-      - name: Retain effective POM and dependency tree
+      - if: needs.route.outputs.lane == 'full'
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: candidate-${{ github.sha }}
+          path: candidate
+      - if: needs.route.outputs.lane == 'full'
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          pattern: integration-${{ github.sha }}-*
+          path: integration-evidence
+      - name: Verify case accounting and merge coverage
+        if: needs.route.outputs.lane == 'full'
         run: |
-          ./mvnw --batch-mode --no-transfer-progress help:effective-pom -Doutput=target/effective-pom.xml
-          ./mvnw --batch-mode --no-transfer-progress dependency:tree -DoutputFile=target/dependency-tree.txt
-      - name: Require test and SBOM evidence
-        run: |
-          test -n "$(find target/surefire-reports -name 'TEST-*.xml' -print -quit)"
-          test -n "$(find target/failsafe-reports -name 'TEST-*.xml' -print -quit)"
+          mkdir -p target/ci-coverage target/failsafe-reports
+          tar -C target -xzf "$(find candidate -name compiled-inputs.tar.gz -print -quit)"
+          python3 .github/ci/verify.py reports "$GITHUB_SHA" integration-evidence | tee -a "$GITHUB_STEP_SUMMARY"
+          mv target/jacoco.exec target/ci-coverage/unit.exec
+          for shard in A B C; do
+            evidence="integration-evidence/integration-$GITHUB_SHA-$shard"
+            test -s "$evidence/jacoco.exec"
+            cp "$evidence/jacoco.exec" "target/ci-coverage/$shard.exec"
+            cp -r "$evidence/failsafe-reports" "target/failsafe-reports/$shard"
+          done
+          test -s target/ci-coverage/unit.exec
+          ./mvnw --batch-mode --no-transfer-progress -Pci-coverage jacoco:merge@ci-merge jacoco:report@ci-report
           test -s target/site/jacoco/jacoco.xml
           test -s target/classes/META-INF/sbom/application.cdx.json
-      - name: Upload test reports and build metadata
-        if: always()
+          test -s target/effective-pom.xml
+          test -s target/dependency-tree.txt
+      - name: Upload combined verification evidence
+        if: needs.route.outputs.lane == 'full'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: hyflo-verification-${{ github.sha }}-${{ github.run_attempt }}
@@ -53,17 +234,20 @@ jobs:
             target/classes/META-INF/sbom/application.cdx.json
             target/effective-pom.xml
             target/dependency-tree.txt
-          if-no-files-found: warn
+          if-no-files-found: error
           retention-days: 14
       - name: Upload verified application JAR
+        if: needs.route.outputs.lane == 'full'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: hyflo-jar-${{ github.sha }}
-          path: target/HyFloAPI-*.jar
+          path: candidate/**/HyFloAPI-*.jar
           if-no-files-found: error
+          overwrite: true
 
   security-scan:
-    if: github.event_name == 'workflow_dispatch' && inputs.security_scan
+    needs: route
+    if: needs.route.outputs.lane == 'full' && github.event_name == 'workflow_dispatch' && inputs.security_scan
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:

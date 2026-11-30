@@ -1,0 +1,142 @@
+{
+  "shards": {
+    "A": {
+      "classes": [
+        "HyFloApiIT",
+        "EngineeringPersistenceIT",
+        "HistoricalSafetyRiskEvidenceIT"
+      ],
+      "bootstrapMethods": [
+        "safelyChangesAssignedPlatformRolesWithProspectiveContinuity",
+        "consultsAuthorizedSecurityHistoryWithoutDisclosingOtherScopes",
+        "consultsOwnProfileAndChangesOnlyContactEmailWithLiveEvidence",
+        "managesPlatformRolesInUserManagementWithContinuity",
+        "createsRuntimeRoleDefinitionsAndEnforcesIndependentLiveAuthority",
+        "protectedSuspensionSerializesWithPlatformGrantRevocation",
+        "initializesExactlyOnceWithCompanyScopeAndAtomicRollback"
+      ]
+    },
+    "B": {
+      "classes": [
+        "IdentityAuthenticationIT",
+        "EvidenceAdmissionIT",
+        "OperationPersistenceIT",
+        "IntelligencePersistenceIT"
+      ],
+      "bootstrapMethods": [
+        "reconcilesOnlySupportedDefinitionsThroughAuthorizedHttp",
+        "protectedLifecycleRejectsInvalidContinuityCandidatesAndBoundedReset",
+        "initializesFreshCompanyThroughHttpAndCannotReopen",
+        "configuresRolePermissionsWithLiveAuthorityAndPreservesDelegation",
+        "managesRoleLifecycleWithLiveAuthorityAndAtomicEvidence",
+        "protectedSuspensionSerializesWithPlatformRoleRetirement"
+      ]
+    },
+    "C": {
+      "classes": [
+        "IdentityAuthorizationIT",
+        "CoordinationPersistenceIT",
+        "SafetyPersistenceIT"
+      ],
+      "bootstrapMethods": [
+        "protectedLifecycleRechecksSessionExpiryAfterBlockingTargetLock",
+        "assignsGroupRolesAndResolvesLiveInheritedAuthority",
+        "managesProtectedPlatformAccountsWithContinuityAndBoundedReset",
+        "managesGroupsAndMembershipsThroughHttp",
+        "protectedLifecyclePermitsIndependentOperatorsAndRejectsStaleBearer",
+        "protectedResetSerializesWithOldPasswordLoginAndRefresh",
+        "loginReadsCurrentCredentialAfterEarlierProviderRead"
+      ]
+    }
+  },
+  "cases": {
+    "CoordinationPersistenceIT": [
+      "mapsEveryCoordinationTableConstraintAndOwnerRepository",
+      "roundTripsSyntheticRecordsAcrossAllFiveOwners",
+      "roundTripsOpaqueNotificationAndCorrelationBytes",
+      "rejectsDuplicateParametersAndDanglingSameOwnerReferences"
+    ],
+    "EngineeringPersistenceIT": [
+      "mapsEveryEngineeringTableConstraintAndOwnerRepository",
+      "roundTripsSyntheticEngineeringRecords",
+      "roundTripsDistinctGasAndLiquidNetworksUsingSharedModels",
+      "rejectsDuplicateCodeAndDanglingSegmentReference"
+    ],
+    "EvidenceAdmissionIT": [
+      "verifiesExactRetainedTopologyAndConsumerSources",
+      "qualifiesTelemetryOnlyForTheSelectedPurpose",
+      "bindsWorkflowDecisionsToExactTargetsAndCurrentAuthority",
+      "checksNominationAndCustodyAgainstOwningEvidence",
+      "checksSteadyAndTransientSimulationInputsBeforeAdmission"
+    ],
+    "HistoricalSafetyRiskEvidenceIT": [
+      "routesHistoricalSegmentIndicatorsByDocumentedMeaning",
+      "preservesUnqualifiedIncidentImpactWithoutInventingUnits",
+      "comparesOnlyQualifiedIncidentImpactsWithEquivalentBasis",
+      "comparesRiskOnlyWithinTheVerifiedMatrixVersion",
+      "rejectsUnauthorizedHistoricalEvidenceBeforeDisclosure"
+    ],
+    "HyFloApiIT": [
+      "registersOneRepositoryForEveryFoundationEntity",
+      "registersOneApplicationServiceForEveryFoundationEntity",
+      "hibernateCreatesSchemaAndPersistsSyntheticDataInMySql",
+      "persistsLocalAccountAndCredentialSeparately",
+      "persistsDirectAndGroupRoleGrantsWithIndependentResourceScopes",
+      "persistsConsumedAndReplacementRefreshTokensForTheSameSession",
+      "transfersEmployeeAndResolvesTheAssignmentAsOfEachDate",
+      "persistsTheReferenceHierarchyAndSharedFileMetadata",
+      "rejectsInvalidMeasurementDomainReferencesInMySql",
+      "validatesEmployeeReferenceWithoutRepairingDefaultSchema",
+      "healthEndpointIsUp",
+      "openApiRequiresLocalAuthentication"
+    ],
+    "IdentityAuthenticationIT": [
+      "authenticatesOnlyPersistentEligibleAccountsAndEnforcesLiveSessions"
+    ],
+    "IdentityAuthorizationIT": [
+      "evaluatesCompanyPermissionsAndRevocationsWithTheSameLiveJwt"
+    ],
+    "IdentityBootstrapIT": [
+      "initializesExactlyOnceWithCompanyScopeAndAtomicRollback",
+      "initializesFreshCompanyThroughHttpAndCannotReopen",
+      "createsRuntimeRoleDefinitionsAndEnforcesIndependentLiveAuthority",
+      "reconcilesOnlySupportedDefinitionsThroughAuthorizedHttp",
+      "configuresRolePermissionsWithLiveAuthorityAndPreservesDelegation",
+      "managesRoleLifecycleWithLiveAuthorityAndAtomicEvidence",
+      "managesPlatformRolesInUserManagementWithContinuity",
+      "safelyChangesAssignedPlatformRolesWithProspectiveContinuity",
+      "managesProtectedPlatformAccountsWithContinuityAndBoundedReset",
+      "protectedLifecycleRejectsInvalidContinuityCandidatesAndBoundedReset",
+      "protectedLifecyclePermitsIndependentOperatorsAndRejectsStaleBearer",
+      "protectedSuspensionSerializesWithPlatformGrantRevocation",
+      "protectedSuspensionSerializesWithPlatformRoleRetirement",
+      "protectedResetSerializesWithOldPasswordLoginAndRefresh",
+      "loginReadsCurrentCredentialAfterEarlierProviderRead",
+      "protectedLifecycleRechecksSessionExpiryAfterBlockingTargetLock",
+      "managesGroupsAndMembershipsThroughHttp",
+      "assignsGroupRolesAndResolvesLiveInheritedAuthority",
+      "consultsOwnProfileAndChangesOnlyContactEmailWithLiveEvidence",
+      "consultsAuthorizedSecurityHistoryWithoutDisclosingOtherScopes"
+    ],
+    "IntelligencePersistenceIT": [
+      "verifiesEveryIntelligenceMappingAndTypedRepository",
+      "roundTripsSyntheticEvidenceAcrossAllThreeOwners",
+      "rejectsDuplicateVersionCellAndInputCoordinates",
+      "rejectsDanglingResultRun"
+    ],
+    "OperationPersistenceIT": [
+      "mapsEveryOperationTableConstraintAndOwnerRepository",
+      "roundTripsAllOperationModelsUsingSyntheticEvidence",
+      "registersForecastWithExactAnalyticsRunAndPinnedVersions",
+      "rejectsWrongForecastKindRunAndTimeWithoutPersisting",
+      "enforcesForecastRunForeignKeyAndPreservesExistingKeys",
+      "rejectsDuplicateSourceNatureAndDanglingSourceNatureReference"
+    ],
+    "SafetyPersistenceIT": [
+      "verifiesEverySafetyMappingAndTypedRepository",
+      "roundTripsSyntheticEvidenceAcrossAllFiveOwners",
+      "rejectsDuplicateAlarmSourceAndDanglingLocalReference",
+      "rejectsDuplicateLeakCasesAndEvidence"
+    ]
+  }
+}
