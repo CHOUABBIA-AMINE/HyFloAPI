@@ -5661,3 +5661,32 @@ Implementation commit `refactor(topology): simplify pipeline dimensions and capa
 - Require the full exact implementation-SHA build with successful unit, three MySQL and aggregate lanes, existing case identities retained, and zero new failures or skips. No local database reset or conversion is authorized by this registration.
 
 Registration publication: append only to `docs/ROADMAP.md` (zero creates, one update, zero deletes). Commit `docs(roadmap): register DM-REV-10 pipeline catalog fields`. Verify the expected-head publication and exact-SHA documentation CI startup, then stop before implementation.
+
+### DM-REV-11 pipeline length and system product ownership registration - 2026-12-01
+
+Status: IN PROGRESS for registration. The owner requested removal of Pipeline.capacityReferenceTemperatureK, Pipeline.capacityReferencePressureBarAbsolute and Pipeline.productId, and replacement of Pipeline.lengthM with Pipeline.lengthKm. This follow-up supersedes the affected parts of DM-REV-10. Baseline main `35344beac31353624eb9ce96d3528e0c11b0d8ef`, parent `2cbd101ed553831af6c97237520434accda369d9`, tree `2a5f034b2a1f64c8425c4d25926069bf263b41a2`. Exact-SHA [HyFloAPI Build #157](https://github.com/CHOUABBIA-AMINE/HyFloAPI/actions/runs/46662810449) succeeded in unit/package, all three MySQL shards and aggregate verification on the combined DM-REV-09/10 implementation. See the current [Architecture](ARCHITECTURE.md) inventory.
+
+#### DM-REV-11 implementation scope
+
+- Pipeline stores required positive lengthKm as DECIMAL(19,6). Constructors receive actual kilometre values. Convert existing synthetic test fixtures from metres to kilometres. Keep PipelineSegment lengths and start/end chainage in metres. Compare segment end chainage to pipeline length multiplied by 1,000 with exact BigDecimal scaling and preserve the existing start/end ordering. A segment ending exactly at the pipeline limit is valid.
+- PipelineSystem owns the optional product reference. Remove Pipeline's duplicate field and constructor argument and resolve product reads through the required PipelineSystem association. Remove the two capacity reference condition fields, constructor arguments and their dependent validation from Pipeline. Keep design and operating capacity positivity, decimal precision, and the fixed m³/h storage convention. This model does not infer or convert gas volume reference conditions. Leave fields and rules on other entities alone.
+- Keep table `T_30_01_07`, `F_00` and the named code unique constraint. Keep `F_01–F_12` in their current order with `F_05` mapped to lengthKm. Map `F_13–F_16` to lifecycle dates, `F_17–F_18` to owner and manager, `F_19–F_23` to material, exterior and interior coatings, departure and arrival, and `F_24–F_26` to pipelineSystem, pipelineType and operationalStatus with their existing FK names. Preserve downstream pipeline IDs, segment geometry, pressure validations and lifecycle invariants. The renumbered mapping is for fresh development schemas. A prior schema, imported workbook or populated dataset requires separate handling. No database reset or migration is part of this scope.
+
+Implementation commit `refactor(topology): store pipeline length in kilometres and inherit system product`. Depends on this registration's successful CI and the accepted DM-REV-10 implementation baseline. Exact allowlist (zero creates, seven updates, zero deletes):
+
+| Operation | Exact path |
+|---|---|
+| Update | `src/main/java/dz/sh/hyflo/modules/engineering/topology/domain/model/Pipeline.java` |
+| Update | `src/main/java/dz/sh/hyflo/modules/engineering/topology/domain/model/PipelineSegment.java` |
+| Update | `src/test/java/dz/sh/hyflo/EngineeringModelTest.java` |
+| Update | `src/test/java/dz/sh/hyflo/EngineeringPersistenceIT.java` |
+| Update | `src/test/java/dz/sh/hyflo/HistoricalSafetyRiskEvidenceIT.java` |
+| Update | `src/test/java/dz/sh/hyflo/OperationPersistenceIT.java` |
+| Update | `docs/ARCHITECTURE.md` |
+
+#### DM-REV-11 acceptance
+
+- `EngineeringModelTest.enforcesRegisteredEngineeringInvariants` verifies positive fractional kilometre storage and rejection of absent, zero, negative or over-precision length. Verify a segment reaches the exact converted limit and rejection one metre beyond it and when end is at or before start. Preserve physical dimension, nominal designation, capacity, pressure and lifecycle checks.
+- `EngineeringPersistenceIT.mapsEveryEngineeringTableConstraintAndOwnerRepository` checks the exact fresh MySQL columns `F_00–F_26` and the three named FK targets. The synthetic engineering and separate gas/liquid round trips verify kilometre values, exact metre-based segment chainage, capacities in the fixed unit, and product identity through each pipeline's system. Preserve the historical safety and operation fixture assertions. Require successful full exact-SHA Java/MySQL CI with the existing case identities and no new skips. Update the live architecture inventory and retain historical reference snapshots.
+
+Registration publication: append only to `docs/ROADMAP.md`. Commit `docs(roadmap): register DM-REV-11 pipeline length and product ownership`. Confirm exact-SHA documentation CI startup and stop before source implementation.
