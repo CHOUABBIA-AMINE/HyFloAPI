@@ -393,7 +393,7 @@ The 34 C3 models and two Reference prerequisites use generated Long identifiers,
 | T_30_01_04 | ConnectionType | code, nameAr?, nameFr?, nameEn?, active | code |
 | T_30_01_05 | FlowDirection | code, nameAr?, nameFr?, nameEn?, active | code |
 | T_30_01_06 | PipelineSystem | code, nameAr?, nameFr?, nameEn?, commissioningDate?, retirementDate?, productId?, ownerOrganizationUnitId, pipelineSystemType, operationalStatus | code |
-| T_30_01_07 | Pipeline | code, name, nominalDiameter, nominalThickness?, lengthM, roughnessMm?, designMaxPressureBarAbsolute?, designMinPressureBarAbsolute?, operatingMaxPressureBarAbsolute?, operatingMinPressureBarAbsolute?, designCapacity?, operatingCapacity?, capacityReferenceTemperatureK?, capacityReferencePressureBarAbsolute?, installationDate?, commissioningDate?, decommissioningDate?, retirementDate?, ownerOrganizationUnitId, managerOrganizationUnitId?, productId?, constructionMaterialId?, exteriorCoatingId?, interiorCoatingId?, departureFacilityId?, arrivalFacilityId?, pipelineSystem, pipelineType, operationalStatus | code |
+| T_30_01_07 | Pipeline | code, name, nominalDiameter, nominalThickness?, lengthKm, roughnessMm?, designMaxPressureBarAbsolute?, designMinPressureBarAbsolute?, operatingMaxPressureBarAbsolute?, operatingMinPressureBarAbsolute?, designCapacity?, operatingCapacity?, installationDate?, commissioningDate?, decommissioningDate?, retirementDate?, ownerOrganizationUnitId, managerOrganizationUnitId?, constructionMaterialId?, exteriorCoatingId?, interiorCoatingId?, departureFacilityId?, arrivalFacilityId?, pipelineSystem, pipelineType, operationalStatus | code |
 | T_30_01_08 | PipelineSegment | code, name, outsideDiameterMm, wallThicknessMm, lengthM, roughnessMm?, startPointM, endPointM, installationDate?, commissioningDate?, decommissioningDate?, retirementDate?, terrainType?, ownerOrganizationUnitId, constructionMaterialId?, exteriorCoatingId?, interiorCoatingId?, departureFacilityId?, arrivalFacilityId?, pipeline, operationalStatus | pipeline+code |
 | T_30_01_09 | Coordinate | sequence, latitude, longitude, elevationM?, chainageM?, pipelineSegment | pipelineSegment+sequence |
 | T_30_01_10 | TopologyNode | code, name, locationId?, facilityId?, operationalStatus | code |
@@ -402,7 +402,7 @@ The 34 C3 models and two Reference prerequisites use generated Long identifiers,
 | T_30_01_13 | PipelineSystemFacility | facilityId, pipelineSystem | pipelineSystem+facilityId |
 | T_30_01_14 | TopologyRevision | revisionNumber, contentHash, publishedAt?, snapshotFileId, workflowInstanceId?, publishedByActorId?, pipelineSystem | pipelineSystem+revisionNumber |
 
-Pipeline stores nominal dimension designations and both capacity amounts in m³/h (`CUBIC_METRE_PER_HOUR`). Capacity reference conditions, when specified, express the temperature and absolute pressure for those amounts. Physical diameter and thickness belong to PipelineSegment. The revised field allocations for Pipeline and Equipment require a fresh development schema.
+Pipeline stores nominal dimension designations, length in kilometres and both capacity amounts in m³/h (`CUBIC_METRE_PER_HOUR`). Pipeline reads the product from PipelineSystem. PipelineSegment stores physical diameter and thickness, and records its length and chainage in metres. Its chainage validation converts the pipeline length to metres before comparison. The revised field allocations for Pipeline and Equipment require a fresh development schema.
 
 #### engineering/assets
 

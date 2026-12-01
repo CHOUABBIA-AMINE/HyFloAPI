@@ -209,7 +209,8 @@ public class PipelineSegment {
         if (startPointM != null && startPointM.signum() < 0) {
             throw new IllegalArgumentException("Expected nonnegative startPointM");
         }
-        if (endPointM.compareTo(startPointM) <= 0 || endPointM.compareTo(pipeline.getLengthM()) > 0) {
+        BigDecimal pipelineLengthM = pipeline.getLengthKm().movePointRight(3);
+        if (endPointM.compareTo(startPointM) <= 0 || endPointM.compareTo(pipelineLengthM) > 0) {
             throw new IllegalArgumentException("Invalid segment chainage");
         }
         if (installationDate != null && commissioningDate != null && installationDate.compareTo(commissioningDate) > 0) {
