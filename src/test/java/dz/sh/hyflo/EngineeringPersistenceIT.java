@@ -184,6 +184,25 @@ class EngineeringPersistenceIT {
                     AND R.DELETE_RULE IN ('RESTRICT', 'NO ACTION') AND R.UPDATE_RULE IN ('RESTRICT', 'NO ACTION')
                 """, String.class)).containsExactlyInAnyOrder(
                 "T_30_02_05_FK_01:F_09:T_30_02_06:F_00:NO", "T_30_02_05_FK_02:F_10:T_30_02_03:F_00:NO");
+        assertThat(jdbc.queryForList("""
+                SELECT COLUMN_NAME FROM information_schema.COLUMNS
+                WHERE TABLE_SCHEMA = DATABASE() AND BINARY TABLE_NAME = BINARY 'T_30_01_07'
+                """, String.class)).containsExactlyInAnyOrderElementsOf(
+                java.util.stream.IntStream.rangeClosed(0, 29).mapToObj(i -> "F_%02d".formatted(i)).toList());
+        assertThat(jdbc.queryForList("""
+                SELECT CONCAT(CONSTRAINT_NAME, ':', COLUMN_NAME, ':', REFERENCED_TABLE_NAME,
+                    ':', REFERENCED_COLUMN_NAME)
+                FROM information_schema.KEY_COLUMN_USAGE
+                WHERE TABLE_SCHEMA = DATABASE() AND BINARY TABLE_NAME = BINARY 'T_30_01_07'
+                    AND REFERENCED_TABLE_NAME IS NOT NULL
+                """, String.class)).containsExactlyInAnyOrder(
+                "T_30_01_07_FK_01:F_27:T_30_01_06:F_00",
+                "T_30_01_07_FK_02:F_28:T_30_01_02:F_00",
+                "T_30_01_07_FK_03:F_29:T_30_01_03:F_00");
+        assertThat(Arrays.stream(PipelineSegment.class.getDeclaredFields())
+                .filter(field -> field.getName().equals("outsideDiameterMm") || field.getName().equals("wallThicknessMm"))
+                .map(field -> field.getName() + ":" + field.getAnnotation(Column.class).name()))
+                .containsExactlyInAnyOrder("outsideDiameterMm:F_03", "wallThicknessMm:F_04");
     }
 
     private void assertPhysicalMapping(Class<?> model, String table) {
@@ -245,7 +264,7 @@ class EngineeringPersistenceIT {
         entityManager.persist(flowDirection);
         var pipelineSystem = new PipelineSystem("SYNTHETIC_PIPELINESYSTEM", null, null, "Synthetic PipelineSystem", DAY, DAY.plusYears(30), 1L, 1L, pipelineSystemType, operationalStatus);
         entityManager.persist(pipelineSystem);
-        var pipeline = new Pipeline("SYNTHETIC_PIPELINE", "Synthetic name", "DN500", "10 mm", d("500"), d("10"), d("1000"), d("0.03"), d("80"), d("10"), d("60"), d("20"), d("100"), d("90"), d("288.15"), d("1.01325"), DAY, DAY.plusDays(1), null, null, 1L, null, null, 1L, 1L, null, null, 1L, 2L, pipelineSystem, pipelineType, operationalStatus);
+        var pipeline = new Pipeline("SYNTHETIC_PIPELINE", "Synthetic name", "DN500", "10 mm", d("1000"), d("0.03"), d("80"), d("10"), d("60"), d("20"), d("100"), d("90"), d("288.15"), d("1.01325"), DAY, DAY.plusDays(1), null, null, 1L, null, null, 1L, null, null, 1L, 2L, pipelineSystem, pipelineType, operationalStatus);
         entityManager.persist(pipeline);
         var pipelineSegment = new PipelineSegment("SYNTHETIC_PIPELINESEGMENT", "Synthetic name", d("500"), d("10"), d("100"), d("0.03"), d("0"), d("100"), null, null, null, null, "FLAT", 1L, 1L, null, null, null, null, pipeline, operationalStatus);
         entityManager.persist(pipelineSegment);
@@ -423,7 +442,15 @@ class EngineeringPersistenceIT {
         assertThat(entityManager.find(PartyAddress.class, partyAddressId)).isNotNull();
         assertThat(entityManager.find(PartyContactPoint.class, partyContactPointId)).isNotNull();
         var savedPipeline = entityManager.find(Pipeline.class, pipelineId);
-        assertThat(savedPipeline.getWallThicknessMm()).isEqualByComparingTo(d("10"));
+        assertThat(savedPipeline.getNominalDiameter()).isEqualTo("DN500");
+        assertThat(savedPipeline.getNominalThickness()).isEqualTo("10 mm");
+        assertThat(savedPipeline.getDesignCapacity()).isEqualByComparingTo(d("100"));
+        assertThat(savedPipeline.getOperatingCapacity()).isEqualByComparingTo(d("90"));
+        assertThat(savedPipeline.getCapacityReferenceTemperatureK()).isEqualByComparingTo(d("288.15"));
+        assertThat(savedPipeline.getCapacityReferencePressureBarAbsolute()).isEqualByComparingTo(d("1.01325"));
+        var savedSegment = entityManager.find(PipelineSegment.class, pipelineSegmentId);
+        assertThat(savedSegment.getOutsideDiameterMm()).isEqualByComparingTo(d("500"));
+        assertThat(savedSegment.getWallThicknessMm()).isEqualByComparingTo(d("10"));
         assertThat(savedPipeline.getConstructionMaterialId()).isEqualTo(1L);
         var segmentSupply = entityManager.find(PipelineSupplier.class, pipelineSupplierId);
         assertThat(segmentSupply.getPipelineSegment().getId()).isEqualTo(pipelineSegmentId);
@@ -554,10 +581,13 @@ class EngineeringPersistenceIT {
         Pipeline pipeline = null;
         for (int i = 0; i < route.size(); i++) {
             if (!linear || i == 0) {
-                pipeline = persist(new Pipeline(prefix + "_PIPE_" + i, "Synthetic pipeline", "DN500", "10 mm",
-                        d("500"), d("10"), d(linear ? "200" : "100"), null, null, null, null, null,
-                        null, null, null, null, DAY, null, null, null, owner.getId(), null, product.getId(),
-                        null, null, null, null, null, null, system, pipelineType, status));
+                pipeline = persist(new Pipeline(prefix + "_PIPE_" + i, "Synthetic pipeline",
+                        linear ? "DN500" : "DN400", linear ? "10 mm" : null,
+                        d(linear ? "200" : "100"), null, null, null, null, null,
+                        d(linear ? "120" : "80"), d(linear ? "100" : "60"),
+                        linear ? d("288.15") : null, linear ? d("1.01325") : null,
+                        DAY, null, null, null, owner.getId(), null, product.getId(),
+                        null, null, null, null, null, system, pipelineType, status));
                 pipeIds.add(pipeline.getId());
             }
             long start = linear ? 100L * i : 0L;
@@ -608,7 +638,21 @@ class EngineeringPersistenceIT {
                         "select p from Pipeline p where p.pipelineSystem.id = :id", Pipeline.class)
                 .setParameter("id", fixture.systemId()).getResultList();
         assertThat(pipes).extracting(Pipeline::getId).containsExactlyInAnyOrderElementsOf(fixture.pipelineIds());
-        assertThat(pipes).allSatisfy(pipe -> assertThat(pipe.getProductId()).isEqualTo(fixture.productId()));
+        boolean linear = fixture.networkFacilityIds().size() == 1;
+        assertThat(pipes).allSatisfy(pipe -> {
+            assertThat(pipe.getProductId()).isEqualTo(fixture.productId());
+            assertThat(pipe.getNominalDiameter()).isEqualTo(linear ? "DN500" : "DN400");
+            assertThat(pipe.getNominalThickness()).isEqualTo(linear ? "10 mm" : null);
+            assertThat(pipe.getDesignCapacity()).isEqualByComparingTo(d(linear ? "120" : "80"));
+            assertThat(pipe.getOperatingCapacity()).isEqualByComparingTo(d(linear ? "100" : "60"));
+            if (linear) {
+                assertThat(pipe.getCapacityReferenceTemperatureK()).isEqualByComparingTo(d("288.15"));
+                assertThat(pipe.getCapacityReferencePressureBarAbsolute()).isEqualByComparingTo(d("1.01325"));
+            } else {
+                assertThat(pipe.getCapacityReferenceTemperatureK()).isNull();
+                assertThat(pipe.getCapacityReferencePressureBarAbsolute()).isNull();
+            }
+        });
 
         var segments = entityManager.createQuery(
                         "select s.id from PipelineSegment s where s.pipeline.pipelineSystem.id = :id", Long.class)
@@ -621,8 +665,12 @@ class EngineeringPersistenceIT {
                         TopologyConnection.class)
                 .setParameter("id", fixture.systemId()).getResultList();
         assertThat(connections).extracting(PersistedEdge::from).containsExactlyElementsOf(fixture.edges());
-        assertThat(connections).allSatisfy(edge -> assertThat(edge.getPipelineSegment().getPipeline()
-                .getPipelineSystem().getId()).isEqualTo(fixture.systemId()));
+        assertThat(connections).allSatisfy(edge -> {
+            var segment = edge.getPipelineSegment();
+            assertThat(segment.getPipeline().getPipelineSystem().getId()).isEqualTo(fixture.systemId());
+            assertThat(segment.getOutsideDiameterMm()).isEqualByComparingTo(d("500"));
+            assertThat(segment.getWallThicknessMm()).isEqualByComparingTo(d("10"));
+        });
         var nodeIds = connections.stream()
                 .flatMap(edge -> Stream.of(edge.getFromTopologyNode().getId(), edge.getToTopologyNode().getId()))
                 .distinct().toList();

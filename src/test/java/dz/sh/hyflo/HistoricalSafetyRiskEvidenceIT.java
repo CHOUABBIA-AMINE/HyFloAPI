@@ -365,10 +365,8 @@ class HistoricalSafetyRiskEvidenceIT {
         var system = persist(new PipelineSystem(key(), null, null, "System", null, null,
                 product.getId(), company, type, status));
         var pipelineType = persist(new PipelineType(key(), null, null, "Pipeline", true));
-        var pipe = persist(new Pipeline(key(), "Synthetic pipeline", "DN500", "10 mm",
-                d("500"), d("10"), d("100"), null, null, null, null, null,
-                null, null, null, null, LocalDate.of(2026, 11, 29), null, null, null, company, null, product.getId(),
-                null, null, null, null, null, null, system, pipelineType, status));
+        var pipe = persist(new Pipeline(key(), "Synthetic pipeline", "DN500", "10 mm", d("100"), null, null, null, null, null,
+                null, null, null, null, LocalDate.of(2026, 11, 29), null, null, null, company, null, product.getId(), null, null, null, null, null, system, pipelineType, status));
         var segment = persist(new PipelineSegment(key(), "Synthetic segment", d("500"), d("10"), d("100"),
                 null, d("0"), d("100"), null, null, null, null, null, company, null, null, null, null, null, pipe, status));
         String header = "PIPELINE_SYSTEM:" + system.getId() + "\n";

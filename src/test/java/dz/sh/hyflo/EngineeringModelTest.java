@@ -58,7 +58,7 @@ class EngineeringModelTest {
         var connectionType = new ConnectionType("SYNTHETIC_CONNECTIONTYPE", null, null, "Synthetic ConnectionType", true);
         var flowDirection = new FlowDirection("SYNTHETIC_FLOWDIRECTION", null, null, "Synthetic FlowDirection", true);
         var pipelineSystem = new PipelineSystem("SYNTHETIC_PIPELINESYSTEM", null, null, "Synthetic PipelineSystem", DAY, DAY.plusYears(30), 1L, 1L, pipelineSystemType, operationalStatus);
-        var pipeline = new Pipeline("SYNTHETIC_PIPELINE", "Synthetic name", "DN500", "10 mm", d("500"), d("10"), d("1000"), d("0.03"), d("80"), d("10"), d("60"), d("20"), d("100"), d("90"), d("288.15"), d("1.01325"), DAY, DAY.plusDays(1), null, null, 1L, null, null, 1L, 1L, null, null, 1L, 2L, pipelineSystem, pipelineType, operationalStatus);
+        var pipeline = new Pipeline("SYNTHETIC_PIPELINE", "Synthetic name", "DN500", "10 mm", d("1000"), d("0.03"), d("80"), d("10"), d("60"), d("20"), d("100"), d("90"), d("288.15"), d("1.01325"), DAY, DAY.plusDays(1), null, null, 1L, null, null, 1L, null, null, 1L, 2L, pipelineSystem, pipelineType, operationalStatus);
         var pipelineSegment = new PipelineSegment("SYNTHETIC_PIPELINESEGMENT", "Synthetic name", d("500"), d("10"), d("100"), d("0.03"), d("0"), d("100"), null, null, null, null, "FLAT", 1L, 1L, null, null, null, null, pipeline, operationalStatus);
         var coordinate = new Coordinate(1, d("35.2"), d("2.3"), d("100"), d("50"), pipelineSegment);
         var topologyNode = new TopologyNode("SYNTHETIC_TOPOLOGYNODE", "Synthetic name", 1L, 1L, operationalStatus);
@@ -97,12 +97,20 @@ class EngineeringModelTest {
         var partyAddress = new PartyAddress("Synthetic address", null, true, null, null, party);
         var partyContactPoint = new PartyContactPoint("EMAIL", "synthetic@example.invalid", true, party);
         var otherSystem = new PipelineSystem("OTHER_SYSTEM", null, null, "Synthetic PipelineSystem", DAY, DAY.plusYears(30), 1L, 1L, pipelineSystemType, operationalStatus);
-        var otherPipeline = new Pipeline("OTHER_PIPELINE", "Synthetic name", "DN500", "10 mm", d("500"), d("10"), d("1000"), d("0.03"), d("80"), d("10"), d("60"), d("20"), d("100"), d("90"), d("288.15"), d("1.01325"), DAY, DAY.plusDays(1), null, null, 1L, null, null, 1L, 1L, null, null, 1L, 2L, otherSystem, pipelineType, operationalStatus);
-        assertThatIllegalArgumentException().isThrownBy(() -> new Pipeline("SYNTHETIC_PIPELINE", "Synthetic name", "DN500", "10 mm", d("500"), d("250"), d("1000"), d("0.03"), d("80"), d("10"), d("60"), d("20"), d("100"), d("90"), d("288.15"), d("1.01325"), DAY, DAY.plusDays(1), null, null, 1L, null, null, 1L, 1L, null, null, 1L, 2L, pipelineSystem, pipelineType, operationalStatus));
-        assertThatIllegalArgumentException().isThrownBy(() -> new Pipeline("SYNTHETIC_PIPELINE", "Synthetic name", "DN500", "10 mm", d("500"), d("10"), d("1000"), d("0.03"), d("40"), d("10"), d("60"), d("20"), d("100"), d("90"), d("288.15"), d("1.01325"), DAY, DAY.plusDays(1), null, null, 1L, null, null, 1L, 1L, null, null, 1L, 2L, pipelineSystem, pipelineType, operationalStatus));
-        assertThatIllegalArgumentException().isThrownBy(() -> new Pipeline("SYNTHETIC_PIPELINE", "Synthetic name", "DN500", "10 mm", d("500"), d("10"), d("1000"), d("0.03"), d("80"), d("10"), d("60"), d("20"), d("100"), d("90"), d("288.15"), d("1.01325"), DAY, DAY.plusDays(1), null, null, 1L, null, null, null, 1L, null, null, 1L, 2L, pipelineSystem, pipelineType, operationalStatus));
-        assertThatIllegalArgumentException().isThrownBy(() -> new Pipeline("SYNTHETIC_PIPELINE", "Synthetic name", "DN500", "10 mm", d("500"), d("10"), d("1000"), d("0.03"), d("80"), d("10"), d("60"), d("20"), d("100"), d("90"), d("288.15"), d("1.01325"), DAY, DAY.minusDays(1), null, null, 1L, null, null, 1L, 1L, null, null, 1L, 2L, pipelineSystem, pipelineType, operationalStatus));
+        var otherPipeline = new Pipeline("OTHER_PIPELINE", "Synthetic name", "DN500", null, d("1000"), d("0.03"), d("80"), d("10"), d("60"), d("20"), d("100"), d("90"), null, null, DAY, DAY.plusDays(1), null, null, 1L, null, null, 1L, null, null, 1L, 2L, otherSystem, pipelineType, operationalStatus);
+        assertThatIllegalArgumentException().isThrownBy(() -> new Pipeline("SYNTHETIC_PIPELINE", "Synthetic name", " ", "10 mm", d("1000"), d("0.03"), d("80"), d("10"), d("60"), d("20"), d("100"), d("90"), d("288.15"), d("1.01325"), DAY, DAY.plusDays(1), null, null, 1L, null, null, 1L, null, null, 1L, 2L, pipelineSystem, pipelineType, operationalStatus));
+        assertThatIllegalArgumentException().isThrownBy(() -> new Pipeline("SYNTHETIC_PIPELINE", "Synthetic name", "DN500", "x".repeat(161), d("1000"), d("0.03"), d("80"), d("10"), d("60"), d("20"), d("100"), d("90"), d("288.15"), d("1.01325"), DAY, DAY.plusDays(1), null, null, 1L, null, null, 1L, null, null, 1L, 2L, pipelineSystem, pipelineType, operationalStatus));
+        assertThatIllegalArgumentException().isThrownBy(() -> new Pipeline("SYNTHETIC_PIPELINE", "Synthetic name", "DN500", "10 mm", d("1000"), d("0.03"), d("40"), d("10"), d("60"), d("20"), d("100"), d("90"), d("288.15"), d("1.01325"), DAY, DAY.plusDays(1), null, null, 1L, null, null, 1L, null, null, 1L, 2L, pipelineSystem, pipelineType, operationalStatus));
+        assertThatIllegalArgumentException().isThrownBy(() -> new Pipeline("SYNTHETIC_PIPELINE", "Synthetic name", "DN500", "10 mm", d("1000"), d("0.03"), d("80"), d("10"), d("60"), d("20"), d("0"), d("90"), d("288.15"), d("1.01325"), DAY, DAY.plusDays(1), null, null, 1L, null, null, 1L, null, null, 1L, 2L, pipelineSystem, pipelineType, operationalStatus));
+        assertThatIllegalArgumentException().isThrownBy(() -> new Pipeline("SYNTHETIC_PIPELINE", "Synthetic name", "DN500", "10 mm", d("1000"), d("0.03"), d("80"), d("10"), d("60"), d("20"), d("100"), d("-1"), d("288.15"), d("1.01325"), DAY, DAY.plusDays(1), null, null, 1L, null, null, 1L, null, null, 1L, 2L, pipelineSystem, pipelineType, operationalStatus));
+        assertThatIllegalArgumentException().isThrownBy(() -> new Pipeline("SYNTHETIC_PIPELINE", "Synthetic name", "DN500", "10 mm", d("1000"), d("0.03"), d("80"), d("10"), d("60"), d("20"), d("100"), d("90"), d("288.15"), null, DAY, DAY.plusDays(1), null, null, 1L, null, null, 1L, null, null, 1L, 2L, pipelineSystem, pipelineType, operationalStatus));
+        assertThatIllegalArgumentException().isThrownBy(() -> new Pipeline("SYNTHETIC_PIPELINE", "Synthetic name", "DN500", "10 mm", d("1000"), d("0.03"), d("80"), d("10"), d("60"), d("20"), null, null, d("288.15"), d("1.01325"), DAY, DAY.plusDays(1), null, null, 1L, null, null, 1L, null, null, 1L, 2L, pipelineSystem, pipelineType, operationalStatus));
+        assertThatIllegalArgumentException().isThrownBy(() -> new Pipeline("SYNTHETIC_PIPELINE", "Synthetic name", "DN500", "10 mm", d("1000"), d("0.03"), d("80"), d("10"), d("60"), d("20"), d("100"), d("90"), d("0"), d("1.01325"), DAY, DAY.plusDays(1), null, null, 1L, null, null, 1L, null, null, 1L, 2L, pipelineSystem, pipelineType, operationalStatus));
+        assertThatIllegalArgumentException().isThrownBy(() -> new Pipeline("SYNTHETIC_PIPELINE", "Synthetic name", "DN500", "10 mm", d("1000"), d("0.03"), d("80"), d("10"), d("60"), d("20"), d("100"), d("90"), d("288.15"), d("1.01325"), DAY, DAY.minusDays(1), null, null, 1L, null, null, 1L, null, null, 1L, 2L, pipelineSystem, pipelineType, operationalStatus));
         assertThatIllegalArgumentException().isThrownBy(() -> new PipelineSegment("SYNTHETIC_PIPELINESEGMENT", "Synthetic name", d("500"), d("10"), d("100"), d("0.03"), d("0"), d("1001"), null, null, null, null, "FLAT", 1L, 1L, null, null, null, null, pipeline, operationalStatus));
+        assertThatIllegalArgumentException().isThrownBy(() -> new PipelineSegment("BAD_BORE", "Synthetic segment",
+                d("500"), d("250"), d("100"), d("0.03"), d("0"), d("100"),
+                null, null, null, null, "FLAT", 1L, 1L, null, null, null, null, pipeline, operationalStatus));
         assertThatIllegalArgumentException().isThrownBy(() -> new Coordinate(1, d("91"), d("2.3"), d("100"), d("50"), pipelineSegment));
         assertThatIllegalArgumentException().isThrownBy(() -> new Coordinate(1, d("35.2"), d("2.3"), d("100"), d("101"), pipelineSegment));
         assertThatIllegalArgumentException().isThrownBy(() -> new TopologyConnection("SYNTHETIC_TOPOLOGYCONNECTION", d("100"), 1L, pipelineSystem, topologyNode, topologyNode, pipelineSegment, connectionType, flowDirection, operationalStatus));
@@ -125,7 +133,17 @@ class EngineeringModelTest {
         assertThatIllegalArgumentException().isThrownBy(() -> new PartyRoleAssignment(DAY, DAY, party, partyRole));
         assertThatIllegalArgumentException().isThrownBy(() -> new MaintenanceWorkOrder("SYNTHETIC_MAINTENANCEWORKORDER", "Synthetic description", NOW, NOW.plusSeconds(60), NOW.minusSeconds(1), "OPEN", null, null, null, equipment));
         assertThatIllegalArgumentException().isThrownBy(() -> new Product("SYNTHETIC_PRODUCT", null, null, "Synthetic Product", d("800"), d("0.01"), d("60"), d("2"), true, true, d("288.15"), d("1.01325")));
-        assertThat(pipeline.getWallThicknessMm()).isEqualByComparingTo(d("10"));
+        assertThat(Pipeline.CAPACITY_UNIT_CODE).isEqualTo("CUBIC_METRE_PER_HOUR");
+        assertThat(pipeline.getNominalDiameter()).isEqualTo("DN500");
+        assertThat(pipeline.getNominalThickness()).isEqualTo("10 mm");
+        assertThat(pipeline.getDesignCapacity()).isEqualByComparingTo(d("100"));
+        assertThat(pipeline.getOperatingCapacity()).isEqualByComparingTo(d("90"));
+        assertThat(pipeline.getCapacityReferenceTemperatureK()).isEqualByComparingTo(d("288.15"));
+        assertThat(pipeline.getCapacityReferencePressureBarAbsolute()).isEqualByComparingTo(d("1.01325"));
+        assertThat(otherPipeline.getNominalThickness()).isNull();
+        assertThat(otherPipeline.getCapacityReferenceTemperatureK()).isNull();
+        assertThat(otherPipeline.getCapacityReferencePressureBarAbsolute()).isNull();
+        assertThat(pipelineSegment.getWallThicknessMm()).isEqualByComparingTo(d("10"));
         assertThat(pipelineSupplier.getPipelineSegment()).isSameAs(pipelineSegment);
         assertThat(equipmentAttributeValue.getNumericValue()).isEqualByComparingTo(d("10"));
         assertThat(partyRoleAssignment.getParty()).isSameAs(party);
