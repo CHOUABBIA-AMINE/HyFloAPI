@@ -5629,3 +5629,35 @@ Implementation commit `refactor(assets): make equipment model the catalog author
 - `EngineeringPersistenceIT.roundTripsSyntheticEngineeringRecords` persists and reloads separately identified equipment instances sharing one model. Verify model-derived values, separate instance data, and continued resolution through EquipmentInstallation and EquipmentAttributeValue. `EngineeringPersistenceIT.roundTripsDistinctGasAndLiquidNetworksUsingSharedModels` keeps both scenarios, each with a catalog model, and retains existing topology and association assertions. Keep the existing test identities and shard routing. Full exact-SHA HyFloAPI Build with successful unit and all three MySQL jobs, aggregate verification and no new skips is required for acceptance.
 
 Registration publication: append to `docs/ROADMAP.md` only (zero creates, one update, zero deletes). Commit `docs(roadmap): register DM-REV-09 equipment catalog ownership`. Verify append-only scope and exact-SHA registration CI startup. Source implementation follows successful registration CI and the next authorized implementation stage.
+
+### DM-REV-10 Pipeline nominal dimensions and capacity storage registration - 2026-12-01
+
+Status: IN PROGRESS for registration. The owner requested this topology amendment before source implementation. Remove Pipeline.outsideDiameterMm, Pipeline.wallThicknessMm and Pipeline.capacityUnitId, and rename Pipeline.nominalThicknessDesignation to Pipeline.nominalThickness. DM-REV-09 remains registered as the preceding implementation task. This registration selects no source changes.
+
+Baseline main `a166b25765288ef1cca6eebbc63f93b80c3ef470`, parent `3ac7f3e359d2f46ac7f5dc03c2803e394d79aa8c`, tree `df001a25c1ba993e96fe9ad10f8336dd3d30e235`. Exact-SHA [HyFloAPI Build #155](https://github.com/CHOUABBIA-AMINE/HyFloAPI/actions/runs/46658228625) completed successfully for the DM-REV-09 registration. DM-REV-10 supersedes the Pipeline-level storage decision in the historical Topology envelope. Read the current mapping in [Architecture](ARCHITECTURE.md). Existing source has no Pipeline HTTP write or read contract.
+
+#### DM-REV-10 implementation scope
+
+- Keep required nominalDiameter and optional nominalThickness as designation strings with their existing length and blank validation. Remove the two Pipeline-level physical dimension arguments, columns and dependent checks. Physical dimensions still belong to PipelineSegment and continue to enforce the positive diameter and thickness and the internal-bore checks. A nominal designation does not supply a measured geometry value. Do not derive numeric segment geometry from a nominal label or alter simulation inputs.
+- Store Pipeline.designCapacity and Pipeline.operatingCapacity as volumetric flow in the single system storage unit m³/h. Use the existing reference vocabulary `CUBIC_METRE_PER_HOUR` exercised in HyFloApiIT, exposed as a named constant in the Pipeline contract and documented as the unit for both amounts. Pipeline constructors accept amounts already expressed in that unit. Future import or API boundaries must normalize inputs before construction. No per-row unit selector or unit FK, no conversion or reinterpretation of existing data, and no change to capacity storage in other entities. Retain positive values, numeric precision and scale, and paired positive reference temperature and absolute pressure when provided. Reference conditions require at least one capacity amount. Preserve existing basis metadata without inferring gas reference conditions or liquid measurement conditions.
+- On a fresh development schema, keep table `T_30_01_07` and conserve the code unique constraint and named foreign keys. Map `F_01–F_04` to code, name, nominalDiameter, nominalThickness. Map `F_05–F_06` to lengthM and roughnessMm, `F_07–F_10` to the existing four pressure fields in order, `F_11–F_12` to designCapacity and operatingCapacity, `F_13–F_14` to the two reference conditions in order, `F_15–F_18` to lifecycle dates in order, `F_19–F_21` to owner, manager and product IDs, `F_22–F_26` to material, exterior and interior coatings, departure and arrival IDs, and `F_27–F_29` to pipelineSystem, pipelineType and operationalStatus. Preserve same-entity downstream IDs and business validation outside the removed fields. A pre-change schema or dataset needs separately selected handling before use with the new field allocation.
+- Update dependent test fixture constructors and the active architecture inventory. The historical baseline reference matrix remains an exact-SHA snapshot. No workbook, API, seed, workflow or migration edits are in scope.
+
+Implementation commit `refactor(topology): simplify pipeline dimensions and capacity`. Dependencies: accepted Topology foundation and DM-REV-03 reference classification, then DM-REV-09 implementation and successful exact-SHA registration CI. Reconfirm the shared test files against live main before implementation. Exact allowlist (zero creates, six updates, zero deletes):
+
+| Operation | Exact path |
+|---|---|
+| Update | `src/main/java/dz/sh/hyflo/modules/engineering/topology/domain/model/Pipeline.java` |
+| Update | `src/test/java/dz/sh/hyflo/EngineeringModelTest.java` |
+| Update | `src/test/java/dz/sh/hyflo/EngineeringPersistenceIT.java` |
+| Update | `src/test/java/dz/sh/hyflo/HistoricalSafetyRiskEvidenceIT.java` |
+| Update | `src/test/java/dz/sh/hyflo/OperationPersistenceIT.java` |
+| Update | `docs/ARCHITECTURE.md` |
+
+#### DM-REV-10 acceptance
+
+- `EngineeringModelTest.enforcesRegisteredEngineeringInvariants`: verify required nominal diameter, optional and bounded nominal thickness, the fixed storage unit, capacities with valid optional paired reference conditions, rejection of zero or negative capacity and missing counterpart or orphan reference conditions, and remaining pressure and date invariants. Exercise the physical thickness versus diameter guard on PipelineSegment.
+- `EngineeringPersistenceIT.mapsEveryEngineeringTableConstraintAndOwnerRepository`: verify fresh MySQL Pipeline columns and named FK targets, including absence of `F_30–F_32`, and preservation of PipelineSegment physical dimension mappings. `EngineeringPersistenceIT.roundTripsSyntheticEngineeringRecords` and `EngineeringPersistenceIT.roundTripsDistinctGasAndLiquidNetworksUsingSharedModels`: reload both nominal designations, exact capacity amounts and applicable reference conditions, and continue to verify segment geometry and existing relationships. Preserve the historical safety evidence and operation persistence fixture assertions.
+- Require the full exact implementation-SHA build with successful unit, three MySQL and aggregate lanes, existing case identities retained, and zero new failures or skips. No local database reset or conversion is authorized by this registration.
+
+Registration publication: append only to `docs/ROADMAP.md` (zero creates, one update, zero deletes). Commit `docs(roadmap): register DM-REV-10 pipeline catalog fields`. Verify the expected-head publication and exact-SHA documentation CI startup, then stop before implementation.
