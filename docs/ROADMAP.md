@@ -5600,3 +5600,32 @@ Verified the digest and XML evidence of artifact 15364222019. All 45 unit tests 
 Owner-side confirmation remains a clean start on the existing native Windows MySQL `hyflo_dev` schema and a successful application health response. The owner database was not accessed during verification. No database reset or migration is part of DEV-01. Vertical task selection remains separate.
 
 Acceptance publication: append to `docs/ROADMAP.md` only. Commit `docs(roadmap): record DEV-01 hosted acceptance`. Verify append-only scope and observe the documentation-lane build start.
+
+### DM-REV-09 equipment catalog ownership registration - 2026-12-01
+
+Status: IN PROGRESS for registration. The owner requested removal of redundant manufacturer and equipment-type fields from the equipment record and its dependent sources. This task supersedes the optional unlinked-equipment fallback delivered under DM-REV-04, issue 9. Historical acceptance remains evidence for the behavior that was delivered at that point.
+
+Baseline main `3ac7f3e359d2f46ac7f5dc03c2803e394d79aa8c`, parent `e9e71733d2e7ad4a637545918826a184cbd245f3`, tree `c8f5a53583b4435f4e3ce75f383fdc97977e7999`. Exact-SHA [HyFloAPI Build #154](https://github.com/CHOUABBIA-AMINE/HyFloAPI/actions/runs/46393230234) completed successfully. The DEV-01 acceptance entry records the full MySQL baseline. Current Engineering source stores equipment type directly, stores manufacturer and model number for the unlinked fallback, and delegates the three read accessors to the model when linked. The current Assets module has no Equipment HTTP contract to modify.
+
+#### DM-REV-09 implementation scope
+
+- EquipmentModel is the sole stored authority for EquipmentType, manufacturerPartyId and modelNumber. Equipment requires a model on construction and through a non-null restrictive same-module foreign key. Remove the three persistent Equipment fields and corresponding constructor arguments and compatibility checks. Retain read accessors for callers that derive those values from the model. Catalog definitions and manufacturer references remain business-configured in their current owners. Equipment attribute definitions retain their own equipment-type association because they apply across models.
+- Keep Equipment table `T_30_02_05`. After `F_00`, use `F_01` code, `F_02` name, `F_03` serial number, `F_04` batch number, `F_05` manufacturing date, `F_06` decommissioning date, `F_07` retirement date, `F_08` owning organization, `F_09` required model (`T_30_02_05_FK_01` to `T_30_02_06.F_00`) and `F_10` required asset status (`T_30_02_05_FK_02` to `T_30_02_03.F_00`). Keep the unique code constraint, lifecycle checks, owner, serial and batch data, and downstream Equipment IDs. Use a fresh development schema for the renumbered mapping. A pre-change schema or populated dataset needs separately selected handling. No data conversion, reset or Flyway change is authorized here.
+- Update the active architecture inventory and explain that source rows lacking an identified catalog model need reconciliation before Equipment creation. The baseline reference matrix and closure report remain historical snapshots. No public contract, seed data, workbook, CI or unrelated model changes are included.
+
+Implementation commit `refactor(assets): make equipment model the catalog authority`. Exact allowlist (zero creates, four updates, zero deletes):
+
+| Operation | Exact path |
+|---|---|
+| Update | `src/main/java/dz/sh/hyflo/modules/engineering/assets/domain/model/Equipment.java` |
+| Update | `src/test/java/dz/sh/hyflo/EngineeringModelTest.java` |
+| Update | `src/test/java/dz/sh/hyflo/EngineeringPersistenceIT.java` |
+| Update | `docs/ARCHITECTURE.md` |
+
+#### DM-REV-09 acceptance
+
+- `EngineeringModelTest.enforcesRegisteredEngineeringInvariants` exercises required model rejection and derives manufacturer, type and model number through the linked catalog. Retain existing owner, status, chronology and other engineering invariants. Change assertions for duplicate inputs and unlinked Equipment to assertions for the new required association.
+- `EngineeringPersistenceIT.mapsEveryEngineeringTableConstraintAndOwnerRepository` verifies the exact Equipment columns and the two named same-owner foreign keys against fresh MySQL. Assert that the model column is non-null, the target is exact and the schema has no direct Equipment type FK or legacy extra columns.
+- `EngineeringPersistenceIT.roundTripsSyntheticEngineeringRecords` persists and reloads separately identified equipment instances sharing one model. Verify model-derived values, separate instance data, and continued resolution through EquipmentInstallation and EquipmentAttributeValue. `EngineeringPersistenceIT.roundTripsDistinctGasAndLiquidNetworksUsingSharedModels` keeps both scenarios, each with a catalog model, and retains existing topology and association assertions. Keep the existing test identities and shard routing. Full exact-SHA HyFloAPI Build with successful unit and all three MySQL jobs, aggregate verification and no new skips is required for acceptance.
+
+Registration publication: append to `docs/ROADMAP.md` only (zero creates, one update, zero deletes). Commit `docs(roadmap): register DM-REV-09 equipment catalog ownership`. Verify append-only scope and exact-SHA registration CI startup. Source implementation follows successful registration CI and the next authorized implementation stage.
