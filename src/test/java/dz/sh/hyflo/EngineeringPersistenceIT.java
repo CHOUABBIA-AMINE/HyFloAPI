@@ -167,6 +167,23 @@ class EngineeringPersistenceIT {
             assertThat(repositories.getRepositoryFor(model)).isPresent();
             assertPhysicalMapping(model, table);
         }
+        assertThat(jdbc.queryForList("""
+                SELECT COLUMN_NAME FROM information_schema.COLUMNS
+                WHERE TABLE_SCHEMA = DATABASE() AND BINARY TABLE_NAME = BINARY 'T_30_02_05'
+                """, String.class)).containsExactlyInAnyOrder(
+                "F_00", "F_01", "F_02", "F_03", "F_04", "F_05", "F_06", "F_07", "F_08", "F_09", "F_10");
+        assertThat(jdbc.queryForList("""
+                SELECT CONCAT(R.CONSTRAINT_NAME, ':', K.COLUMN_NAME, ':', K.REFERENCED_TABLE_NAME,
+                    ':', K.REFERENCED_COLUMN_NAME, ':', C.IS_NULLABLE)
+                FROM information_schema.REFERENTIAL_CONSTRAINTS R
+                JOIN information_schema.KEY_COLUMN_USAGE K ON K.CONSTRAINT_SCHEMA = R.CONSTRAINT_SCHEMA
+                    AND K.TABLE_NAME = R.TABLE_NAME AND K.CONSTRAINT_NAME = R.CONSTRAINT_NAME
+                JOIN information_schema.COLUMNS C ON C.TABLE_SCHEMA = K.TABLE_SCHEMA
+                    AND C.TABLE_NAME = K.TABLE_NAME AND C.COLUMN_NAME = K.COLUMN_NAME
+                WHERE R.CONSTRAINT_SCHEMA = DATABASE() AND BINARY R.TABLE_NAME = BINARY 'T_30_02_05'
+                    AND R.DELETE_RULE IN ('RESTRICT', 'NO ACTION') AND R.UPDATE_RULE IN ('RESTRICT', 'NO ACTION')
+                """, String.class)).containsExactlyInAnyOrder(
+                "T_30_02_05_FK_01:F_09:T_30_02_06:F_00:NO", "T_30_02_05_FK_02:F_10:T_30_02_03:F_00:NO");
     }
 
     private void assertPhysicalMapping(Class<?> model, String table) {
@@ -270,11 +287,11 @@ class EngineeringPersistenceIT {
         entityManager.persist(facility);
         var equipmentModel = new EquipmentModel("SYNTHETIC_EQUIPMENTMODEL", "Synthetic name", "MODEL-1", null, manufacturer.getId(), equipmentType);
         entityManager.persist(equipmentModel);
-        var equipment = new Equipment("SYNTHETIC_EQUIPMENT", "Synthetic name", "SERIAL-1", null, "MODEL-1", DAY, null, null, manufacturer.getId(), 1L, equipmentType, equipmentModel, assetStatus);
+        var equipment = new Equipment("SYNTHETIC_EQUIPMENT", "Synthetic name", "SERIAL-1", null, DAY, null, null, 1L, equipmentModel, assetStatus);
         entityManager.persist(equipment);
-        var unlinkedEquipment = new Equipment("UNLINKED_EQUIPMENT", "Unlinked equipment", null, null,
-                "FALLBACK", DAY, null, null, manufacturer.getId(), 1L, equipmentType, null, assetStatus);
-        entityManager.persist(unlinkedEquipment);
+        var secondEquipment = new Equipment("SECOND_EQUIPMENT", "Second instance", "SERIAL-2", "BATCH-2",
+                DAY.plusDays(1), null, null, 1L, equipmentModel, assetStatus);
+        entityManager.persist(secondEquipment);
         var equipmentInstallation = new EquipmentInstallation(DAY.plusDays(1), DAY.plusDays(2), null, 1L, null, null, equipment, facility);
         entityManager.persist(equipmentInstallation);
         var equipmentAttributeDefinition = new EquipmentAttributeDefinition("SYNTHETIC_EQUIPMENTATTRIBUTEDEFINITION", null, null, "Synthetic EquipmentAttributeDefinition", "NUMERIC", true, true, 1L, equipmentType);
@@ -426,15 +443,17 @@ class EngineeringPersistenceIT {
         assertThat(linked.getModelNumber()).isEqualTo("MODEL-1");
         assertThat(linked.getManufacturerPartyId()).isEqualTo(manufacturer.getId());
         assertThat(linked.getEquipmentType().getId()).isEqualTo(equipmentTypeId);
-        var fallback = entityManager.find(Equipment.class, unlinkedEquipment.getId());
-        assertThat(fallback.getEquipmentModel()).isNull();
-        assertThat(fallback.getModelNumber()).isEqualTo("FALLBACK");
-        assertThat(fallback.getManufacturerPartyId()).isEqualTo(manufacturer.getId());
-        assertThat(fallback.getEquipmentType().getId()).isEqualTo(equipmentTypeId);
-        assertThat(jdbc.queryForObject("""
-                SELECT COUNT(*) FROM T_30_02_05
-                WHERE F_00=? AND F_05 IS NULL AND F_09 IS NULL AND F_11=? AND F_12=?
-                """, Long.class, equipmentId, equipmentTypeId, equipmentModelId)).isEqualTo(1L);
+        var secondInstance = entityManager.find(Equipment.class, secondEquipment.getId());
+        assertThat(linked.getId()).isNotEqualTo(secondInstance.getId());
+        assertThat(linked.getSerialNumber()).isEqualTo("SERIAL-1");
+        assertThat(secondInstance.getSerialNumber()).isEqualTo("SERIAL-2");
+        assertThat(secondInstance.getBatchNumber()).isEqualTo("BATCH-2");
+        assertThat(secondInstance.getManufacturingDate()).isEqualTo(DAY.plusDays(1));
+        assertThat(linked.getEquipmentModel().getId()).isEqualTo(equipmentModelId);
+        assertThat(secondInstance.getEquipmentModel().getId()).isEqualTo(equipmentModelId);
+        assertThat(secondInstance.getModelNumber()).isEqualTo("MODEL-1");
+        assertThat(secondInstance.getManufacturerPartyId()).isEqualTo(manufacturer.getId());
+        assertThat(secondInstance.getEquipmentType().getId()).isEqualTo(equipmentTypeId);
         assertThat(entityManager.find(TopologyConnection.class, topologyConnectionId).getToTopologyNode().getId()).isEqualTo(secondNode.getId());
         assertThat(entityManager.find(TopologyRevision.class, topologyRevisionId).getContentHash()).isEqualTo("a".repeat(64));
         assertThat(entityManager.find(EquipmentAttributeValue.class, equipmentAttributeValueId).getNumericValue()).isEqualByComparingTo(d("10"));
@@ -560,11 +579,10 @@ class EngineeringPersistenceIT {
         var equipmentType = persist(new EquipmentType(prefix + "_EQUIPMENT_TYPE", null, null,
                 "Synthetic equipment type", true));
         String modelNumber = prefix + "_MODEL_NUMBER";
-        var model = linear ? persist(new EquipmentModel(prefix + "_MODEL", "Synthetic catalog model", modelNumber,
-                null, manufacturer.getId(), equipmentType)) : null;
+        var model = persist(new EquipmentModel(prefix + "_MODEL", "Synthetic catalog model", modelNumber,
+                null, manufacturer.getId(), equipmentType));
         var equipment = persist(new Equipment(prefix + "_EQUIPMENT", "Synthetic installed equipment", null, null,
-                linear ? null : modelNumber, DAY, null, null, linear ? null : manufacturer.getId(),
-                owner.getId(), equipmentType, model, assetStatus));
+                DAY, null, null, owner.getId(), model, assetStatus));
         persist(new EquipmentInstallation(DAY.plusDays(1), DAY.plusDays(2), null, null, null, null,
                 equipment, second));
 
@@ -572,7 +590,7 @@ class EngineeringPersistenceIT {
                 nodes.values().stream().map(TopologyNode::getId).toList(), pipeIds, edges,
                 List.of(root.getId(), second.getId()), linear ? List.of(root.getId()) : List.of(root.getId(), second.getId()),
                 productFacility.getId(), equipment.getId(), equipmentType.getId(),
-                model == null ? null : model.getId(), manufacturer.getId(), modelNumber);
+                model.getId(), manufacturer.getId(), modelNumber);
     }
 
     private <T> T persist(T entity) {
@@ -641,11 +659,7 @@ class EngineeringPersistenceIT {
             assertThat(equipment.getEquipmentType().getId()).isEqualTo(fixture.equipmentTypeId());
             assertThat(equipment.getManufacturerPartyId()).isEqualTo(fixture.manufacturerId());
             assertThat(equipment.getModelNumber()).isEqualTo(fixture.modelNumber());
-            if (fixture.equipmentModelId() == null) {
-                assertThat(equipment.getEquipmentModel()).isNull();
-            } else {
-                assertThat(equipment.getEquipmentModel().getId()).isEqualTo(fixture.equipmentModelId());
-            }
+            assertThat(equipment.getEquipmentModel().getId()).isEqualTo(fixture.equipmentModelId());
         });
         return connections;
     }

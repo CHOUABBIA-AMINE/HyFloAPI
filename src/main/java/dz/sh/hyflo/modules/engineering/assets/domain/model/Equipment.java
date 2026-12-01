@@ -60,38 +60,27 @@ public class Equipment {
     @Column(name = "F_04", nullable = true, updatable = false, length = 160)
     private String batchNumber;
 
-    @Size(max = 160)
-    @Column(name = "F_05", nullable = true, updatable = false, length = 160)
-    private String modelNumber;
-
-    @Column(name = "F_06", nullable = true, updatable = false)
+    @Column(name = "F_05", nullable = true, updatable = false)
     private LocalDate manufacturingDate;
 
-    @Column(name = "F_07", nullable = true, updatable = false)
+    @Column(name = "F_06", nullable = true, updatable = false)
     private LocalDate decommissioningDate;
 
-    @Column(name = "F_08", nullable = true, updatable = false)
+    @Column(name = "F_07", nullable = true, updatable = false)
     private LocalDate retirementDate;
 
-    @Column(name = "F_09", nullable = true, updatable = false)
-    private Long manufacturerPartyId;
-
-    @Column(name = "F_10", nullable = false, updatable = false)
+    @Column(name = "F_08", nullable = false, updatable = false)
     private Long ownerOrganizationUnitId;
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
-    @JoinColumn(name = "F_11", referencedColumnName = "F_00", nullable = false, updatable = false, foreignKey = @ForeignKey(name = "T_30_02_05_FK_01"))
-    private EquipmentType equipmentType;
-
-    @ManyToOne(fetch = FetchType.LAZY, optional = true)
-    @JoinColumn(name = "F_12", referencedColumnName = "F_00", nullable = true, updatable = false, foreignKey = @ForeignKey(name = "T_30_02_05_FK_02"))
+    @JoinColumn(name = "F_09", referencedColumnName = "F_00", nullable = false, updatable = false, foreignKey = @ForeignKey(name = "T_30_02_05_FK_01"))
     private EquipmentModel equipmentModel;
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
-    @JoinColumn(name = "F_13", referencedColumnName = "F_00", nullable = false, updatable = false, foreignKey = @ForeignKey(name = "T_30_02_05_FK_03"))
+    @JoinColumn(name = "F_10", referencedColumnName = "F_00", nullable = false, updatable = false, foreignKey = @ForeignKey(name = "T_30_02_05_FK_02"))
     private AssetStatus assetStatus;
 
-    public Equipment(String code, String name, String serialNumber, String batchNumber, String modelNumber, LocalDate manufacturingDate, LocalDate decommissioningDate, LocalDate retirementDate, Long manufacturerPartyId, Long ownerOrganizationUnitId, EquipmentType equipmentType, EquipmentModel equipmentModel, AssetStatus assetStatus) {
+    public Equipment(String code, String name, String serialNumber, String batchNumber, LocalDate manufacturingDate, LocalDate decommissioningDate, LocalDate retirementDate, Long ownerOrganizationUnitId, EquipmentModel equipmentModel, AssetStatus assetStatus) {
         if (code != null) {
             code = code.strip().toUpperCase(Locale.ROOT);
         }
@@ -110,17 +99,11 @@ public class Equipment {
         if (batchNumber != null && (batchNumber.isBlank() || batchNumber.length() > 160)) {
             throw new IllegalArgumentException("Invalid batchNumber");
         }
-        if (modelNumber != null && (modelNumber.isBlank() || modelNumber.length() > 160)) {
-            throw new IllegalArgumentException("Invalid modelNumber");
-        }
-        if (manufacturerPartyId != null && manufacturerPartyId <= 0) {
-            throw new IllegalArgumentException("Invalid manufacturerPartyId");
-        }
         if (ownerOrganizationUnitId == null || ownerOrganizationUnitId <= 0) {
             throw new IllegalArgumentException("Invalid ownerOrganizationUnitId");
         }
-        if (equipmentType == null) {
-            throw new IllegalArgumentException("equipmentType is required");
+        if (equipmentModel == null) {
+            throw new IllegalArgumentException("equipmentModel is required");
         }
         if (assetStatus == null) {
             throw new IllegalArgumentException("assetStatus is required");
@@ -134,40 +117,27 @@ public class Equipment {
         if (decommissioningDate != null && retirementDate != null && decommissioningDate.compareTo(retirementDate) > 0) {
             throw new IllegalArgumentException("Invalid chronological order");
         }
-        if (equipmentModel != null && !(equipmentType == equipmentModel.getEquipmentType() || (equipmentType.getId() != null && equipmentType.getId().equals(equipmentModel.getEquipmentType().getId())))) {
-            throw new IllegalArgumentException("Equipment model has a different type");
-        }
-        if (equipmentModel != null && manufacturerPartyId != null && !manufacturerPartyId.equals(equipmentModel.getManufacturerPartyId())) {
-            throw new IllegalArgumentException("Equipment manufacturer disagrees with model");
-        }
-        if (equipmentModel != null && modelNumber != null
-                && !modelNumber.equals(equipmentModel.getModelNumber())) {
-            throw new IllegalArgumentException("Equipment model number disagrees with model");
-        }
         this.code = code;
         this.name = name;
         this.serialNumber = serialNumber;
         this.batchNumber = batchNumber;
-        this.modelNumber = equipmentModel == null ? modelNumber : null;
         this.manufacturingDate = manufacturingDate;
         this.decommissioningDate = decommissioningDate;
         this.retirementDate = retirementDate;
-        this.manufacturerPartyId = equipmentModel == null ? manufacturerPartyId : null;
         this.ownerOrganizationUnitId = ownerOrganizationUnitId;
-        this.equipmentType = equipmentType;
         this.equipmentModel = equipmentModel;
         this.assetStatus = assetStatus;
     }
 
     public String getModelNumber() {
-        return equipmentModel == null ? modelNumber : equipmentModel.getModelNumber();
+        return equipmentModel.getModelNumber();
     }
 
     public Long getManufacturerPartyId() {
-        return equipmentModel == null ? manufacturerPartyId : equipmentModel.getManufacturerPartyId();
+        return equipmentModel.getManufacturerPartyId();
     }
 
     public EquipmentType getEquipmentType() {
-        return equipmentModel == null ? equipmentType : equipmentModel.getEquipmentType();
+        return equipmentModel.getEquipmentType();
     }
 }

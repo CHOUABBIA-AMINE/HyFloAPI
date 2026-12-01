@@ -76,26 +76,13 @@ class EngineeringModelTest {
         var assetStatus = new AssetStatus("SYNTHETIC_ASSETSTATUS", null, null, "Synthetic AssetStatus", true);
         var facility = new Facility("SYNTHETIC_FACILITY", "Synthetic name", d("100"), DAY, DAY.plusDays(1), null, null, 1L, 1L, 1L, 1L, facilityType, assetStatus, null);
         var equipmentModel = new EquipmentModel("SYNTHETIC_EQUIPMENTMODEL", "Synthetic name", "MODEL-1", null, 1L, equipmentType);
-        var equipment = new Equipment("SYNTHETIC_EQUIPMENT", "Synthetic name", "SERIAL-1", null, "MODEL-1", DAY, null, null, 1L, 1L, equipmentType, equipmentModel, assetStatus);
+        var equipment = new Equipment("SYNTHETIC_EQUIPMENT", "Synthetic name", "SERIAL-1", null, DAY, null, null, 1L, equipmentModel, assetStatus);
         var equipmentInstallation = new EquipmentInstallation(DAY.plusDays(1), DAY.plusDays(2), null, 1L, null, null, equipment, facility);
-        var linkedWithNoClaims = new Equipment("LINKED_WITH_NO_CLAIMS", "Linked equipment", null, null,
-                null, DAY, null, null, null, 1L, equipmentType, equipmentModel, assetStatus);
-        for (var linked : java.util.List.of(equipment, linkedWithNoClaims)) {
-            assertThat(linked.getModelNumber()).isEqualTo("MODEL-1");
-            assertThat(linked.getManufacturerPartyId()).isEqualTo(1L);
-            assertThat(linked.getEquipmentType()).isSameAs(equipmentModel.getEquipmentType());
-        }
-        var unlinked = new Equipment("UNLINKED", "Unlinked equipment", null, null,
-                "FALLBACK", DAY, null, null, 2L, 1L, equipmentType, null, assetStatus);
-        assertThat(unlinked.getModelNumber()).isEqualTo("FALLBACK");
-        assertThat(unlinked.getManufacturerPartyId()).isEqualTo(2L);
-        assertThat(unlinked.getEquipmentType()).isSameAs(equipmentType);
-        var unmarked = new Equipment("UNMARKED", "Unmarked equipment", null, null,
-                null, DAY, null, null, null, 1L, equipmentType, null, assetStatus);
-        assertThat(unmarked.getModelNumber()).isNull();
-        assertThat(unmarked.getManufacturerPartyId()).isNull();
-        assertThatIllegalArgumentException().isThrownBy(() -> new Equipment("BAD_MODEL", "Conflicting model",
-                null, null, "model-1", DAY, null, null, 1L, 1L, equipmentType, equipmentModel, assetStatus));
+        assertThat(equipment.getModelNumber()).isEqualTo(equipmentModel.getModelNumber());
+        assertThat(equipment.getManufacturerPartyId()).isEqualTo(equipmentModel.getManufacturerPartyId());
+        assertThat(equipment.getEquipmentType()).isSameAs(equipmentModel.getEquipmentType());
+        assertThatIllegalArgumentException().isThrownBy(() -> new Equipment("BAD_MODEL", "Equipment without a model",
+                null, null, DAY, null, null, 1L, null, assetStatus));
         var equipmentAttributeDefinition = new EquipmentAttributeDefinition("SYNTHETIC_EQUIPMENTATTRIBUTEDEFINITION", null, null, "Synthetic EquipmentAttributeDefinition", "NUMERIC", true, true, 1L, equipmentType);
         var equipmentAttributeValue = new EquipmentAttributeValue(d("10"), null, null, null, NOW, NOW.plusSeconds(60), 1L, equipment, equipmentAttributeDefinition);
         var assetLifecycleEvent = new AssetLifecycleEvent("REGISTERED", NOW, "Synthetic reason", 1L, equipment, null, null, assetStatus);
@@ -111,7 +98,6 @@ class EngineeringModelTest {
         var partyContactPoint = new PartyContactPoint("EMAIL", "synthetic@example.invalid", true, party);
         var otherSystem = new PipelineSystem("OTHER_SYSTEM", null, null, "Synthetic PipelineSystem", DAY, DAY.plusYears(30), 1L, 1L, pipelineSystemType, operationalStatus);
         var otherPipeline = new Pipeline("OTHER_PIPELINE", "Synthetic name", "DN500", "10 mm", d("500"), d("10"), d("1000"), d("0.03"), d("80"), d("10"), d("60"), d("20"), d("100"), d("90"), d("288.15"), d("1.01325"), DAY, DAY.plusDays(1), null, null, 1L, null, null, 1L, 1L, null, null, 1L, 2L, otherSystem, pipelineType, operationalStatus);
-        var otherEquipmentType = new EquipmentType("OTHER_TYPE", null, null, "Synthetic EquipmentType", true);
         assertThatIllegalArgumentException().isThrownBy(() -> new Pipeline("SYNTHETIC_PIPELINE", "Synthetic name", "DN500", "10 mm", d("500"), d("250"), d("1000"), d("0.03"), d("80"), d("10"), d("60"), d("20"), d("100"), d("90"), d("288.15"), d("1.01325"), DAY, DAY.plusDays(1), null, null, 1L, null, null, 1L, 1L, null, null, 1L, 2L, pipelineSystem, pipelineType, operationalStatus));
         assertThatIllegalArgumentException().isThrownBy(() -> new Pipeline("SYNTHETIC_PIPELINE", "Synthetic name", "DN500", "10 mm", d("500"), d("10"), d("1000"), d("0.03"), d("40"), d("10"), d("60"), d("20"), d("100"), d("90"), d("288.15"), d("1.01325"), DAY, DAY.plusDays(1), null, null, 1L, null, null, 1L, 1L, null, null, 1L, 2L, pipelineSystem, pipelineType, operationalStatus));
         assertThatIllegalArgumentException().isThrownBy(() -> new Pipeline("SYNTHETIC_PIPELINE", "Synthetic name", "DN500", "10 mm", d("500"), d("10"), d("1000"), d("0.03"), d("80"), d("10"), d("60"), d("20"), d("100"), d("90"), d("288.15"), d("1.01325"), DAY, DAY.plusDays(1), null, null, 1L, null, null, null, 1L, null, null, 1L, 2L, pipelineSystem, pipelineType, operationalStatus));
@@ -124,8 +110,12 @@ class EngineeringModelTest {
         assertThatIllegalArgumentException().isThrownBy(() -> new PipelineSupplier(DAY, null, "BATCH-1", 1L, otherPipeline, pipelineSegment));
         assertThatIllegalArgumentException().isThrownBy(() -> new TopologyRevision(1, "a".repeat(64), NOW, 1L, 1L, null, pipelineSystem));
         assertThatIllegalArgumentException().isThrownBy(() -> new TopologyRevision(1, "invalid", NOW, 1L, 1L, 1L, pipelineSystem));
-        assertThatIllegalArgumentException().isThrownBy(() -> new Equipment("SYNTHETIC_EQUIPMENT", "Synthetic name", "SERIAL-1", null, "MODEL-1", DAY, null, null, 1L, 1L, otherEquipmentType, equipmentModel, assetStatus));
-        assertThatIllegalArgumentException().isThrownBy(() -> new Equipment("SYNTHETIC_EQUIPMENT", "Synthetic name", "SERIAL-1", null, "MODEL-1", DAY, null, null, 2L, 1L, equipmentType, equipmentModel, assetStatus));
+        assertThatIllegalArgumentException().isThrownBy(() -> new Equipment("BAD_OWNER", "Equipment",
+                null, null, DAY, null, null, 0L, equipmentModel, assetStatus));
+        assertThatIllegalArgumentException().isThrownBy(() -> new Equipment("BAD_STATUS", "Equipment",
+                null, null, DAY, null, null, 1L, equipmentModel, null));
+        assertThatIllegalArgumentException().isThrownBy(() -> new Equipment("BAD_DATES", "Equipment",
+                null, null, DAY, DAY.minusDays(1), null, 1L, equipmentModel, assetStatus));
         assertThatIllegalArgumentException().isThrownBy(() -> new EquipmentInstallation(DAY.plusDays(1), DAY.plusDays(2), null, null, null, null, equipment, null));
         assertThatIllegalArgumentException().isThrownBy(() -> new EquipmentAttributeDefinition("SYNTHETIC_EQUIPMENTATTRIBUTEDEFINITION", null, null, "Synthetic EquipmentAttributeDefinition", "NUMERIC", true, true, null, equipmentType));
         assertThatIllegalArgumentException().isThrownBy(() -> new EquipmentAttributeValue(d("10"), "extra", null, null, NOW, NOW.plusSeconds(60), 1L, equipment, equipmentAttributeDefinition));

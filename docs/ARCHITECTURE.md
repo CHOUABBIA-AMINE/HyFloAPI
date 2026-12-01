@@ -410,7 +410,7 @@ The 34 C3 models and two Reference prerequisites use generated Long identifiers,
 | T_30_02_02 | EquipmentType | code, nameAr?, nameFr?, nameEn?, active | code |
 | T_30_02_03 | AssetStatus | code, nameAr?, nameFr?, nameEn?, active | code |
 | T_30_02_04 | Facility | code, name, capacity?, installationDate?, commissioningDate?, decommissioningDate?, retirementDate?, capacityUnitId?, locationId?, ownerOrganizationUnitId, supplierPartyId?, facilityType, assetStatus, parentFacility? | code |
-| T_30_02_05 | Equipment | code, name, serialNumber?, batchNumber?, modelNumber?, manufacturingDate?, decommissioningDate?, retirementDate?, manufacturerPartyId?, ownerOrganizationUnitId, equipmentType, equipmentModel?, assetStatus | code |
+| T_30_02_05 | Equipment | code, name, serialNumber?, batchNumber?, manufacturingDate?, decommissioningDate?, retirementDate?, ownerOrganizationUnitId, equipmentModel, assetStatus | code |
 | T_30_02_06 | EquipmentModel | code, name, modelNumber, technicalDescription?, manufacturerPartyId, equipmentType | manufacturerPartyId+code |
 | T_30_02_07 | EquipmentInstallation | installationDate, commissioningDate?, removalDate?, pipelineSegmentId?, installerPartyId?, evidenceFileId?, equipment, facility? | equipment+installationDate |
 | T_30_02_08 | EquipmentAttributeDefinition | code, nameAr?, nameFr?, nameEn?, valueType, required, active, measurementDomainId?, equipmentType | equipmentType+code |
@@ -419,6 +419,8 @@ The 34 C3 models and two Reference prerequisites use generated Long identifiers,
 | T_30_02_11 | MaintenanceWorkOrder | code, description, plannedAt?, startedAt?, completedAt?, statusCode, assignedOrganizationUnitId?, assignedActorId?, workflowInstanceId?, equipment | code |
 | T_30_02_12 | FacilityProduct | productId, facility | facility+productId |
 | T_30_02_13 | FacilityParty | partyId, partyRoleId, facility | facility+partyId+partyRoleId |
+
+Every Equipment record requires an EquipmentModel. Equipment reads type, manufacturer and model number from that model. Reconcile source records with a catalog model before creating Equipment.
 
 #### engineering/party
 
@@ -661,7 +663,7 @@ Engineering's framework-independent EngineeringTargetKind contract publishes the
 
 ### DM-REV-04 evidence and field ownership
 
-- Equipment uses the linked EquipmentModel as the authority for model number, manufacturer and type. Unlinked equipment can retain model number and manufacturer in F_05/F_09, with its required type in F_11. New linked rows leave F_05/F_09 empty and retain F_11 as a validated mirror to preserve the existing named foreign key. Linked reads use the model even if legacy fallback columns contain values.
+- EquipmentModel owns model number, manufacturer and equipment type. Equipment stores a required model reference in F_09 and derives those values when read.
 - PipelineSupplier stores whole-pipeline or segment-specific supply. The domain constructor checks that the segment belongs to the selected pipeline. The separate foreign keys enforce reference existence. Supplier identity belongs to Party and is independent of equipment manufacturer identity.
 - TrustedTelemetryReading retains the immutable qualified snapshot, including the original value, unit, basis and reference conditions, together with its raw reading, assessment and trust timestamp. The snapshot remains retained while full-period raw-read availability is unconfirmed.
 - Reporting owns ReportOutputArtifact.exportFileName, persisted in the existing immutable F_02. Infra owns File.originalName. The artifact retains its content hash and file, document version and run references. Audit and Identity retain their historical evidence.
