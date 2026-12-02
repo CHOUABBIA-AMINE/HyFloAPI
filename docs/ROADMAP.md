@@ -5731,3 +5731,35 @@ The owner corrected two scope items. This amendment supersedes the earlier coord
 - Replace the earlier coordinate and nominal-roughness acceptance checks with fractional kilometre readback, exact inclusive bounds and rejection immediately outside them, preservation of null chainage, text and null roughness readback, and rejection of blank and overlength roughness. Confirm physical column types and retain the segment management, ownership and geometry checks.
 
 Implementation retains the registered eight-path allowlist and commit message. Publish this owner correction as an append-only roadmap commit `docs(roadmap): correct DM-REV-12 coordinate units and roughness type`. Confirm exact-SHA CI startup and stop before source implementation. The corrected registration must pass before the next implementation stage.
+
+### DM-REV-13 graph identity and facility capacity registration - 2026-12-02
+
+The owner directed that nodes and connections represent topology, with business data owned by Facility, Pipeline and PipelineSegment. The owner also requested Facility.nominalCapacity, removal of Facility.capacityUnitId, and addition of Facility.managerOrganizationUnitId.
+
+Baseline main `6c057a719b3ff31e0168939dfcde09468cc2e275`, parent `7a365c418d08376d8eeb6b230f66607b831ef0bf`, tree `ba9d49279104516149cb0156c621ded5984ef5eb`. Exact-SHA [HyFloAPI Build #162](https://github.com/CHOUABBIA-AMINE/HyFloAPI/actions/runs/46841460822) succeeded in unit/package, all three MySQL shards and aggregate verification. The hosted DM-REV-12 acceptance gate is satisfied.
+
+#### Implementation scope
+
+- TopologyNode retains its primary key, stable code, graph label and optional Facility reference. Remove the duplicated location and operational status fields. A linked Facility owns site attributes. A standalone node retains its graph identity. Keep the existing node ID and target vocabulary used by published revision evidence, planning nominations and simulation input validation.
+- TopologyConnection retains its code, system membership, endpoint IDs, optional segment reference, connection type and flow direction. Type and direction define how the edge participates in the graph. Remove nominalCapacity, capacityUnitId and operationalStatus. Keep the no-self-loop and same-system segment validation, and allow logical edges without segments. Engineering and operating attributes stay on Facility, Pipeline and PipelineSegment. Revision membership and accepted evidence readers retain their current contracts.
+- Rename Facility.capacity to optional nominalCapacity, retain positive DECIMAL(19,6) validation, and remove capacityUnitId and the paired validation. Define the value as nominal volumetric throughput with the system storage unit m³/h, using the same `CUBIC_METRE_PER_HOUR` convention as Pipeline. Storage volume has a different dimension and is outside this field's contract. Input values must have the stated unit before construction. Do not infer or convert any existing values. Preserve the required owner and add an independent nullable manager scalar OrganizationUnit reference, rejecting nonpositive IDs when supplied. Keep the existing cross-module scalar reference convention. The manager does not default to the owner.
+- Fresh-schema physical mappings. Node `T_30_01_10` uses `F_00–F_03` for ID, code, name and Facility ID, with the existing unique code and zero same-module FKs. Connection `T_30_01_11` keeps ID and code at `F_00–F_01`, and uses `F_02–F_07` for system, from-node, to-node, optional segment, connection type and flow direction. Keep FK names 01–06 and change the existing unique constraint columns to `F_02,F_01`. Facility `T_30_02_04` uses `F_03` for nominalCapacity, `F_08–F_11` for location, required owner, optional manager and supplier, and retains all other mappings and names. This is a fresh development schema change. No migration or reset, supplier redesign, workbook edits or endpoint expansion is selected.
+
+Implementation commit `refactor(engineering): separate topology graph from facility business data`. Execute after the exact registration SHA passes CI. Exact allowlist (zero creates, seven updates, zero deletes):
+
+| Operation | Exact path |
+|---|---|
+| Update | `src/main/java/dz/sh/hyflo/modules/engineering/topology/domain/model/TopologyNode.java` |
+| Update | `src/main/java/dz/sh/hyflo/modules/engineering/topology/domain/model/TopologyConnection.java` |
+| Update | `src/main/java/dz/sh/hyflo/modules/engineering/assets/domain/model/Facility.java` |
+| Update | `src/test/java/dz/sh/hyflo/EngineeringModelTest.java` |
+| Update | `src/test/java/dz/sh/hyflo/EngineeringPersistenceIT.java` |
+| Update | `src/test/java/dz/sh/hyflo/EvidenceAdmissionIT.java` |
+| Update | `docs/ARCHITECTURE.md` |
+
+#### Acceptance
+
+- Extend existing engineering model and persistence cases to check a Facility with nominal throughput and distinct manager and owner, null manager and capacity, rejection of nonpositive manager or capacity, a Facility-backed node and a standalone node, and a physical edge and a logical edge. Keep graph invariants and verify the declared exact columns, key ordering and FK targets on fresh MySQL. Verify gas/liquid round-trip connectivity, segment links and direction.
+- Update node fixture constructors in EvidenceAdmissionIT. Retain exact node identity, published membership, authority and negative evidence assertions. Preserve all existing verification case identities and require exact-SHA full Java and MySQL CI with no new skips. Update active architecture and preserve historical snapshots.
+
+Registration publication appends only to `docs/ROADMAP.md`. Commit `docs(roadmap): register DM-REV-13 topology and facility boundaries`. Confirm exact-SHA CI startup and stop before source implementation.
