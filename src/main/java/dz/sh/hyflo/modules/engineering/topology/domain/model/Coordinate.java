@@ -55,13 +55,13 @@ public class Coordinate {
     private BigDecimal elevationM;
 
     @Column(name = "F_05", nullable = true, updatable = false, precision = 19, scale = 6)
-    private BigDecimal chainageM;
+    private BigDecimal chainageKm;
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "F_06", referencedColumnName = "F_00", nullable = false, updatable = false, foreignKey = @ForeignKey(name = "T_30_01_09_FK_01"))
     private PipelineSegment pipelineSegment;
 
-    public Coordinate(int sequence, BigDecimal latitude, BigDecimal longitude, BigDecimal elevationM, BigDecimal chainageM, PipelineSegment pipelineSegment) {
+    public Coordinate(int sequence, BigDecimal latitude, BigDecimal longitude, BigDecimal elevationM, BigDecimal chainageKm, PipelineSegment pipelineSegment) {
         if (sequence <= 0) {
             throw new IllegalArgumentException("Invalid sequence");
         }
@@ -80,8 +80,8 @@ public class Coordinate {
         if (elevationM != null && (elevationM.stripTrailingZeros().scale() > 6 || elevationM.precision() - elevationM.scale() > 13)) {
             throw new IllegalArgumentException("Value exceeds storage precision for elevationM");
         }
-        if (chainageM != null && (chainageM.stripTrailingZeros().scale() > 6 || chainageM.precision() - chainageM.scale() > 13)) {
-            throw new IllegalArgumentException("Value exceeds storage precision for chainageM");
+        if (chainageKm != null && (chainageKm.stripTrailingZeros().scale() > 6 || chainageKm.precision() - chainageKm.scale() > 13)) {
+            throw new IllegalArgumentException("Value exceeds storage precision for chainageKm");
         }
         if (pipelineSegment == null) {
             throw new IllegalArgumentException("pipelineSegment is required");
@@ -89,17 +89,17 @@ public class Coordinate {
         if (latitude.abs().compareTo(BigDecimal.valueOf(90)) > 0 || longitude.abs().compareTo(BigDecimal.valueOf(180)) > 0) {
             throw new IllegalArgumentException("Invalid geographic coordinates");
         }
-        if (chainageM != null && chainageM.signum() < 0) {
-            throw new IllegalArgumentException("Expected nonnegative chainageM");
+        if (chainageKm != null && chainageKm.signum() < 0) {
+            throw new IllegalArgumentException("Expected nonnegative chainageKm");
         }
-        if (chainageM != null && (chainageM.compareTo(pipelineSegment.getStartPointM()) < 0 || chainageM.compareTo(pipelineSegment.getEndPointM()) > 0)) {
+        if (chainageKm != null && (chainageKm.compareTo(pipelineSegment.getStartPointKm()) < 0 || chainageKm.compareTo(pipelineSegment.getEndPointKm()) > 0)) {
             throw new IllegalArgumentException("Coordinate chainage outside segment");
         }
         this.sequence = sequence;
         this.latitude = latitude;
         this.longitude = longitude;
         this.elevationM = elevationM;
-        this.chainageM = chainageM;
+        this.chainageKm = chainageKm;
         this.pipelineSegment = pipelineSegment;
     }
 }

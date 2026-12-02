@@ -948,7 +948,7 @@ class OperationPersistenceIT {
         var first = pipeline(prefix + "_ONE", system, pipelineType, status);
         var second = pipeline(prefix + "_TWO", system, pipelineType, status);
         var segment = persistFixture(new PipelineSegment(prefix, "Synthetic segment", d("500"), d("10"),
-                d("100"), d("0.03"), d("0"), d("100"), null, null, null, null, "FLAT", 1L, 1L,
+                d("0.1"), d("0.03"), d("0"), d("0.1"), null, null, null, null, "FLAT", 1L, 1L,
                 null, null, null, null, first, status));
         long pipelineId = first.getId().equals(segment.getId()) ? second.getId() : first.getId();
 
@@ -967,8 +967,8 @@ class OperationPersistenceIT {
 
     private Pipeline pipeline(String code, PipelineSystem system, PipelineType type, OperationalStatus status) {
         return persistFixture(new Pipeline(code, "Synthetic pipeline", "DN500", "10 mm",
-                d("1"), d("0.03"), d("80"), d("10"), d("60"), d("20"), d("100"), d("90"),
-                DAY, DAY.plusDays(1), null, null, 1L, null, 1L, null, null,
+                d("1"), "Typical coated steel", d("80"), d("10"), d("60"), d("20"), d("100"), d("90"),
+                DAY, DAY.plusDays(1), null, null, 1L, 1L, null, null,
                 1L, 2L, system, type, status));
     }
 

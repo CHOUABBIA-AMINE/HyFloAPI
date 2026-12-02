@@ -67,8 +67,9 @@ public class Pipeline {
     @Column(name = "F_05", nullable = false, updatable = false, precision = 19, scale = 6)
     private BigDecimal lengthKm;
 
-    @Column(name = "F_06", nullable = true, updatable = false, precision = 19, scale = 6)
-    private BigDecimal roughnessMm;
+    @Size(max = 160)
+    @Column(name = "F_06", nullable = true, updatable = false, length = 160)
+    private String nominalRoughness;
 
     @Column(name = "F_07", nullable = true, updatable = false, precision = 19, scale = 6)
     private BigDecimal designMaxPressureBarAbsolute;
@@ -104,36 +105,33 @@ public class Pipeline {
     private Long ownerOrganizationUnitId;
 
     @Column(name = "F_18", nullable = true, updatable = false)
-    private Long managerOrganizationUnitId;
-
-    @Column(name = "F_19", nullable = true, updatable = false)
     private Long constructionMaterialId;
 
-    @Column(name = "F_20", nullable = true, updatable = false)
+    @Column(name = "F_19", nullable = true, updatable = false)
     private Long exteriorCoatingId;
 
-    @Column(name = "F_21", nullable = true, updatable = false)
+    @Column(name = "F_20", nullable = true, updatable = false)
     private Long interiorCoatingId;
 
-    @Column(name = "F_22", nullable = true, updatable = false)
+    @Column(name = "F_21", nullable = true, updatable = false)
     private Long departureFacilityId;
 
-    @Column(name = "F_23", nullable = true, updatable = false)
+    @Column(name = "F_22", nullable = true, updatable = false)
     private Long arrivalFacilityId;
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
-    @JoinColumn(name = "F_24", referencedColumnName = "F_00", nullable = false, updatable = false, foreignKey = @ForeignKey(name = "T_30_01_07_FK_01"))
+    @JoinColumn(name = "F_23", referencedColumnName = "F_00", nullable = false, updatable = false, foreignKey = @ForeignKey(name = "T_30_01_07_FK_01"))
     private PipelineSystem pipelineSystem;
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
-    @JoinColumn(name = "F_25", referencedColumnName = "F_00", nullable = false, updatable = false, foreignKey = @ForeignKey(name = "T_30_01_07_FK_02"))
+    @JoinColumn(name = "F_24", referencedColumnName = "F_00", nullable = false, updatable = false, foreignKey = @ForeignKey(name = "T_30_01_07_FK_02"))
     private PipelineType pipelineType;
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
-    @JoinColumn(name = "F_26", referencedColumnName = "F_00", nullable = false, updatable = false, foreignKey = @ForeignKey(name = "T_30_01_07_FK_03"))
+    @JoinColumn(name = "F_25", referencedColumnName = "F_00", nullable = false, updatable = false, foreignKey = @ForeignKey(name = "T_30_01_07_FK_03"))
     private OperationalStatus operationalStatus;
 
-    public Pipeline(String code, String name, String nominalDiameter, String nominalThickness, BigDecimal lengthKm, BigDecimal roughnessMm, BigDecimal designMaxPressureBarAbsolute, BigDecimal designMinPressureBarAbsolute, BigDecimal operatingMaxPressureBarAbsolute, BigDecimal operatingMinPressureBarAbsolute, BigDecimal designCapacity, BigDecimal operatingCapacity, LocalDate installationDate, LocalDate commissioningDate, LocalDate decommissioningDate, LocalDate retirementDate, Long ownerOrganizationUnitId, Long managerOrganizationUnitId, Long constructionMaterialId, Long exteriorCoatingId, Long interiorCoatingId, Long departureFacilityId, Long arrivalFacilityId, PipelineSystem pipelineSystem, PipelineType pipelineType, OperationalStatus operationalStatus) {
+    public Pipeline(String code, String name, String nominalDiameter, String nominalThickness, BigDecimal lengthKm, String nominalRoughness, BigDecimal designMaxPressureBarAbsolute, BigDecimal designMinPressureBarAbsolute, BigDecimal operatingMaxPressureBarAbsolute, BigDecimal operatingMinPressureBarAbsolute, BigDecimal designCapacity, BigDecimal operatingCapacity, LocalDate installationDate, LocalDate commissioningDate, LocalDate decommissioningDate, LocalDate retirementDate, Long ownerOrganizationUnitId, Long constructionMaterialId, Long exteriorCoatingId, Long interiorCoatingId, Long departureFacilityId, Long arrivalFacilityId, PipelineSystem pipelineSystem, PipelineType pipelineType, OperationalStatus operationalStatus) {
         if (code != null) {
             code = code.strip().toUpperCase(Locale.ROOT);
         }
@@ -152,14 +150,14 @@ public class Pipeline {
         if (nominalThickness != null && (nominalThickness.isBlank() || nominalThickness.length() > 160)) {
             throw new IllegalArgumentException("Invalid nominalThickness");
         }
+        if (nominalRoughness != null && (nominalRoughness.isBlank() || nominalRoughness.length() > 160)) {
+            throw new IllegalArgumentException("Invalid nominalRoughness");
+        }
         if (lengthKm == null) {
             throw new IllegalArgumentException("lengthKm is required");
         }
         if (lengthKm != null && (lengthKm.stripTrailingZeros().scale() > 6 || lengthKm.precision() - lengthKm.scale() > 13)) {
             throw new IllegalArgumentException("Value exceeds storage precision for lengthKm");
-        }
-        if (roughnessMm != null && (roughnessMm.stripTrailingZeros().scale() > 6 || roughnessMm.precision() - roughnessMm.scale() > 13)) {
-            throw new IllegalArgumentException("Value exceeds storage precision for roughnessMm");
         }
         if (designMaxPressureBarAbsolute != null && (designMaxPressureBarAbsolute.stripTrailingZeros().scale() > 6 || designMaxPressureBarAbsolute.precision() - designMaxPressureBarAbsolute.scale() > 13)) {
             throw new IllegalArgumentException("Value exceeds storage precision for designMaxPressureBarAbsolute");
@@ -181,9 +179,6 @@ public class Pipeline {
         }
         if (ownerOrganizationUnitId == null || ownerOrganizationUnitId <= 0) {
             throw new IllegalArgumentException("Invalid ownerOrganizationUnitId");
-        }
-        if (managerOrganizationUnitId != null && managerOrganizationUnitId <= 0) {
-            throw new IllegalArgumentException("Invalid managerOrganizationUnitId");
         }
         if (constructionMaterialId != null && constructionMaterialId <= 0) {
             throw new IllegalArgumentException("Invalid constructionMaterialId");
@@ -211,9 +206,6 @@ public class Pipeline {
         }
         if (lengthKm != null && lengthKm.signum() <= 0) {
             throw new IllegalArgumentException("Expected positive lengthKm");
-        }
-        if (roughnessMm != null && roughnessMm.signum() < 0) {
-            throw new IllegalArgumentException("Expected nonnegative roughnessMm");
         }
         if (designMaxPressureBarAbsolute != null && designMaxPressureBarAbsolute.signum() < 0) {
             throw new IllegalArgumentException("Expected nonnegative designMaxPressureBarAbsolute");
@@ -268,7 +260,7 @@ public class Pipeline {
         this.nominalDiameter = nominalDiameter;
         this.nominalThickness = nominalThickness;
         this.lengthKm = lengthKm;
-        this.roughnessMm = roughnessMm;
+        this.nominalRoughness = nominalRoughness;
         this.designMaxPressureBarAbsolute = designMaxPressureBarAbsolute;
         this.designMinPressureBarAbsolute = designMinPressureBarAbsolute;
         this.operatingMaxPressureBarAbsolute = operatingMaxPressureBarAbsolute;
@@ -280,7 +272,6 @@ public class Pipeline {
         this.decommissioningDate = decommissioningDate;
         this.retirementDate = retirementDate;
         this.ownerOrganizationUnitId = ownerOrganizationUnitId;
-        this.managerOrganizationUnitId = managerOrganizationUnitId;
         this.constructionMaterialId = constructionMaterialId;
         this.exteriorCoatingId = exteriorCoatingId;
         this.interiorCoatingId = interiorCoatingId;

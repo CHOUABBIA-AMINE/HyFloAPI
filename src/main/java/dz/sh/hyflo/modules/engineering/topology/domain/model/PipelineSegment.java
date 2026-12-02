@@ -59,16 +59,16 @@ public class PipelineSegment {
     private BigDecimal wallThicknessMm;
 
     @Column(name = "F_05", nullable = false, updatable = false, precision = 19, scale = 6)
-    private BigDecimal lengthM;
+    private BigDecimal lengthKm;
 
     @Column(name = "F_06", nullable = true, updatable = false, precision = 19, scale = 6)
     private BigDecimal roughnessMm;
 
     @Column(name = "F_07", nullable = false, updatable = false, precision = 19, scale = 6)
-    private BigDecimal startPointM;
+    private BigDecimal startPointKm;
 
     @Column(name = "F_08", nullable = false, updatable = false, precision = 19, scale = 6)
-    private BigDecimal endPointM;
+    private BigDecimal endPointKm;
 
     @Column(name = "F_09", nullable = true, updatable = false)
     private LocalDate installationDate;
@@ -86,8 +86,8 @@ public class PipelineSegment {
     @Column(name = "F_13", nullable = true, updatable = false, length = 64)
     private String terrainType;
 
-    @Column(name = "F_14", nullable = false, updatable = false)
-    private Long ownerOrganizationUnitId;
+    @Column(name = "F_14", nullable = true, updatable = false)
+    private Long managerOrganizationUnitId;
 
     @Column(name = "F_15", nullable = true, updatable = false)
     private Long constructionMaterialId;
@@ -112,7 +112,7 @@ public class PipelineSegment {
     @JoinColumn(name = "F_21", referencedColumnName = "F_00", nullable = false, updatable = false, foreignKey = @ForeignKey(name = "T_30_01_08_FK_02"))
     private OperationalStatus operationalStatus;
 
-    public PipelineSegment(String code, String name, BigDecimal outsideDiameterMm, BigDecimal wallThicknessMm, BigDecimal lengthM, BigDecimal roughnessMm, BigDecimal startPointM, BigDecimal endPointM, LocalDate installationDate, LocalDate commissioningDate, LocalDate decommissioningDate, LocalDate retirementDate, String terrainType, Long ownerOrganizationUnitId, Long constructionMaterialId, Long exteriorCoatingId, Long interiorCoatingId, Long departureFacilityId, Long arrivalFacilityId, Pipeline pipeline, OperationalStatus operationalStatus) {
+    public PipelineSegment(String code, String name, BigDecimal outsideDiameterMm, BigDecimal wallThicknessMm, BigDecimal lengthKm, BigDecimal roughnessMm, BigDecimal startPointKm, BigDecimal endPointKm, LocalDate installationDate, LocalDate commissioningDate, LocalDate decommissioningDate, LocalDate retirementDate, String terrainType, Long managerOrganizationUnitId, Long constructionMaterialId, Long exteriorCoatingId, Long interiorCoatingId, Long departureFacilityId, Long arrivalFacilityId, Pipeline pipeline, OperationalStatus operationalStatus) {
         if (code != null) {
             code = code.strip().toUpperCase(Locale.ROOT);
         }
@@ -137,26 +137,26 @@ public class PipelineSegment {
         if (wallThicknessMm != null && (wallThicknessMm.stripTrailingZeros().scale() > 6 || wallThicknessMm.precision() - wallThicknessMm.scale() > 13)) {
             throw new IllegalArgumentException("Value exceeds storage precision for wallThicknessMm");
         }
-        if (lengthM == null) {
-            throw new IllegalArgumentException("lengthM is required");
+        if (lengthKm == null) {
+            throw new IllegalArgumentException("lengthKm is required");
         }
-        if (lengthM != null && (lengthM.stripTrailingZeros().scale() > 6 || lengthM.precision() - lengthM.scale() > 13)) {
-            throw new IllegalArgumentException("Value exceeds storage precision for lengthM");
+        if (lengthKm != null && (lengthKm.stripTrailingZeros().scale() > 6 || lengthKm.precision() - lengthKm.scale() > 13)) {
+            throw new IllegalArgumentException("Value exceeds storage precision for lengthKm");
         }
         if (roughnessMm != null && (roughnessMm.stripTrailingZeros().scale() > 6 || roughnessMm.precision() - roughnessMm.scale() > 13)) {
             throw new IllegalArgumentException("Value exceeds storage precision for roughnessMm");
         }
-        if (startPointM == null) {
-            throw new IllegalArgumentException("startPointM is required");
+        if (startPointKm == null) {
+            throw new IllegalArgumentException("startPointKm is required");
         }
-        if (startPointM != null && (startPointM.stripTrailingZeros().scale() > 6 || startPointM.precision() - startPointM.scale() > 13)) {
-            throw new IllegalArgumentException("Value exceeds storage precision for startPointM");
+        if (startPointKm != null && (startPointKm.stripTrailingZeros().scale() > 6 || startPointKm.precision() - startPointKm.scale() > 13)) {
+            throw new IllegalArgumentException("Value exceeds storage precision for startPointKm");
         }
-        if (endPointM == null) {
-            throw new IllegalArgumentException("endPointM is required");
+        if (endPointKm == null) {
+            throw new IllegalArgumentException("endPointKm is required");
         }
-        if (endPointM != null && (endPointM.stripTrailingZeros().scale() > 6 || endPointM.precision() - endPointM.scale() > 13)) {
-            throw new IllegalArgumentException("Value exceeds storage precision for endPointM");
+        if (endPointKm != null && (endPointKm.stripTrailingZeros().scale() > 6 || endPointKm.precision() - endPointKm.scale() > 13)) {
+            throw new IllegalArgumentException("Value exceeds storage precision for endPointKm");
         }
         if (terrainType != null) {
             terrainType = terrainType.strip().toUpperCase(Locale.ROOT);
@@ -167,8 +167,8 @@ public class PipelineSegment {
         if (terrainType != null && !terrainType.matches("[A-Z][A-Z0-9_.-]{0,63}")) {
             throw new IllegalArgumentException("Invalid stable terrainType");
         }
-        if (ownerOrganizationUnitId == null || ownerOrganizationUnitId <= 0) {
-            throw new IllegalArgumentException("Invalid ownerOrganizationUnitId");
+        if (managerOrganizationUnitId != null && managerOrganizationUnitId <= 0) {
+            throw new IllegalArgumentException("Invalid managerOrganizationUnitId");
         }
         if (constructionMaterialId != null && constructionMaterialId <= 0) {
             throw new IllegalArgumentException("Invalid constructionMaterialId");
@@ -197,8 +197,8 @@ public class PipelineSegment {
         if (wallThicknessMm != null && wallThicknessMm.signum() <= 0) {
             throw new IllegalArgumentException("Expected positive wallThicknessMm");
         }
-        if (lengthM != null && lengthM.signum() <= 0) {
-            throw new IllegalArgumentException("Expected positive lengthM");
+        if (lengthKm != null && lengthKm.signum() <= 0) {
+            throw new IllegalArgumentException("Expected positive lengthKm");
         }
         if (wallThicknessMm.multiply(BigDecimal.valueOf(2)).compareTo(outsideDiameterMm) >= 0) {
             throw new IllegalArgumentException("Wall thickness leaves no internal diameter");
@@ -206,11 +206,10 @@ public class PipelineSegment {
         if (roughnessMm != null && roughnessMm.signum() < 0) {
             throw new IllegalArgumentException("Expected nonnegative roughnessMm");
         }
-        if (startPointM != null && startPointM.signum() < 0) {
-            throw new IllegalArgumentException("Expected nonnegative startPointM");
+        if (startPointKm != null && startPointKm.signum() < 0) {
+            throw new IllegalArgumentException("Expected nonnegative startPointKm");
         }
-        BigDecimal pipelineLengthM = pipeline.getLengthKm().movePointRight(3);
-        if (endPointM.compareTo(startPointM) <= 0 || endPointM.compareTo(pipelineLengthM) > 0) {
+        if (endPointKm.compareTo(startPointKm) <= 0 || endPointKm.compareTo(pipeline.getLengthKm()) > 0) {
             throw new IllegalArgumentException("Invalid segment chainage");
         }
         if (installationDate != null && commissioningDate != null && installationDate.compareTo(commissioningDate) > 0) {
@@ -235,16 +234,16 @@ public class PipelineSegment {
         this.name = name;
         this.outsideDiameterMm = outsideDiameterMm;
         this.wallThicknessMm = wallThicknessMm;
-        this.lengthM = lengthM;
+        this.lengthKm = lengthKm;
         this.roughnessMm = roughnessMm;
-        this.startPointM = startPointM;
-        this.endPointM = endPointM;
+        this.startPointKm = startPointKm;
+        this.endPointKm = endPointKm;
         this.installationDate = installationDate;
         this.commissioningDate = commissioningDate;
         this.decommissioningDate = decommissioningDate;
         this.retirementDate = retirementDate;
         this.terrainType = terrainType;
-        this.ownerOrganizationUnitId = ownerOrganizationUnitId;
+        this.managerOrganizationUnitId = managerOrganizationUnitId;
         this.constructionMaterialId = constructionMaterialId;
         this.exteriorCoatingId = exteriorCoatingId;
         this.interiorCoatingId = interiorCoatingId;
