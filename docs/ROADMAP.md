@@ -5785,3 +5785,21 @@ Implementation commit `refactor(topology): keep nominal pipeline material and se
 Acceptance uses existing case identities. The model test accepts a description and null and rejects blank and overlength text. The persistence tests verify the exact Pipeline columns `F_00–F_23`, VARCHAR(160) nullability, unchanged named FK targets and unique code, and independently assigned segment material and coatings on two segments of one pipeline. Round-trip the nominal text and null. Preserve topology, historical safety and operation evidence assertions. Require full exact-SHA Java and MySQL CI with all existing verification cases. Update the active architecture inventory and preserve historical reference snapshots.
 
 Publish registration as an append-only change to `docs/ROADMAP.md` using `docs(roadmap): register DM-REV-14 nominal pipeline material`. Observe exact-SHA CI startup and stop. Source implementation follows successful registration CI.
+
+### DM-REV-15 Facility code slash separator registration - 2026-12-02
+
+The owner requested that Facility validation accept the code `SP1-OZ1/OZ2`. Baseline main `867757d3b819e8dec91781a0cb909a0b85370df5`, parent `62f7e5919bf4fd77d1e0716835f316b9882cdf3a`, tree `1ee2c84be7dd9aa65b46446a17d60cbb5bae2eba`. Exact-SHA [HyFloAPI Build #166](https://github.com/CHOUABBIA-AMINE/HyFloAPI/actions/runs/46852802234) passed unit/package, all three MySQL integration shards and aggregate verification. The optional security scan was skipped.
+
+Facility owns its immutable code. Extend its existing constructor rule to recognize slash-separated components, preserving the first-letter rule, existing characters in legacy codes, trim and uppercase normalization and the 64-character maximum for the entire code. Each component after a slash starts with an ASCII letter or digit. Reject a leading, trailing or repeated slash, internal whitespace and punctuation outside the permitted set. Preserve `T_30_02_04.F_01`, its unique key, relationships and authorization boundaries. This change needs no schema migration. There is no current Assets Facility HTTP controller or request validator. The registered scope is Facility only.
+
+Implementation commit `fix(assets): allow slash-separated facility codes`. Exact allowlist (zero creates, three updates, zero deletes):
+
+| Operation | Exact path |
+|---|---|
+| Update | `src/main/java/dz/sh/hyflo/modules/engineering/assets/domain/model/Facility.java` |
+| Update | `src/test/java/dz/sh/hyflo/EngineeringModelTest.java` |
+| Update | `src/test/java/dz/sh/hyflo/EngineeringPersistenceIT.java` |
+
+Extend `enforcesRegisteredEngineeringInvariants` to accept `SP1-OZ1/OZ2` and its trimmed lowercase input, preserving the slash in the normalized code. Accept the existing legacy fixture and a valid 64-character composite code. Reject a 65-character code, a numeric first character, leading/trailing/doubled slashes, internal spaces and unsupported punctuation. Extend `roundTripsSyntheticEngineeringRecords` to persist and reload the exact slash-containing code on fresh MySQL. Retain the existing physical mapping, key and relationship assertions, test case identities and verification inventory. Acceptance requires successful exact-SHA HyFloAPI Build unit/package, all three MySQL integration shards and aggregate verification.
+
+Registration appends only to `docs/ROADMAP.md` with commit `docs(roadmap): register DM-REV-15 facility code validation`. Confirm exact-SHA CI startup and stop. Source implementation follows successful registration CI.
