@@ -216,6 +216,29 @@ class EngineeringPersistenceIT {
                 "T_30_01_08:F_05:decimal(19,6):NO", "T_30_01_08:F_07:decimal(19,6):NO",
                 "T_30_01_08:F_08:decimal(19,6):NO", "T_30_01_08:F_14:bigint:YES",
                 "T_30_01_09:F_05:decimal(19,6):YES");
+        assertThat(jdbc.queryForList("""
+                SELECT CONCAT(TABLE_NAME, ':', COUNT(*))
+                FROM information_schema.COLUMNS
+                WHERE TABLE_SCHEMA = DATABASE()
+                    AND TABLE_NAME IN ('T_30_01_10', 'T_30_01_11', 'T_30_02_04')
+                GROUP BY TABLE_NAME
+                """, String.class)).containsExactlyInAnyOrder("T_30_01_10:4", "T_30_01_11:8", "T_30_02_04:15");
+        assertThat(jdbc.queryForList("""
+                SELECT CONCAT(CONSTRAINT_NAME, ':', COLUMN_NAME, ':', REFERENCED_TABLE_NAME,
+                    ':', REFERENCED_COLUMN_NAME)
+                FROM information_schema.KEY_COLUMN_USAGE
+                WHERE TABLE_SCHEMA = DATABASE() AND BINARY TABLE_NAME = BINARY 'T_30_01_11'
+                    AND REFERENCED_TABLE_NAME IS NOT NULL
+                """, String.class)).containsExactlyInAnyOrder(
+                "T_30_01_11_FK_01:F_02:T_30_01_06:F_00", "T_30_01_11_FK_02:F_03:T_30_01_10:F_00",
+                "T_30_01_11_FK_03:F_04:T_30_01_10:F_00", "T_30_01_11_FK_04:F_05:T_30_01_08:F_00",
+                "T_30_01_11_FK_05:F_06:T_30_01_04:F_00", "T_30_01_11_FK_06:F_07:T_30_01_05:F_00");
+        assertThat(jdbc.queryForObject("""
+                SELECT GROUP_CONCAT(COLUMN_NAME ORDER BY SEQ_IN_INDEX)
+                FROM information_schema.STATISTICS
+                WHERE TABLE_SCHEMA = DATABASE() AND BINARY TABLE_NAME = BINARY 'T_30_01_11'
+                    AND INDEX_NAME = 'T_30_01_11_UK_01' AND NON_UNIQUE = 0
+                """, String.class)).isEqualTo("F_02,F_01");
         assertThat(Arrays.stream(PipelineSegment.class.getDeclaredFields())
                 .filter(field -> field.getName().equals("outsideDiameterMm") || field.getName().equals("wallThicknessMm"))
                 .map(field -> field.getName() + ":" + field.getAnnotation(Column.class).name()))
@@ -289,12 +312,6 @@ class EngineeringPersistenceIT {
         entityManager.persist(coordinate);
         var coordinateWithoutChainage = persist(new Coordinate(2, d("35.2"), d("2.3"),
                 d("100"), null, pipelineSegment));
-        var topologyNode = new TopologyNode("SYNTHETIC_TOPOLOGYNODE", "Synthetic name", 1L, 1L, operationalStatus);
-        entityManager.persist(topologyNode);
-        var secondNode = new TopologyNode("SECOND_NODE", "Second node", 1L, 1L, operationalStatus);
-        entityManager.persist(secondNode);
-        var topologyConnection = new TopologyConnection("SYNTHETIC_TOPOLOGYCONNECTION", d("100"), 1L, pipelineSystem, topologyNode, secondNode, pipelineSegment, connectionType, flowDirection, operationalStatus);
-        entityManager.persist(topologyConnection);
         var partyType = new PartyType("SYNTHETIC_PARTYTYPE", null, null, "Synthetic PartyType", true);
         entityManager.persist(partyType);
         var partyStatus = new PartyStatus("SYNTHETIC_PARTYSTATUS", null, null, "Synthetic PartyStatus", true);
@@ -321,8 +338,14 @@ class EngineeringPersistenceIT {
         entityManager.persist(equipmentType);
         var assetStatus = new AssetStatus("SYNTHETIC_ASSETSTATUS", null, null, "Synthetic AssetStatus", true);
         entityManager.persist(assetStatus);
-        var facility = new Facility("SYNTHETIC_FACILITY", "Synthetic name", d("100"), DAY, DAY.plusDays(1), null, null, 1L, 1L, 1L, 1L, facilityType, assetStatus, null);
+        var facility = new Facility("SYNTHETIC_FACILITY", "Synthetic name", d("100"), DAY, DAY.plusDays(1), null, null, 1L, 1L, 2L, 1L, facilityType, assetStatus, null);
         entityManager.persist(facility);
+        var topologyNode = persist(new TopologyNode("SYNTHETIC_TOPOLOGYNODE", "Synthetic name", facility.getId()));
+        var secondNode = persist(new TopologyNode("SECOND_NODE", "Second node", null));
+        var topologyConnection = persist(new TopologyConnection("SYNTHETIC_TOPOLOGYCONNECTION", pipelineSystem,
+                topologyNode, secondNode, pipelineSegment, connectionType, flowDirection));
+        var logicalConnection = persist(new TopologyConnection("LOGICAL_EDGE", pipelineSystem,
+                secondNode, topologyNode, null, connectionType, flowDirection));
         var equipmentModel = new EquipmentModel("SYNTHETIC_EQUIPMENTMODEL", "Synthetic name", "MODEL-1", null, manufacturer.getId(), equipmentType);
         entityManager.persist(equipmentModel);
         var equipment = new Equipment("SYNTHETIC_EQUIPMENT", "Synthetic name", "SERIAL-1", null, DAY, null, null, 1L, equipmentModel, assetStatus);
@@ -511,7 +534,20 @@ class EngineeringPersistenceIT {
         assertThat(secondInstance.getModelNumber()).isEqualTo("MODEL-1");
         assertThat(secondInstance.getManufacturerPartyId()).isEqualTo(manufacturer.getId());
         assertThat(secondInstance.getEquipmentType().getId()).isEqualTo(equipmentTypeId);
-        assertThat(entityManager.find(TopologyConnection.class, topologyConnectionId).getToTopologyNode().getId()).isEqualTo(secondNode.getId());
+        var savedPhysicalEdge = entityManager.find(TopologyConnection.class, topologyConnectionId);
+        assertThat(savedPhysicalEdge.getFromTopologyNode().getFacilityId()).isEqualTo(facilityId);
+        assertThat(savedPhysicalEdge.getToTopologyNode().getId()).isEqualTo(secondNode.getId());
+        assertThat(savedPhysicalEdge.getToTopologyNode().getFacilityId()).isNull();
+        assertThat(savedPhysicalEdge.getPipelineSegment().getId()).isEqualTo(pipelineSegmentId);
+        assertThat(savedPhysicalEdge.getFlowDirection().getId()).isEqualTo(flowDirectionId);
+        var savedLogicalEdge = entityManager.find(TopologyConnection.class, logicalConnection.getId());
+        assertThat(savedLogicalEdge.getPipelineSegment()).isNull();
+        assertThat(savedLogicalEdge.getFromTopologyNode().getId()).isEqualTo(secondNode.getId());
+        assertThat(savedLogicalEdge.getToTopologyNode().getId()).isEqualTo(topologyNode.getId());
+        var savedFacility = entityManager.find(Facility.class, facilityId);
+        assertThat(savedFacility.getNominalCapacity()).isEqualByComparingTo(d("100"));
+        assertThat(savedFacility.getOwnerOrganizationUnitId()).isEqualTo(1L);
+        assertThat(savedFacility.getManagerOrganizationUnitId()).isEqualTo(2L);
         assertThat(entityManager.find(TopologyRevision.class, topologyRevisionId).getContentHash()).isEqualTo("a".repeat(64));
         assertThat(entityManager.find(EquipmentAttributeValue.class, equipmentAttributeValueId).getNumericValue()).isEqualByComparingTo(d("10"));
         assertThat(entityManager.find(EquipmentInstallation.class, equipmentInstallationId).getEquipment().getId()).isEqualTo(equipmentId);
@@ -604,9 +640,9 @@ class EngineeringPersistenceIT {
         var facilityType = persist(new FacilityType(prefix + "_FACILITY_TYPE", null, null, "Synthetic facility type", true));
         var assetStatus = persist(new AssetStatus(prefix + "_ASSET_STATUS", null, null, "Synthetic asset status", true));
         var root = persist(new Facility(prefix + "_ROOT", "Synthetic root", null, null, null, null, null,
-                null, null, owner.getId(), null, facilityType, assetStatus, null));
+                null, owner.getId(), null, null, facilityType, assetStatus, null));
         var second = persist(new Facility(prefix + "_SECOND", "Synthetic second facility", null, null, null, null, null,
-                null, null, owner.getId(), null, facilityType, assetStatus, linear ? root : null));
+                null, owner.getId(), null, null, facilityType, assetStatus, linear ? root : null));
         var productFacility = linear ? second : root;
         persist(new PipelineSystemFacility(root.getId(), system));
         if (!linear) {
@@ -616,8 +652,7 @@ class EngineeringPersistenceIT {
 
         Map<String, TopologyNode> nodes = new LinkedHashMap<>();
         for (String node : nodeNames) {
-            nodes.put(node, persist(new TopologyNode(prefix + "_" + node, "Synthetic node " + node,
-                    null, null, status)));
+            nodes.put(node, persist(new TopologyNode(prefix + "_" + node, "Synthetic node " + node, null)));
         }
 
         List<Long> pipeIds = new ArrayList<>();
@@ -641,8 +676,8 @@ class EngineeringPersistenceIT {
             var edge = route.get(i);
             var from = nodes.get(edge.from());
             var to = nodes.get(edge.to());
-            persist(new TopologyConnection(prefix + "_EDGE_" + i, null, null, system, from, to,
-                    segment, connectionType, direction, status));
+            persist(new TopologyConnection(prefix + "_EDGE_" + i, system, from, to,
+                    segment, connectionType, direction));
             edges.add(new PersistedEdge(from.getId(), to.getId(), segment.getId(), pipeline.getId()));
         }
 
@@ -705,6 +740,7 @@ class EngineeringPersistenceIT {
                 .setParameter("id", fixture.systemId()).getResultList();
         assertThat(connections).extracting(PersistedEdge::from).containsExactlyElementsOf(fixture.edges());
         assertThat(connections).allSatisfy(edge -> {
+            assertThat(edge.getFlowDirection().getCode()).isEqualTo(fixture.prefix() + "_FLOW");
             var segment = edge.getPipelineSegment();
             assertThat(segment.getPipeline().getPipelineSystem().getId()).isEqualTo(fixture.systemId());
             assertThat(segment.getOutsideDiameterMm()).isEqualByComparingTo(d("500"));
@@ -722,6 +758,8 @@ class EngineeringPersistenceIT {
         var root = entityManager.find(Facility.class, fixture.facilityIds().get(0));
         var second = entityManager.find(Facility.class, fixture.facilityIds().get(1));
         assertThat(root.getParentFacility()).isNull();
+        assertThat(root.getManagerOrganizationUnitId()).isNull();
+        assertThat(root.getNominalCapacity()).isNull();
         if (fixture.networkFacilityIds().size() == 1) {
             assertThat(second.getParentFacility().getId()).isEqualTo(root.getId());
         } else {

@@ -454,9 +454,9 @@ class EvidenceAdmissionIT {
         var status = persist(new OperationalStatus(prefix + "_OP_STATUS", null, null, "Operational", true));
         var system = persist(new PipelineSystem(prefix + "_SYS", null, null, "Evidence system", null, null,
                 product.getId(), owner, kind, status));
-        long a = persist(new TopologyNode(prefix + "_A", "Node A", null, null, status)).getId();
-        long b = persist(new TopologyNode(prefix + "_B", "Node B", null, null, status)).getId();
-        long live = persist(new TopologyNode(prefix + "_LIVE", "Live node", null, null, status)).getId();
+        long a = persist(new TopologyNode(prefix + "_A", "Node A", null)).getId();
+        long b = persist(new TopologyNode(prefix + "_B", "Node B", null)).getId();
+        long live = persist(new TopologyNode(prefix + "_LIVE", "Live node", null)).getId();
         byte[] snapshot = bytes("PIPELINE_SYSTEM:" + system.getId() + "\nTOPOLOGY_NODE:" + a + "\nTOPOLOGY_NODE:" + b + "\n");
         return new Network(system, revision(system, 1, snapshot), snapshot, a, b, live, product.getId());
     }

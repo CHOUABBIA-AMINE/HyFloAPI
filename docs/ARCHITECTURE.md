@@ -396,13 +396,15 @@ The 34 C3 models and two Reference prerequisites use generated Long identifiers,
 | T_30_01_07 | Pipeline | code, name, nominalDiameter, nominalThickness?, lengthKm, nominalRoughness?, designMaxPressureBarAbsolute?, designMinPressureBarAbsolute?, operatingMaxPressureBarAbsolute?, operatingMinPressureBarAbsolute?, designCapacity?, operatingCapacity?, installationDate?, commissioningDate?, decommissioningDate?, retirementDate?, ownerOrganizationUnitId, constructionMaterialId?, exteriorCoatingId?, interiorCoatingId?, departureFacilityId?, arrivalFacilityId?, pipelineSystem, pipelineType, operationalStatus | code |
 | T_30_01_08 | PipelineSegment | code, name, outsideDiameterMm, wallThicknessMm, lengthKm, roughnessMm?, startPointKm, endPointKm, installationDate?, commissioningDate?, decommissioningDate?, retirementDate?, terrainType?, managerOrganizationUnitId?, constructionMaterialId?, exteriorCoatingId?, interiorCoatingId?, departureFacilityId?, arrivalFacilityId?, pipeline, operationalStatus | pipeline+code |
 | T_30_01_09 | Coordinate | sequence, latitude, longitude, elevationM?, chainageKm?, pipelineSegment | pipelineSegment+sequence |
-| T_30_01_10 | TopologyNode | code, name, locationId?, facilityId?, operationalStatus | code |
-| T_30_01_11 | TopologyConnection | code, nominalCapacity?, capacityUnitId?, pipelineSystem, fromTopologyNode, toTopologyNode, pipelineSegment?, connectionType, flowDirection, operationalStatus | pipelineSystem+code |
+| T_30_01_10 | TopologyNode | code, name, facilityId? | code |
+| T_30_01_11 | TopologyConnection | code, pipelineSystem, fromTopologyNode, toTopologyNode, pipelineSegment?, connectionType, flowDirection | pipelineSystem+code |
 | T_30_01_12 | PipelineSupplier | supplyDate?, contractReference?, batchReference?, partyId, pipeline, pipelineSegment? | none |
 | T_30_01_13 | PipelineSystemFacility | facilityId, pipelineSystem | pipelineSystem+facilityId |
 | T_30_01_14 | TopologyRevision | revisionNumber, contentHash, publishedAt?, snapshotFileId, workflowInstanceId?, publishedByActorId?, pipelineSystem | pipelineSystem+revisionNumber |
 
 Pipeline stores nominal dimension designations, length in kilometres and both capacity amounts in m³/h (`CUBIC_METRE_PER_HOUR`). Pipeline reads the product from PipelineSystem. Pipeline.nominalRoughness is optional descriptive text. PipelineSegment stores physical diameter, thickness and numeric roughness in millimetres. PipelineSegment length and both segment and coordinate chainage use kilometres. Coordinate elevation uses metres. Pipeline owns the organization reference, and each segment can identify its managing unit independently. The revised field allocations for Pipeline and Equipment require a fresh development schema.
+
+TopologyNode identifies a graph point and may link to a Facility for site attributes. TopologyConnection records how nodes are linked, including type and flow direction. It can reference a physical segment or represent a logical link.
 
 #### engineering/assets
 
@@ -411,7 +413,7 @@ Pipeline stores nominal dimension designations, length in kilometres and both ca
 | T_30_02_01 | FacilityType | code, nameAr?, nameFr?, nameEn?, active | code |
 | T_30_02_02 | EquipmentType | code, nameAr?, nameFr?, nameEn?, active | code |
 | T_30_02_03 | AssetStatus | code, nameAr?, nameFr?, nameEn?, active | code |
-| T_30_02_04 | Facility | code, name, capacity?, installationDate?, commissioningDate?, decommissioningDate?, retirementDate?, capacityUnitId?, locationId?, ownerOrganizationUnitId, supplierPartyId?, facilityType, assetStatus, parentFacility? | code |
+| T_30_02_04 | Facility | code, name, nominalCapacity?, installationDate?, commissioningDate?, decommissioningDate?, retirementDate?, locationId?, ownerOrganizationUnitId, managerOrganizationUnitId?, supplierPartyId?, facilityType, assetStatus, parentFacility? | code |
 | T_30_02_05 | Equipment | code, name, serialNumber?, batchNumber?, manufacturingDate?, decommissioningDate?, retirementDate?, ownerOrganizationUnitId, equipmentModel, assetStatus | code |
 | T_30_02_06 | EquipmentModel | code, name, modelNumber, technicalDescription?, manufacturerPartyId, equipmentType | manufacturerPartyId+code |
 | T_30_02_07 | EquipmentInstallation | installationDate, commissioningDate?, removalDate?, pipelineSegmentId?, installerPartyId?, evidenceFileId?, equipment, facility? | equipment+installationDate |
@@ -421,6 +423,8 @@ Pipeline stores nominal dimension designations, length in kilometres and both ca
 | T_30_02_11 | MaintenanceWorkOrder | code, description, plannedAt?, startedAt?, completedAt?, statusCode, assignedOrganizationUnitId?, assignedActorId?, workflowInstanceId?, equipment | code |
 | T_30_02_12 | FacilityProduct | productId, facility | facility+productId |
 | T_30_02_13 | FacilityParty | partyId, partyRoleId, facility | facility+partyId+partyRoleId |
+
+Facility.nominalCapacity is optional nominal volumetric throughput in m³/h (`CUBIC_METRE_PER_HOUR`). Facility keeps a required owner and can identify a managing organization unit independently. The revised node, connection and Facility mappings require a fresh development schema.
 
 Every Equipment record requires an EquipmentModel. Equipment reads type, manufacturer and model number from that model. Reconcile source records with a catalog model before creating Equipment.
 

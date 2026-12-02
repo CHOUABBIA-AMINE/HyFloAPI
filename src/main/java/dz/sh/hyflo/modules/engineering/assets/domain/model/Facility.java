@@ -37,6 +37,9 @@ import lombok.NoArgsConstructor;
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class Facility {
 
+    /** Storage unit for nominal volumetric throughput. */
+    public static final String CAPACITY_UNIT_CODE = "CUBIC_METRE_PER_HOUR";
+
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     @Column(name = "F_00")
@@ -53,7 +56,7 @@ public class Facility {
     private String name;
 
     @Column(name = "F_03", nullable = true, updatable = false, precision = 19, scale = 6)
-    private BigDecimal capacity;
+    private BigDecimal nominalCapacity;
 
     @Column(name = "F_04", nullable = true, updatable = false)
     private LocalDate installationDate;
@@ -68,13 +71,13 @@ public class Facility {
     private LocalDate retirementDate;
 
     @Column(name = "F_08", nullable = true, updatable = false)
-    private Long capacityUnitId;
-
-    @Column(name = "F_09", nullable = true, updatable = false)
     private Long locationId;
 
-    @Column(name = "F_10", nullable = false, updatable = false)
+    @Column(name = "F_09", nullable = false, updatable = false)
     private Long ownerOrganizationUnitId;
+
+    @Column(name = "F_10", nullable = true, updatable = false)
+    private Long managerOrganizationUnitId;
 
     @Column(name = "F_11", nullable = true, updatable = false)
     private Long supplierPartyId;
@@ -91,7 +94,7 @@ public class Facility {
     @JoinColumn(name = "F_14", referencedColumnName = "F_00", nullable = true, updatable = false, foreignKey = @ForeignKey(name = "T_30_02_04_FK_03"))
     private Facility parentFacility;
 
-    public Facility(String code, String name, BigDecimal capacity, LocalDate installationDate, LocalDate commissioningDate, LocalDate decommissioningDate, LocalDate retirementDate, Long capacityUnitId, Long locationId, Long ownerOrganizationUnitId, Long supplierPartyId, FacilityType facilityType, AssetStatus assetStatus, Facility parentFacility) {
+    public Facility(String code, String name, BigDecimal nominalCapacity, LocalDate installationDate, LocalDate commissioningDate, LocalDate decommissioningDate, LocalDate retirementDate, Long locationId, Long ownerOrganizationUnitId, Long managerOrganizationUnitId, Long supplierPartyId, FacilityType facilityType, AssetStatus assetStatus, Facility parentFacility) {
         if (code != null) {
             code = code.strip().toUpperCase(Locale.ROOT);
         }
@@ -104,17 +107,17 @@ public class Facility {
         if (name == null || (name.isBlank() || name.length() > 160)) {
             throw new IllegalArgumentException("Invalid name");
         }
-        if (capacity != null && (capacity.stripTrailingZeros().scale() > 6 || capacity.precision() - capacity.scale() > 13)) {
-            throw new IllegalArgumentException("Value exceeds storage precision for capacity");
-        }
-        if (capacityUnitId != null && capacityUnitId <= 0) {
-            throw new IllegalArgumentException("Invalid capacityUnitId");
+        if (nominalCapacity != null && (nominalCapacity.stripTrailingZeros().scale() > 6 || nominalCapacity.precision() - nominalCapacity.scale() > 13)) {
+            throw new IllegalArgumentException("Value exceeds storage precision for nominalCapacity");
         }
         if (locationId != null && locationId <= 0) {
             throw new IllegalArgumentException("Invalid locationId");
         }
         if (ownerOrganizationUnitId == null || ownerOrganizationUnitId <= 0) {
             throw new IllegalArgumentException("Invalid ownerOrganizationUnitId");
+        }
+        if (managerOrganizationUnitId != null && managerOrganizationUnitId <= 0) {
+            throw new IllegalArgumentException("Invalid managerOrganizationUnitId");
         }
         if (supplierPartyId != null && supplierPartyId <= 0) {
             throw new IllegalArgumentException("Invalid supplierPartyId");
@@ -125,11 +128,8 @@ public class Facility {
         if (assetStatus == null) {
             throw new IllegalArgumentException("assetStatus is required");
         }
-        if (capacity != null && capacity.signum() <= 0) {
-            throw new IllegalArgumentException("Expected positive capacity");
-        }
-        if ((capacity == null) != (capacityUnitId == null)) {
-            throw new IllegalArgumentException("Capacity and unit must be paired");
+        if (nominalCapacity != null && nominalCapacity.signum() <= 0) {
+            throw new IllegalArgumentException("Expected positive nominalCapacity");
         }
         if (installationDate != null && commissioningDate != null && installationDate.compareTo(commissioningDate) > 0) {
             throw new IllegalArgumentException("Invalid chronological order");
@@ -154,14 +154,14 @@ public class Facility {
         }
         this.code = code;
         this.name = name;
-        this.capacity = capacity;
+        this.nominalCapacity = nominalCapacity;
         this.installationDate = installationDate;
         this.commissioningDate = commissioningDate;
         this.decommissioningDate = decommissioningDate;
         this.retirementDate = retirementDate;
-        this.capacityUnitId = capacityUnitId;
         this.locationId = locationId;
         this.ownerOrganizationUnitId = ownerOrganizationUnitId;
+        this.managerOrganizationUnitId = managerOrganizationUnitId;
         this.supplierPartyId = supplierPartyId;
         this.facilityType = facilityType;
         this.assetStatus = assetStatus;

@@ -61,9 +61,9 @@ class EngineeringModelTest {
         var pipeline = new Pipeline("SYNTHETIC_PIPELINE", "Synthetic name", "DN500", "10 mm", d("1.125"), "Typical coated steel", d("80"), d("10"), d("60"), d("20"), d("100"), d("90"), DAY, DAY.plusDays(1), null, null, 1L, 1L, null, null, 1L, 2L, pipelineSystem, pipelineType, operationalStatus);
         var pipelineSegment = new PipelineSegment("SYNTHETIC_PIPELINESEGMENT", "Synthetic name", d("500"), d("10"), d("0.1"), d("0.03"), d("0"), d("0.1"), null, null, null, null, "FLAT", 1L, 1L, null, null, null, null, pipeline, operationalStatus);
         var coordinate = new Coordinate(1, d("35.2"), d("2.3"), d("100"), d("0.05"), pipelineSegment);
-        var topologyNode = new TopologyNode("SYNTHETIC_TOPOLOGYNODE", "Synthetic name", 1L, 1L, operationalStatus);
-        var secondNode = new TopologyNode("SECOND_NODE", "Second node", 1L, 1L, operationalStatus);
-        var topologyConnection = new TopologyConnection("SYNTHETIC_TOPOLOGYCONNECTION", d("100"), 1L, pipelineSystem, topologyNode, secondNode, pipelineSegment, connectionType, flowDirection, operationalStatus);
+        var topologyNode = new TopologyNode("SYNTHETIC_TOPOLOGYNODE", "Synthetic name", 1L);
+        var secondNode = new TopologyNode("SECOND_NODE", "Second node", null);
+        var topologyConnection = new TopologyConnection("SYNTHETIC_TOPOLOGYCONNECTION", pipelineSystem, topologyNode, secondNode, pipelineSegment, connectionType, flowDirection);
         var pipelineSupplier = new PipelineSupplier(DAY, null, "BATCH-1", 1L, pipeline, pipelineSegment);
         assertThat(pipelineSupplier.getPipelineSegment()).isSameAs(pipelineSegment);
         var wholePipelineSupplier = new PipelineSupplier(DAY, "CONTRACT", null, 2L, pipeline, null);
@@ -74,7 +74,30 @@ class EngineeringModelTest {
         var facilityType = new FacilityType("SYNTHETIC_FACILITYTYPE", null, null, "Synthetic FacilityType", true);
         var equipmentType = new EquipmentType("SYNTHETIC_EQUIPMENTTYPE", null, null, "Synthetic EquipmentType", true);
         var assetStatus = new AssetStatus("SYNTHETIC_ASSETSTATUS", null, null, "Synthetic AssetStatus", true);
-        var facility = new Facility("SYNTHETIC_FACILITY", "Synthetic name", d("100"), DAY, DAY.plusDays(1), null, null, 1L, 1L, 1L, 1L, facilityType, assetStatus, null);
+        var facility = new Facility("SYNTHETIC_FACILITY", "Synthetic name", d("100"), DAY, DAY.plusDays(1), null, null, 1L, 1L, 2L, 1L, facilityType, assetStatus, null);
+        assertThat(facility.getNominalCapacity()).isEqualByComparingTo(d("100"));
+        assertThat(Facility.CAPACITY_UNIT_CODE).isEqualTo(Pipeline.CAPACITY_UNIT_CODE);
+        assertThat(facility.getOwnerOrganizationUnitId()).isEqualTo(1L);
+        assertThat(facility.getManagerOrganizationUnitId()).isEqualTo(2L);
+        var draftFacility = new Facility("DRAFT_FACILITY", "Draft facility", null,
+                null, null, null, null, null, 1L, null, null, facilityType, assetStatus, null);
+        assertThat(draftFacility.getManagerOrganizationUnitId()).isNull();
+        assertThat(draftFacility.getNominalCapacity()).isNull();
+        for (long invalid : new long[]{0L, -1L}) {
+            assertThatIllegalArgumentException().isThrownBy(() -> new Facility("BAD_MANAGER", "Synthetic facility",
+                    d("100"), null, null, null, null, null, 1L, invalid, null, facilityType, assetStatus, null))
+                    .withMessage("Invalid managerOrganizationUnitId");
+            assertThatIllegalArgumentException().isThrownBy(() -> new Facility("BAD_CAPACITY", "Synthetic facility",
+                    BigDecimal.valueOf(invalid), null, null, null, null, null, 1L, 2L, null,
+                    facilityType, assetStatus, null)).withMessage("Expected positive nominalCapacity");
+        }
+        assertThat(topologyNode.getFacilityId()).isEqualTo(1L);
+        assertThat(secondNode.getFacilityId()).isNull();
+        assertThat(topologyConnection.getPipelineSegment()).isSameAs(pipelineSegment);
+        var logicalConnection = new TopologyConnection("LOGICAL_EDGE", pipelineSystem, secondNode,
+                topologyNode, null, connectionType, flowDirection);
+        assertThat(logicalConnection.getPipelineSegment()).isNull();
+        assertThat(logicalConnection.getFlowDirection()).isSameAs(flowDirection);
         var equipmentModel = new EquipmentModel("SYNTHETIC_EQUIPMENTMODEL", "Synthetic name", "MODEL-1", null, 1L, equipmentType);
         var equipment = new Equipment("SYNTHETIC_EQUIPMENT", "Synthetic name", "SERIAL-1", null, DAY, null, null, 1L, equipmentModel, assetStatus);
         var equipmentInstallation = new EquipmentInstallation(DAY.plusDays(1), DAY.plusDays(2), null, 1L, null, null, equipment, facility);
@@ -153,8 +176,8 @@ class EngineeringModelTest {
                 null, null, null, null, "FLAT", 1L, 1L, null, null, null, null, pipeline, operationalStatus));
         assertThatIllegalArgumentException().isThrownBy(() -> new Coordinate(1, d("91"), d("2.3"), d("100"), d("0.05"), pipelineSegment));
         assertThatIllegalArgumentException().isThrownBy(() -> new Coordinate(1, d("35.2"), d("2.3"), d("100"), d("0.101"), pipelineSegment));
-        assertThatIllegalArgumentException().isThrownBy(() -> new TopologyConnection("SYNTHETIC_TOPOLOGYCONNECTION", d("100"), 1L, pipelineSystem, topologyNode, topologyNode, pipelineSegment, connectionType, flowDirection, operationalStatus));
-        assertThatIllegalArgumentException().isThrownBy(() -> new TopologyConnection("SYNTHETIC_TOPOLOGYCONNECTION", d("100"), 1L, otherSystem, topologyNode, secondNode, pipelineSegment, connectionType, flowDirection, operationalStatus));
+        assertThatIllegalArgumentException().isThrownBy(() -> new TopologyConnection("SYNTHETIC_TOPOLOGYCONNECTION", pipelineSystem, topologyNode, topologyNode, pipelineSegment, connectionType, flowDirection));
+        assertThatIllegalArgumentException().isThrownBy(() -> new TopologyConnection("SYNTHETIC_TOPOLOGYCONNECTION", otherSystem, topologyNode, secondNode, pipelineSegment, connectionType, flowDirection));
         assertThatIllegalArgumentException().isThrownBy(() -> new PipelineSupplier(DAY, null, "BATCH-1", 1L, otherPipeline, pipelineSegment));
         assertThatIllegalArgumentException().isThrownBy(() -> new TopologyRevision(1, "a".repeat(64), NOW, 1L, 1L, null, pipelineSystem));
         assertThatIllegalArgumentException().isThrownBy(() -> new TopologyRevision(1, "invalid", NOW, 1L, 1L, 1L, pipelineSystem));

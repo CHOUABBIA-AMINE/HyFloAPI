@@ -53,16 +53,9 @@ public class TopologyNode {
     private String name;
 
     @Column(name = "F_03", nullable = true, updatable = false)
-    private Long locationId;
-
-    @Column(name = "F_04", nullable = true, updatable = false)
     private Long facilityId;
 
-    @ManyToOne(fetch = FetchType.LAZY, optional = false)
-    @JoinColumn(name = "F_05", referencedColumnName = "F_00", nullable = false, updatable = false, foreignKey = @ForeignKey(name = "T_30_01_10_FK_01"))
-    private OperationalStatus operationalStatus;
-
-    public TopologyNode(String code, String name, Long locationId, Long facilityId, OperationalStatus operationalStatus) {
+    public TopologyNode(String code, String name, Long facilityId) {
         if (code != null) {
             code = code.strip().toUpperCase(Locale.ROOT);
         }
@@ -75,19 +68,11 @@ public class TopologyNode {
         if (name == null || (name.isBlank() || name.length() > 160)) {
             throw new IllegalArgumentException("Invalid name");
         }
-        if (locationId != null && locationId <= 0) {
-            throw new IllegalArgumentException("Invalid locationId");
-        }
         if (facilityId != null && facilityId <= 0) {
             throw new IllegalArgumentException("Invalid facilityId");
         }
-        if (operationalStatus == null) {
-            throw new IllegalArgumentException("operationalStatus is required");
-        }
         this.code = code;
         this.name = name;
-        this.locationId = locationId;
         this.facilityId = facilityId;
-        this.operationalStatus = operationalStatus;
     }
 }
