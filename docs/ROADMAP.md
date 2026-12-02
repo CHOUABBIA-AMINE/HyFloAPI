@@ -5763,3 +5763,25 @@ Implementation commit `refactor(engineering): separate topology graph from facil
 - Update node fixture constructors in EvidenceAdmissionIT. Retain exact node identity, published membership, authority and negative evidence assertions. Preserve all existing verification case identities and require exact-SHA full Java and MySQL CI with no new skips. Update active architecture and preserve historical snapshots.
 
 Registration publication appends only to `docs/ROADMAP.md`. Commit `docs(roadmap): register DM-REV-13 topology and facility boundaries`. Confirm exact-SHA CI startup and stop before source implementation.
+
+### DM-REV-14 nominal pipeline material and segment coatings registration - 2026-12-02
+
+The owner requested an optional nominal material description on Pipeline and segment-specific material and coating references. Baseline main `b9f1e4198deb323d1ea8076fa7719f71e8db9c1b`, parent `73d16142c2ef21809f9e35dbda91e5a5973b7e23`, tree `fca85d61b5b12dae9feb21e816316b30dfaf128e`. Exact-SHA [HyFloAPI Build #164](https://github.com/CHOUABBIA-AMINE/HyFloAPI/actions/runs/46845687435) succeeded in the unit/package, three MySQL and aggregate verification lanes, satisfying the hosted DM-REV-13 gate.
+
+- Replace Pipeline.constructionMaterialId with optional String nominalConstructionMaterial. Use VARCHAR(160), and reject blank or longer supplied values consistently with the other Pipeline designations. This is a pipeline-level description. Remove Pipeline.exteriorCoatingId and Pipeline.interiorCoatingId. PipelineSegment retains its three independently assigned ID references and their existing validation. Do not infer or populate segment material or coatings from the nominal description.
+- Fresh-schema mapping for `T_30_01_07`: retain `F_00–F_16`; map nominalConstructionMaterial to `F_17`, ownerOrganizationUnitId to `F_18`, departureFacilityId and arrivalFacilityId to `F_19–F_20`, and pipelineSystem, pipelineType and operationalStatus to `F_21–F_23` with their existing FK names. Retain primary and unique keys and existing invariants. Preserve PipelineSegment mappings and historical evidence. A previous development schema needs separate handling. No workbook, migration, database reset or API expansion is selected.
+
+Implementation commit `refactor(topology): keep nominal pipeline material and segment coatings`. Exact allowlist (zero creates, six updates, zero deletes):
+
+| Operation | Exact path |
+|---|---|
+| Update | `src/main/java/dz/sh/hyflo/modules/engineering/topology/domain/model/Pipeline.java` |
+| Update | `src/test/java/dz/sh/hyflo/EngineeringModelTest.java` |
+| Update | `src/test/java/dz/sh/hyflo/EngineeringPersistenceIT.java` |
+| Update | `src/test/java/dz/sh/hyflo/HistoricalSafetyRiskEvidenceIT.java` |
+| Update | `src/test/java/dz/sh/hyflo/OperationPersistenceIT.java` |
+| Update | `docs/ARCHITECTURE.md` |
+
+Acceptance uses existing case identities. The model test accepts a description and null and rejects blank and overlength text. The persistence tests verify the exact Pipeline columns `F_00–F_23`, VARCHAR(160) nullability, unchanged named FK targets and unique code, and independently assigned segment material and coatings on two segments of one pipeline. Round-trip the nominal text and null. Preserve topology, historical safety and operation evidence assertions. Require full exact-SHA Java and MySQL CI with all existing verification cases. Update the active architecture inventory and preserve historical reference snapshots.
+
+Publish registration as an append-only change to `docs/ROADMAP.md` using `docs(roadmap): register DM-REV-14 nominal pipeline material`. Observe exact-SHA CI startup and stop. Source implementation follows successful registration CI.
