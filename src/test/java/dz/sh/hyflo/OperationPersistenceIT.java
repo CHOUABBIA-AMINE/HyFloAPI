@@ -968,7 +968,7 @@ class OperationPersistenceIT {
     private Pipeline pipeline(String code, PipelineSystem system, PipelineType type, OperationalStatus status) {
         return persistFixture(new Pipeline(code, "Synthetic pipeline", "DN500", "10 mm",
                 d("1"), "Typical coated steel", d("80"), d("10"), d("60"), d("20"), d("100"), d("90"),
-                DAY, DAY.plusDays(1), null, null, 1L, 1L, null, null,
+                DAY, DAY.plusDays(1), null, null, "Carbon steel", 1L,
                 1L, 2L, system, type, status));
     }
 

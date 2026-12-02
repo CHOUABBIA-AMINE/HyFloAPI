@@ -188,7 +188,13 @@ class EngineeringPersistenceIT {
                 SELECT COLUMN_NAME FROM information_schema.COLUMNS
                 WHERE TABLE_SCHEMA = DATABASE() AND BINARY TABLE_NAME = BINARY 'T_30_01_07'
                 """, String.class)).containsExactlyInAnyOrderElementsOf(
-                java.util.stream.IntStream.rangeClosed(0, 25).mapToObj(i -> "F_%02d".formatted(i)).toList());
+                java.util.stream.IntStream.rangeClosed(0, 23).mapToObj(i -> "F_%02d".formatted(i)).toList());
+        assertThat(jdbc.queryForObject("""
+                SELECT CONCAT(COLUMN_TYPE, ':', IS_NULLABLE)
+                FROM information_schema.COLUMNS
+                WHERE TABLE_SCHEMA = DATABASE() AND BINARY TABLE_NAME = BINARY 'T_30_01_07'
+                    AND COLUMN_NAME = 'F_17'
+                """, String.class)).isEqualTo("varchar(160):YES");
         assertThat(jdbc.queryForList("""
                 SELECT CONCAT(CONSTRAINT_NAME, ':', COLUMN_NAME, ':', REFERENCED_TABLE_NAME,
                     ':', REFERENCED_COLUMN_NAME)
@@ -196,9 +202,9 @@ class EngineeringPersistenceIT {
                 WHERE TABLE_SCHEMA = DATABASE() AND BINARY TABLE_NAME = BINARY 'T_30_01_07'
                     AND REFERENCED_TABLE_NAME IS NOT NULL
                 """, String.class)).containsExactlyInAnyOrder(
-                "T_30_01_07_FK_01:F_23:T_30_01_06:F_00",
-                "T_30_01_07_FK_02:F_24:T_30_01_02:F_00",
-                "T_30_01_07_FK_03:F_25:T_30_01_03:F_00");
+                "T_30_01_07_FK_01:F_21:T_30_01_06:F_00",
+                "T_30_01_07_FK_02:F_22:T_30_01_02:F_00",
+                "T_30_01_07_FK_03:F_23:T_30_01_03:F_00");
         assertThat(jdbc.queryForList("""
                 SELECT COLUMN_NAME FROM information_schema.COLUMNS
                 WHERE TABLE_SCHEMA = DATABASE() AND BINARY TABLE_NAME = BINARY 'T_30_01_08'
@@ -304,7 +310,7 @@ class EngineeringPersistenceIT {
         entityManager.persist(flowDirection);
         var pipelineSystem = new PipelineSystem("SYNTHETIC_PIPELINESYSTEM", null, null, "Synthetic PipelineSystem", DAY, DAY.plusYears(30), product.getId(), 1L, pipelineSystemType, operationalStatus);
         entityManager.persist(pipelineSystem);
-        var pipeline = new Pipeline("SYNTHETIC_PIPELINE", "Synthetic name", "DN500", "10 mm", d("1.125"), "Typical coated steel", d("80"), d("10"), d("60"), d("20"), d("100"), d("90"), DAY, DAY.plusDays(1), null, null, 1L, 1L, null, null, 1L, 2L, pipelineSystem, pipelineType, operationalStatus);
+        var pipeline = new Pipeline("SYNTHETIC_PIPELINE", "Synthetic name", "DN500", "10 mm", d("1.125"), "Typical coated steel", d("80"), d("10"), d("60"), d("20"), d("100"), d("90"), DAY, DAY.plusDays(1), null, null, "Carbon steel", 1L, 1L, 2L, pipelineSystem, pipelineType, operationalStatus);
         entityManager.persist(pipeline);
         var pipelineSegment = new PipelineSegment("SYNTHETIC_PIPELINESEGMENT", "Synthetic name", d("500"), d("10"), d("0.1"), d("0.03"), d("0"), d("0.1"), null, null, null, null, "FLAT", null, 1L, null, null, null, null, pipeline, operationalStatus);
         entityManager.persist(pipelineSegment);
@@ -504,7 +510,7 @@ class EngineeringPersistenceIT {
         assertThat(savedSegment.getRoughnessMm()).isEqualByComparingTo(d("0.03"));
         assertThat(savedSegment.getOutsideDiameterMm()).isEqualByComparingTo(d("500"));
         assertThat(savedSegment.getWallThicknessMm()).isEqualByComparingTo(d("10"));
-        assertThat(savedPipeline.getConstructionMaterialId()).isEqualTo(1L);
+        assertThat(savedPipeline.getNominalConstructionMaterial()).isEqualTo("Carbon steel");
         var segmentSupply = entityManager.find(PipelineSupplier.class, pipelineSupplierId);
         assertThat(segmentSupply.getPipelineSegment().getId()).isEqualTo(pipelineSegmentId);
         assertThat(segmentSupply.getPipelineSegment().getPipeline().getId()).isEqualTo(pipelineId);
@@ -589,6 +595,12 @@ class EngineeringPersistenceIT {
         var firstSegment = gasEdges.get(0).getPipelineSegment();
         var secondSegment = gasEdges.get(1).getPipelineSegment();
         assertThat(firstSegment.getPipeline().getId()).isEqualTo(secondSegment.getPipeline().getId());
+        assertThat(firstSegment.getConstructionMaterialId()).isEqualTo(101L);
+        assertThat(firstSegment.getExteriorCoatingId()).isEqualTo(201L);
+        assertThat(firstSegment.getInteriorCoatingId()).isEqualTo(301L);
+        assertThat(secondSegment.getConstructionMaterialId()).isEqualTo(102L);
+        assertThat(secondSegment.getExteriorCoatingId()).isEqualTo(202L);
+        assertThat(secondSegment.getInteriorCoatingId()).isEqualTo(302L);
         var sharedOwner = firstSegment.getPipeline().getOwnerOrganizationUnitId();
         assertThat(secondSegment.getPipeline().getOwnerOrganizationUnitId()).isEqualTo(sharedOwner);
         assertThat(entityManager.find(OrganizationUnit.class, sharedOwner).getCode()).isEqualTo("REV05_GAS_OWNER");
@@ -664,15 +676,15 @@ class EngineeringPersistenceIT {
                         linear ? "DN500" : "DN400", linear ? "10 mm" : null,
                         d(linear ? "0.2" : "0.1"), null, null, null, null, null,
                         d(linear ? "120" : "80"), d(linear ? "100" : "60"),
-                        DAY, null, null, null, owner.getId(),
-                        null, null, null, null, null, system, pipelineType, status));
+                        DAY, null, null, null, linear ? "Carbon steel" : null, owner.getId(), null, null, system, pipelineType, status));
                 pipeIds.add(pipeline.getId());
             }
             BigDecimal startKm = linear ? BigDecimal.valueOf(i, 1) : BigDecimal.ZERO;
             Long managerId = i == 0 ? managerA.getId() : managerB.getId();
             var segment = persist(new PipelineSegment(prefix + "_SEG_" + i, "Synthetic segment",
                     d("500"), d("10"), d("0.1"), null, startKm, startKm.add(d("0.1")),
-                    null, null, null, null, null, managerId, null, null, null, null, null, pipeline, status));
+                    null, null, null, null, null, managerId,
+                    101L + i, 201L + i, 301L + i, null, null, pipeline, status));
             var edge = route.get(i);
             var from = nodes.get(edge.from());
             var to = nodes.get(edge.to());
@@ -724,6 +736,7 @@ class EngineeringPersistenceIT {
             assertThat(pipe.getNominalDiameter()).isEqualTo(linear ? "DN500" : "DN400");
             assertThat(pipe.getNominalThickness()).isEqualTo(linear ? "10 mm" : null);
             assertThat(pipe.getNominalRoughness()).isNull();
+            assertThat(pipe.getNominalConstructionMaterial()).isEqualTo(linear ? "Carbon steel" : null);
             assertThat(pipe.getDesignCapacity()).isEqualByComparingTo(d(linear ? "120" : "80"));
             assertThat(pipe.getOperatingCapacity()).isEqualByComparingTo(d(linear ? "100" : "60"));
         });

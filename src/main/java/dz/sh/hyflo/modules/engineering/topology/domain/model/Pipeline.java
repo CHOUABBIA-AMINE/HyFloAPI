@@ -101,37 +101,32 @@ public class Pipeline {
     @Column(name = "F_16", nullable = true, updatable = false)
     private LocalDate retirementDate;
 
-    @Column(name = "F_17", nullable = false, updatable = false)
+    @Size(max = 160)
+    @Column(name = "F_17", nullable = true, updatable = false, length = 160)
+    private String nominalConstructionMaterial;
+
+    @Column(name = "F_18", nullable = false, updatable = false)
     private Long ownerOrganizationUnitId;
 
-    @Column(name = "F_18", nullable = true, updatable = false)
-    private Long constructionMaterialId;
-
     @Column(name = "F_19", nullable = true, updatable = false)
-    private Long exteriorCoatingId;
-
-    @Column(name = "F_20", nullable = true, updatable = false)
-    private Long interiorCoatingId;
-
-    @Column(name = "F_21", nullable = true, updatable = false)
     private Long departureFacilityId;
 
-    @Column(name = "F_22", nullable = true, updatable = false)
+    @Column(name = "F_20", nullable = true, updatable = false)
     private Long arrivalFacilityId;
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
-    @JoinColumn(name = "F_23", referencedColumnName = "F_00", nullable = false, updatable = false, foreignKey = @ForeignKey(name = "T_30_01_07_FK_01"))
+    @JoinColumn(name = "F_21", referencedColumnName = "F_00", nullable = false, updatable = false, foreignKey = @ForeignKey(name = "T_30_01_07_FK_01"))
     private PipelineSystem pipelineSystem;
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
-    @JoinColumn(name = "F_24", referencedColumnName = "F_00", nullable = false, updatable = false, foreignKey = @ForeignKey(name = "T_30_01_07_FK_02"))
+    @JoinColumn(name = "F_22", referencedColumnName = "F_00", nullable = false, updatable = false, foreignKey = @ForeignKey(name = "T_30_01_07_FK_02"))
     private PipelineType pipelineType;
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
-    @JoinColumn(name = "F_25", referencedColumnName = "F_00", nullable = false, updatable = false, foreignKey = @ForeignKey(name = "T_30_01_07_FK_03"))
+    @JoinColumn(name = "F_23", referencedColumnName = "F_00", nullable = false, updatable = false, foreignKey = @ForeignKey(name = "T_30_01_07_FK_03"))
     private OperationalStatus operationalStatus;
 
-    public Pipeline(String code, String name, String nominalDiameter, String nominalThickness, BigDecimal lengthKm, String nominalRoughness, BigDecimal designMaxPressureBarAbsolute, BigDecimal designMinPressureBarAbsolute, BigDecimal operatingMaxPressureBarAbsolute, BigDecimal operatingMinPressureBarAbsolute, BigDecimal designCapacity, BigDecimal operatingCapacity, LocalDate installationDate, LocalDate commissioningDate, LocalDate decommissioningDate, LocalDate retirementDate, Long ownerOrganizationUnitId, Long constructionMaterialId, Long exteriorCoatingId, Long interiorCoatingId, Long departureFacilityId, Long arrivalFacilityId, PipelineSystem pipelineSystem, PipelineType pipelineType, OperationalStatus operationalStatus) {
+    public Pipeline(String code, String name, String nominalDiameter, String nominalThickness, BigDecimal lengthKm, String nominalRoughness, BigDecimal designMaxPressureBarAbsolute, BigDecimal designMinPressureBarAbsolute, BigDecimal operatingMaxPressureBarAbsolute, BigDecimal operatingMinPressureBarAbsolute, BigDecimal designCapacity, BigDecimal operatingCapacity, LocalDate installationDate, LocalDate commissioningDate, LocalDate decommissioningDate, LocalDate retirementDate, String nominalConstructionMaterial, Long ownerOrganizationUnitId, Long departureFacilityId, Long arrivalFacilityId, PipelineSystem pipelineSystem, PipelineType pipelineType, OperationalStatus operationalStatus) {
         if (code != null) {
             code = code.strip().toUpperCase(Locale.ROOT);
         }
@@ -177,17 +172,12 @@ public class Pipeline {
         if (operatingCapacity != null && (operatingCapacity.stripTrailingZeros().scale() > 6 || operatingCapacity.precision() - operatingCapacity.scale() > 13)) {
             throw new IllegalArgumentException("Value exceeds storage precision for operatingCapacity");
         }
+        if (nominalConstructionMaterial != null
+                && (nominalConstructionMaterial.isBlank() || nominalConstructionMaterial.length() > 160)) {
+            throw new IllegalArgumentException("Invalid nominalConstructionMaterial");
+        }
         if (ownerOrganizationUnitId == null || ownerOrganizationUnitId <= 0) {
             throw new IllegalArgumentException("Invalid ownerOrganizationUnitId");
-        }
-        if (constructionMaterialId != null && constructionMaterialId <= 0) {
-            throw new IllegalArgumentException("Invalid constructionMaterialId");
-        }
-        if (exteriorCoatingId != null && exteriorCoatingId <= 0) {
-            throw new IllegalArgumentException("Invalid exteriorCoatingId");
-        }
-        if (interiorCoatingId != null && interiorCoatingId <= 0) {
-            throw new IllegalArgumentException("Invalid interiorCoatingId");
         }
         if (departureFacilityId != null && departureFacilityId <= 0) {
             throw new IllegalArgumentException("Invalid departureFacilityId");
@@ -271,10 +261,8 @@ public class Pipeline {
         this.commissioningDate = commissioningDate;
         this.decommissioningDate = decommissioningDate;
         this.retirementDate = retirementDate;
+        this.nominalConstructionMaterial = nominalConstructionMaterial;
         this.ownerOrganizationUnitId = ownerOrganizationUnitId;
-        this.constructionMaterialId = constructionMaterialId;
-        this.exteriorCoatingId = exteriorCoatingId;
-        this.interiorCoatingId = interiorCoatingId;
         this.departureFacilityId = departureFacilityId;
         this.arrivalFacilityId = arrivalFacilityId;
         this.pipelineSystem = pipelineSystem;
