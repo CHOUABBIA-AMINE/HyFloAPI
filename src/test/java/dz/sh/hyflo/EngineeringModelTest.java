@@ -60,6 +60,37 @@ class EngineeringModelTest {
         var pipelineSystem = new PipelineSystem("SYNTHETIC_PIPELINESYSTEM", null, null, "Synthetic PipelineSystem", DAY, DAY.plusYears(30), 1L, 1L, pipelineSystemType, operationalStatus);
         var pipeline = new Pipeline("SYNTHETIC_PIPELINE", "Synthetic name", "DN500", "10 mm", d("1.125"), "Typical coated steel", d("80"), d("10"), d("60"), d("20"), d("100"), d("90"), DAY, DAY.plusDays(1), null, null, "Carbon steel", 1L, 1L, 2L, pipelineSystem, pipelineType, operationalStatus);
         var pipelineSegment = new PipelineSegment("SYNTHETIC_PIPELINESEGMENT", "Synthetic name", d("500"), d("10"), d("0.1"), d("0.03"), d("0"), d("0.1"), null, null, null, null, "FLAT", 1L, 1L, null, null, null, null, pipeline, operationalStatus);
+        java.util.function.Function<String, String> systemCode = code -> new PipelineSystem(code,
+                null, null, "Synthetic PipelineSystem", DAY, DAY.plusYears(30), 1L, 1L,
+                pipelineSystemType, operationalStatus).getCode();
+        java.util.function.Function<String, String> pipelineCode = code -> new Pipeline(code,
+                "Synthetic pipeline", "DN500", null, d("1.125"), null, null, null, null, null, null, null,
+                DAY, null, null, null, null, 1L, null, null, pipelineSystem, pipelineType, operationalStatus)
+                .getCode();
+        java.util.function.Function<String, String> segmentCode = code -> new PipelineSegment(code,
+                "Synthetic segment", d("500"), d("10"), d("0.1"), null, d("0"), d("0.1"),
+                null, null, null, null, null, null, null, null, null, null, null, pipeline, operationalStatus)
+                .getCode();
+        assertThat(systemCode.apply("OZ1/OZ2")).isEqualTo("OZ1/OZ2");
+        assertThat(systemCode.apply(" oz1/oz2 ")).isEqualTo("OZ1/OZ2");
+        assertThat(pipelineCode.apply("OZ1/OZ2")).isEqualTo("OZ1/OZ2");
+        assertThat(pipelineCode.apply(" oz1/oz2 ")).isEqualTo("OZ1/OZ2");
+        assertThat(segmentCode.apply("S01-OZ1/OZ2")).isEqualTo("S01-OZ1/OZ2");
+        assertThat(segmentCode.apply(" s01-oz1/oz2 ")).isEqualTo("S01-OZ1/OZ2");
+        String maxLengthTopologyCode = "A".repeat(62) + "/2";
+        for (var constructCode : java.util.List.of(systemCode, pipelineCode, segmentCode)) {
+            assertThat(constructCode.apply("LEGACY_CODE-1.2")).isEqualTo("LEGACY_CODE-1.2");
+            assertThat(constructCode.apply(maxLengthTopologyCode)).isEqualTo(maxLengthTopologyCode);
+            assertThatIllegalArgumentException()
+                    .isThrownBy(() -> constructCode.apply(maxLengthTopologyCode + "A"))
+                    .withMessage("Invalid code");
+            for (String invalidCode : java.util.List.of("1OZ1/OZ2", "/OZ1", "OZ1/", "OZ1//OZ2",
+                    "OZ1/.OZ2", "OZ1/OZ 2", "OZ1/OZ@2")) {
+                assertThatIllegalArgumentException()
+                        .isThrownBy(() -> constructCode.apply(invalidCode))
+                        .withMessage("Invalid stable code");
+            }
+        }
         var coordinate = new Coordinate(1, d("35.2"), d("2.3"), d("100"), d("0.05"), pipelineSegment);
         var topologyNode = new TopologyNode("SYNTHETIC_TOPOLOGYNODE", "Synthetic name", 1L);
         var secondNode = new TopologyNode("SECOND_NODE", "Second node", null);

@@ -119,7 +119,7 @@ public class PipelineSegment {
         if (code == null || (code.isBlank() || code.length() > 64)) {
             throw new IllegalArgumentException("Invalid code");
         }
-        if (code != null && !code.matches("[A-Z][A-Z0-9_.-]{0,63}")) {
+        if (!code.matches("[A-Z][A-Z0-9_.-]*(?:/[A-Z0-9][A-Z0-9_.-]*)*")) {
             throw new IllegalArgumentException("Invalid stable code");
         }
         if (name == null || (name.isBlank() || name.length() > 160)) {

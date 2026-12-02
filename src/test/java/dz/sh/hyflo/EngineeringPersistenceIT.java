@@ -308,11 +308,11 @@ class EngineeringPersistenceIT {
         entityManager.persist(connectionType);
         var flowDirection = new FlowDirection("SYNTHETIC_FLOWDIRECTION", null, null, "Synthetic FlowDirection", true);
         entityManager.persist(flowDirection);
-        var pipelineSystem = new PipelineSystem("SYNTHETIC_PIPELINESYSTEM", null, null, "Synthetic PipelineSystem", DAY, DAY.plusYears(30), product.getId(), 1L, pipelineSystemType, operationalStatus);
+        var pipelineSystem = new PipelineSystem("OZ1/OZ2", null, null, "Synthetic PipelineSystem", DAY, DAY.plusYears(30), product.getId(), 1L, pipelineSystemType, operationalStatus);
         entityManager.persist(pipelineSystem);
-        var pipeline = new Pipeline("SYNTHETIC_PIPELINE", "Synthetic name", "DN500", "10 mm", d("1.125"), "Typical coated steel", d("80"), d("10"), d("60"), d("20"), d("100"), d("90"), DAY, DAY.plusDays(1), null, null, "Carbon steel", 1L, 1L, 2L, pipelineSystem, pipelineType, operationalStatus);
+        var pipeline = new Pipeline("OZ1/OZ2", "Synthetic name", "DN500", "10 mm", d("1.125"), "Typical coated steel", d("80"), d("10"), d("60"), d("20"), d("100"), d("90"), DAY, DAY.plusDays(1), null, null, "Carbon steel", 1L, 1L, 2L, pipelineSystem, pipelineType, operationalStatus);
         entityManager.persist(pipeline);
-        var pipelineSegment = new PipelineSegment("SYNTHETIC_PIPELINESEGMENT", "Synthetic name", d("500"), d("10"), d("0.1"), d("0.03"), d("0"), d("0.1"), null, null, null, null, "FLAT", null, 1L, null, null, null, null, pipeline, operationalStatus);
+        var pipelineSegment = new PipelineSegment("S01-OZ1/OZ2", "Synthetic name", d("500"), d("10"), d("0.1"), d("0.03"), d("0"), d("0.1"), null, null, null, null, "FLAT", null, 1L, null, null, null, null, pipeline, operationalStatus);
         entityManager.persist(pipelineSegment);
         var coordinate = new Coordinate(1, d("35.2"), d("2.3"), d("100"), d("0.05"), pipelineSegment);
         entityManager.persist(coordinate);
@@ -461,6 +461,7 @@ class EngineeringPersistenceIT {
         assertThat(entityManager.find(ConnectionType.class, connectionTypeId)).isNotNull();
         assertThat(entityManager.find(FlowDirection.class, flowDirectionId)).isNotNull();
         assertThat(entityManager.find(PipelineSystem.class, pipelineSystemId)).isNotNull();
+        assertThat(entityManager.find(PipelineSystem.class, pipelineSystemId).getCode()).isEqualTo("OZ1/OZ2");
         assertThat(entityManager.find(Pipeline.class, pipelineId)).isNotNull();
         assertThat(entityManager.find(PipelineSegment.class, pipelineSegmentId)).isNotNull();
         var savedCoordinate = entityManager.find(Coordinate.class, coordinateId);
@@ -493,6 +494,8 @@ class EngineeringPersistenceIT {
         assertThat(entityManager.find(PartyAddress.class, partyAddressId)).isNotNull();
         assertThat(entityManager.find(PartyContactPoint.class, partyContactPointId)).isNotNull();
         var savedPipeline = entityManager.find(Pipeline.class, pipelineId);
+        assertThat(savedPipeline.getCode()).isEqualTo("OZ1/OZ2");
+        assertThat(savedPipeline.getPipelineSystem().getId()).isEqualTo(pipelineSystemId);
         assertThat(savedPipeline.getLengthKm()).isEqualByComparingTo(d("1.125"));
         assertThat(savedPipeline.getPipelineSystem().getProductId()).isEqualTo(productId);
         assertThat(savedPipeline.getNominalDiameter()).isEqualTo("DN500");
@@ -503,6 +506,8 @@ class EngineeringPersistenceIT {
 
 
         var savedSegment = entityManager.find(PipelineSegment.class, pipelineSegmentId);
+        assertThat(savedSegment.getCode()).isEqualTo("S01-OZ1/OZ2");
+        assertThat(savedSegment.getPipeline().getId()).isEqualTo(pipelineId);
         assertThat(savedSegment.getStartPointKm()).isEqualByComparingTo(d("0"));
         assertThat(savedSegment.getEndPointKm()).isEqualByComparingTo(d("0.1"));
         assertThat(savedSegment.getLengthKm()).isEqualByComparingTo(d("0.1"));
