@@ -5803,3 +5803,23 @@ Implementation commit `fix(assets): allow slash-separated facility codes`. Exact
 Extend `enforcesRegisteredEngineeringInvariants` to accept `SP1-OZ1/OZ2` and its trimmed lowercase input, preserving the slash in the normalized code. Accept the existing legacy fixture and a valid 64-character composite code. Reject a 65-character code, a numeric first character, leading/trailing/doubled slashes, internal spaces and unsupported punctuation. Extend `roundTripsSyntheticEngineeringRecords` to persist and reload the exact slash-containing code on fresh MySQL. Retain the existing physical mapping, key and relationship assertions, test case identities and verification inventory. Acceptance requires successful exact-SHA HyFloAPI Build unit/package, all three MySQL integration shards and aggregate verification.
 
 Registration appends only to `docs/ROADMAP.md` with commit `docs(roadmap): register DM-REV-15 facility code validation`. Confirm exact-SHA CI startup and stop. Source implementation follows successful registration CI.
+
+### DM-REV-16 Topology code slash separator registration - 2026-12-02
+
+The owner requested the same slash-separated code rule as DM-REV-15 for Pipeline, PipelineSystem and PipelineSegment. Baseline main `3540f95bd0a1c53d6c2fe235b0731060f3b9681b`, parent `ef545a30a9372cd34b336d2676d421ef18e17077`, tree `1262308a9d0f1aa20d63a06c1402767fb395b9c8`. Exact-SHA [HyFloAPI Build #168](https://github.com/CHOUABBIA-AMINE/HyFloAPI/actions/runs/46899376998) passed unit/package, all three MySQL integration shards and aggregate verification. This satisfies the technical acceptance gate for the DM-REV-15 Facility change. The optional security scan was skipped.
+
+Apply the Facility code grammar to the three Topology constructors. Preserve trim and uppercase normalization, a first ASCII letter, the legacy character set and a maximum of 64 characters across the entire normalized code. Allow slash-separated components, each subsequent component starting with an ASCII letter or digit. Reject leading, trailing or repeated slashes, internal whitespace and punctuation outside the allowed set. Preserve the slash verbatim after normalization. Keep the existing code columns and unique keys, including PipelineSegment uniqueness within its parent Pipeline. This is a domain validation change with no schema migration, workbook change, new API or change to other code validators.
+
+Implementation commit `fix(topology): allow slash-separated pipeline codes`. Exact allowlist (zero creates, five updates, zero deletes):
+
+| Operation | Exact path |
+|---|---|
+| Update | `src/main/java/dz/sh/hyflo/modules/engineering/topology/domain/model/Pipeline.java` |
+| Update | `src/main/java/dz/sh/hyflo/modules/engineering/topology/domain/model/PipelineSystem.java` |
+| Update | `src/main/java/dz/sh/hyflo/modules/engineering/topology/domain/model/PipelineSegment.java` |
+| Update | `src/test/java/dz/sh/hyflo/EngineeringModelTest.java` |
+| Update | `src/test/java/dz/sh/hyflo/EngineeringPersistenceIT.java` |
+
+Extend `enforcesRegisteredEngineeringInvariants` for each of the three models. Accept `OZ1/OZ2` for PipelineSystem and Pipeline and `S01-OZ1/OZ2` for PipelineSegment. Verify normalization from trimmed lowercase input, legacy codes, letter or digit starts after a slash, and a valid composite at 64 characters. Reject a 65-character code, a nonletter first character, leading/trailing or doubled slashes, a punctuation-led component, internal spaces and unsupported punctuation. Extend `roundTripsSyntheticEngineeringRecords` to persist and reload all three slash-containing codes exactly from fresh MySQL and verify their existing associations. Preserve the existing physical mapping, uniqueness and verification cases. Acceptance requires exact-SHA HyFloAPI Build success in unit/package, all three MySQL integration shards and aggregate verification.
+
+Registration appends only to `docs/ROADMAP.md` with commit `docs(roadmap): register DM-REV-16 topology code validation`. Confirm exact-SHA CI startup and stop. Source implementation follows successful registration CI.
