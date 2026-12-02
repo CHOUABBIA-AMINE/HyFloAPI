@@ -344,7 +344,7 @@ class EngineeringPersistenceIT {
         entityManager.persist(equipmentType);
         var assetStatus = new AssetStatus("SYNTHETIC_ASSETSTATUS", null, null, "Synthetic AssetStatus", true);
         entityManager.persist(assetStatus);
-        var facility = new Facility("SYNTHETIC_FACILITY", "Synthetic name", d("100"), DAY, DAY.plusDays(1), null, null, 1L, 1L, 2L, 1L, facilityType, assetStatus, null);
+        var facility = new Facility("SP1-OZ1/OZ2", "Synthetic name", d("100"), DAY, DAY.plusDays(1), null, null, 1L, 1L, 2L, 1L, facilityType, assetStatus, null);
         entityManager.persist(facility);
         var topologyNode = persist(new TopologyNode("SYNTHETIC_TOPOLOGYNODE", "Synthetic name", facility.getId()));
         var secondNode = persist(new TopologyNode("SECOND_NODE", "Second node", null));
@@ -551,6 +551,7 @@ class EngineeringPersistenceIT {
         assertThat(savedLogicalEdge.getFromTopologyNode().getId()).isEqualTo(secondNode.getId());
         assertThat(savedLogicalEdge.getToTopologyNode().getId()).isEqualTo(topologyNode.getId());
         var savedFacility = entityManager.find(Facility.class, facilityId);
+        assertThat(savedFacility.getCode()).isEqualTo("SP1-OZ1/OZ2");
         assertThat(savedFacility.getNominalCapacity()).isEqualByComparingTo(d("100"));
         assertThat(savedFacility.getOwnerOrganizationUnitId()).isEqualTo(1L);
         assertThat(savedFacility.getManagerOrganizationUnitId()).isEqualTo(2L);

@@ -75,6 +75,25 @@ class EngineeringModelTest {
         var equipmentType = new EquipmentType("SYNTHETIC_EQUIPMENTTYPE", null, null, "Synthetic EquipmentType", true);
         var assetStatus = new AssetStatus("SYNTHETIC_ASSETSTATUS", null, null, "Synthetic AssetStatus", true);
         var facility = new Facility("SYNTHETIC_FACILITY", "Synthetic name", d("100"), DAY, DAY.plusDays(1), null, null, 1L, 1L, 2L, 1L, facilityType, assetStatus, null);
+        assertThat(facility.getCode()).isEqualTo("SYNTHETIC_FACILITY");
+        String maxLengthCode = "A".repeat(62) + "/2";
+        for (String validCode : java.util.List.of("SP1-OZ1/OZ2", " sp1-oz1/oz2 ", maxLengthCode)) {
+            var codedFacility = new Facility(validCode, "Synthetic facility", null,
+                    null, null, null, null, null, 1L, null, null, facilityType, assetStatus, null);
+            String expectedCode = validCode.equals(maxLengthCode) ? maxLengthCode : "SP1-OZ1/OZ2";
+            assertThat(codedFacility.getCode()).isEqualTo(expectedCode);
+        }
+        assertThatIllegalArgumentException()
+                .isThrownBy(() -> new Facility(maxLengthCode + "A", "Synthetic facility", null,
+                        null, null, null, null, null, 1L, null, null, facilityType, assetStatus, null))
+                .withMessage("Invalid code");
+        for (String invalidCode : java.util.List.of("1SP-OZ1/OZ2", "/SP1-OZ1", "SP1-OZ1/",
+                "SP1-OZ1//OZ2", "SP1-OZ1/OZ 2", "SP1-OZ1/OZ@2", "SP1-OZ1/.OZ2")) {
+            assertThatIllegalArgumentException()
+                    .isThrownBy(() -> new Facility(invalidCode, "Synthetic facility", null,
+                            null, null, null, null, null, 1L, null, null, facilityType, assetStatus, null))
+                    .withMessage("Invalid stable code");
+        }
         assertThat(facility.getNominalCapacity()).isEqualByComparingTo(d("100"));
         assertThat(Facility.CAPACITY_UNIT_CODE).isEqualTo(Pipeline.CAPACITY_UNIT_CODE);
         assertThat(facility.getOwnerOrganizationUnitId()).isEqualTo(1L);
