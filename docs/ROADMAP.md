@@ -5690,3 +5690,34 @@ Implementation commit `refactor(topology): store pipeline length in kilometres a
 - `EngineeringPersistenceIT.mapsEveryEngineeringTableConstraintAndOwnerRepository` checks the exact fresh MySQL columns `F_00–F_26` and the three named FK targets. The synthetic engineering and separate gas/liquid round trips verify kilometre values, exact metre-based segment chainage, capacities in the fixed unit, and product identity through each pipeline's system. Preserve the historical safety and operation fixture assertions. Require successful full exact-SHA Java/MySQL CI with the existing case identities and no new skips. Update the live architecture inventory and retain historical reference snapshots.
 
 Registration publication: append only to `docs/ROADMAP.md`. Commit `docs(roadmap): register DM-REV-11 pipeline length and product ownership`. Confirm exact-SHA documentation CI startup and stop before source implementation.
+
+### DM-REV-12 segment chainage and operational responsibility registration - 2026-12-02
+
+Status: IN PROGRESS for registration. Owner selected the discussed Pipeline and PipelineSegment changes with Next. Baseline main `57e9199ee833bb48f46d0925e5de71d83ff30685`, parent `d1ec13e951c30c41bac2d851b34dcbb6fb9cf6af`, tree `fbe2588c6bf87b1df2131d6d5881825a335c9f97`. Exact-SHA [HyFloAPI Build #159](https://github.com/CHOUABBIA-AMINE/HyFloAPI/actions/runs/46669497038) completed successfully in unit/package, all three MySQL shards and aggregate verification, satisfying the hosted DM-REV-11 gate. This task supersedes its metre-based segment comparison. See the current [Architecture](ARCHITECTURE.md) inventory.
+
+#### DM-REV-12 implementation scope
+
+- In PipelineSegment rename lengthM, startPointM and endPointM to lengthKm, startPointKm and endPointKm. Retain DECIMAL(19,6), positive length and the invariant `0 ≤ startPointKm < endPointKm ≤ pipeline.lengthKm`. Keep physical segment length independent of the difference between chainage endpoints. Convert affected test fixtures to the new units. Coordinate.chainageM stays in metres. Compare it to segment bounds converted exactly from kilometres to metres and preserve the inclusive boundary checks.
+- Pipeline owns the organization-unit owner reference. Remove PipelineSegment.ownerOrganizationUnitId and resolve segment ownership through Pipeline. Remove Pipeline.managerOrganizationUnitId. Add nullable PipelineSegment.managerOrganizationUnitId as a scalar Organization reference and reject nonpositive IDs when supplied. Distinct segments may name different managers, and several segments can share a manager. Leave unassigned draft managers null. The requirement for a manager on each published segment belongs to a future topology publishing workflow. The current revision evidence reader is outside this scope. Do not infer a manager from the owner or introduce a cross-module JPA association or scalar FK in this task.
+- Rename Pipeline.roughnessMm to nominalRoughness. Retain decimal storage, millimetres, optionality and nonnegative validation. Keep PipelineSegment.roughnessMm as its own segment-level value.
+- On a fresh development schema, keep Pipeline table `T_30_01_07`, map nominalRoughness to `F_06`, retain the owner at `F_17`, and remove the manager mapping. Map `F_18–F_22` to the existing material, exterior and interior coating, departure and arrival references in order, and `F_23–F_25` to pipelineSystem, pipelineType and operationalStatus with the existing named FKs. Keep PipelineSegment table `T_30_01_08`, map lengthKm, startPointKm and endPointKm to `F_05`, `F_07` and `F_08`, and replace the segment owner mapping at `F_14` with nullable managerOrganizationUnitId. Preserve the other segment mappings, unique keys, identities and association targets. Existing metre-valued data requires separate handling before use with these mappings. No migration, schema reset, workbook edit or API contract expansion is in scope.
+
+Implementation commit `refactor(topology): store segment chainage in kilometres and segment management`. Dependencies: the DM-REV-11 implementation baseline and successful exact-SHA registration CI. Exact allowlist (zero creates, eight updates, zero deletes):
+
+| Operation | Exact path |
+|---|---|
+| Update | `src/main/java/dz/sh/hyflo/modules/engineering/topology/domain/model/Pipeline.java` |
+| Update | `src/main/java/dz/sh/hyflo/modules/engineering/topology/domain/model/PipelineSegment.java` |
+| Update | `src/main/java/dz/sh/hyflo/modules/engineering/topology/domain/model/Coordinate.java` |
+| Update | `src/test/java/dz/sh/hyflo/EngineeringModelTest.java` |
+| Update | `src/test/java/dz/sh/hyflo/EngineeringPersistenceIT.java` |
+| Update | `src/test/java/dz/sh/hyflo/HistoricalSafetyRiskEvidenceIT.java` |
+| Update | `src/test/java/dz/sh/hyflo/OperationPersistenceIT.java` |
+| Update | `docs/ARCHITECTURE.md` |
+
+#### DM-REV-12 acceptance
+
+- `EngineeringModelTest.enforcesRegisteredEngineeringInvariants`: exercise fractional kilometre storage, exact pipeline boundary, rejection beyond it and rejection of reversed or equal bounds. Confirm a segment length can differ from chainage span. Check coordinate bounds from a nonzero segment start, including exact metre equivalents and positions immediately outside them. Confirm nullable draft manager and rejection of zero or negative IDs. Verify retained pressure, roughness and geometry checks and the new nominal roughness getter.
+- `EngineeringPersistenceIT.mapsEveryEngineeringTableConstraintAndOwnerRepository`: assert exact Pipeline columns `F_00–F_25` and named FK targets, exact PipelineSegment columns `F_00–F_21` and nullable manager at `F_14`. The existing synthetic and gas/liquid round trips must reload precise kilometre lengths and bounds, metre coordinates, nominal and segment roughness, and multiple segments on one pipeline with different managers and a shared owner resolved through Pipeline. Preserve historical safety and operation persistence assertion coverage and all test identities. Require full exact-SHA Java/MySQL CI and aggregate verification with no new skips.
+
+Registration publication: append only to `docs/ROADMAP.md`. Commit `docs(roadmap): register DM-REV-12 segment chainage and management`. Verify exact-SHA CI startup and stop before source implementation.
