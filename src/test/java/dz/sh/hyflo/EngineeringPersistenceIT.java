@@ -352,7 +352,7 @@ class EngineeringPersistenceIT {
                 topologyNode, secondNode, pipelineSegment, connectionType, flowDirection));
         var logicalConnection = persist(new TopologyConnection("LOGICAL_EDGE", pipelineSystem,
                 secondNode, topologyNode, null, connectionType, flowDirection));
-        var equipmentModel = new EquipmentModel("LM2500/PGT25", "Synthetic name", "MODEL-1", null, manufacturer.getId(), equipmentType);
+        var equipmentModel = new EquipmentModel("12/16LPLD19", "Synthetic name", "MODEL-1", null, manufacturer.getId(), equipmentType);
         entityManager.persist(equipmentModel);
         var equipment = new Equipment("SYNTHETIC_EQUIPMENT", "Synthetic name", "SERIAL-1", null, DAY, null, null, 1L, equipmentModel, assetStatus);
         entityManager.persist(equipment);
@@ -477,7 +477,7 @@ class EngineeringPersistenceIT {
         assertThat(entityManager.find(EquipmentType.class, equipmentTypeId)).isNotNull();
         assertThat(entityManager.find(AssetStatus.class, assetStatusId)).isNotNull();
         assertThat(entityManager.find(Facility.class, facilityId)).isNotNull();
-        assertThat(entityManager.find(EquipmentModel.class, equipmentModelId).getCode()).isEqualTo("LM2500/PGT25");
+        assertThat(entityManager.find(EquipmentModel.class, equipmentModelId).getCode()).isEqualTo("12/16LPLD19");
         assertThat(entityManager.find(Equipment.class, equipmentId)).isNotNull();
         assertThat(entityManager.find(EquipmentInstallation.class, equipmentInstallationId)).isNotNull();
         assertThat(entityManager.find(EquipmentAttributeDefinition.class, equipmentAttributeDefinitionId)).isNotNull();

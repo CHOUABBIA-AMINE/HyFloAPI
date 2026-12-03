@@ -151,12 +151,18 @@ class EngineeringModelTest {
         var equipmentModel = new EquipmentModel("SYNTHETIC_EQUIPMENTMODEL", "Synthetic name", "MODEL-1", null, 1L, equipmentType);
         assertThat(equipmentModel.getCode()).isEqualTo("SYNTHETIC_EQUIPMENTMODEL");
         String maxLengthModelCode = "A".repeat(62) + "/2";
+        String maxLengthDigitLeadingModelCode = "1" + "A".repeat(61) + "/2";
         var validModelCodes = java.util.Map.of(
                 "LM2500/PGT25", "LM2500/PGT25",
                 " lm2500/pgt25 ", "LM2500/PGT25",
                 "PCL603/2", "PCL603/2",
                 "DVDS12x14x14.1/2R/H", "DVDS12X14X14.1/2R/H",
-                maxLengthModelCode, maxLengthModelCode);
+                maxLengthModelCode, maxLengthModelCode,
+                "12/16LPLD19", "12/16LPLD19",
+                "20x20x38KXHOH-25", "20X20X38KXHOH-25",
+                "18QLC25", "18QLC25",
+                "123", "123",
+                maxLengthDigitLeadingModelCode, maxLengthDigitLeadingModelCode);
         validModelCodes.forEach((input, expected) ->
                 assertThat(new EquipmentModel(input, "Synthetic model", "MODEL-1", null, 1L, equipmentType)
                         .getCode()).isEqualTo(expected));
@@ -164,8 +170,13 @@ class EngineeringModelTest {
                 .isThrownBy(() -> new EquipmentModel(maxLengthModelCode + "A", "Synthetic model", "MODEL-1",
                         null, 1L, equipmentType))
                 .withMessage("Invalid code");
-        for (String invalidCode : java.util.List.of("12/16LPLD19", "/LM2500", "LM2500/", "LM2500//PGT25",
-                "LM2500/.PGT25", "LM2500/PGT 25", "LM2500/PGT@25")) {
+        assertThatIllegalArgumentException()
+                .isThrownBy(() -> new EquipmentModel(maxLengthDigitLeadingModelCode + "A", "Synthetic model",
+                        "MODEL-1", null, 1L, equipmentType))
+                .withMessage("Invalid code");
+        for (String invalidCode : java.util.List.of("/LM2500", "LM2500/", "LM2500//PGT25",
+                "LM2500/.PGT25", "LM2500/PGT 25", "LM2500/PGT@25",
+                "/12", "12/", "12//16", "12/-16", "12 16", "12@16")) {
             assertThatIllegalArgumentException()
                     .isThrownBy(() -> new EquipmentModel(invalidCode, "Synthetic model", "MODEL-1",
                             null, 1L, equipmentType))
