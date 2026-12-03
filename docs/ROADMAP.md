@@ -5881,3 +5881,7 @@ Registration appends only to `docs/ROADMAP.md` with commit `docs(roadmap): regis
 ### R01 — C1–C3 test seed acceptance registration - 2026-12-03
 
 Status: IN PROGRESS for registration. Owner `Next` selected the registration stage after [Build #178](https://github.com/CHOUABBIA-AMINE/HyFloAPI/actions/runs/47107852978) passed on `571c5f9fdd38cd422dd2f88ee9fcf2a0c229bab1`. Register the [R01 implementation envelope](API_Roadmap_Details.md#r01--validate-the-c1c3-seed-on-fresh-mysql) for fresh MySQL seed verification. Proceed to implementation only on a subsequent `Next` after registration CI succeeds.
+
+### R01 — C1–C3 test seed acceptance - 2026-12-03
+
+Status: COMPLETED for the isolated synthetic scenario. [Build #180](https://github.com/CHOUABBIA-AMINE/HyFloAPI/actions/runs/47110278606) passed on `405159b80e4f8df681c1d8441052a28890e3161f`. Acceptance and its boundaries are recorded in the [R01 envelope](API_Roadmap_Details.md#r01-acceptance--2026-12-03). The next delivery item is HyFloWEB R02 envelope registration.
