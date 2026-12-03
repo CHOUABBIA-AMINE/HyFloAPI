@@ -201,6 +201,24 @@ class EngineeringModelTest {
         var party = new Party("SYNTHETIC_PARTY", "Synthetic legalName", null, "SYNTHETIC", null, null, 1L, partyType, partyStatus);
         var partyRoleAssignment = new PartyRoleAssignment(DAY, DAY.plusYears(1), party, partyRole);
         var partyAddress = new PartyAddress("Synthetic address", null, true, null, null, party);
+        String maxLengthPostalCode = "0".repeat(64);
+        java.util.Map.of("16000", "16000", "01000", "01000", " 01000 ", "01000",
+                " ab-12 ", "AB-12", maxLengthPostalCode, maxLengthPostalCode)
+                .forEach((input, expected) -> assertThat(new PartyAddress("Synthetic address", input,
+                        true, null, null, party).getPostalCode()).isEqualTo(expected));
+        assertThat(partyAddress.getPostalCode()).isNull();
+        for (String invalidPostalCode : java.util.List.of("", " ", "0".repeat(65))) {
+            assertThatIllegalArgumentException()
+                    .isThrownBy(() -> new PartyAddress("Synthetic address", invalidPostalCode,
+                            true, null, null, party))
+                    .withMessage("Invalid postalCode");
+        }
+        for (String invalidPostalCode : java.util.List.of("16 000", "16000/1234", "-16000", "١٦٠٠٠")) {
+            assertThatIllegalArgumentException()
+                    .isThrownBy(() -> new PartyAddress("Synthetic address", invalidPostalCode,
+                            true, null, null, party))
+                    .withMessage("Invalid stable postalCode");
+        }
         var partyContactPoint = new PartyContactPoint("EMAIL", "synthetic@example.invalid", true, party);
         var otherSystem = new PipelineSystem("OTHER_SYSTEM", null, null, "Synthetic PipelineSystem", DAY, DAY.plusYears(30), 1L, 1L, pipelineSystemType, operationalStatus);
         var otherPipeline = new Pipeline("OTHER_PIPELINE", "Synthetic name", "DN500", null, d("1.125"), null, d("80"), d("10"), d("60"), d("20"), d("100"), d("90"), DAY, DAY.plusDays(1), null, null, null, 1L, 1L, 2L, otherSystem, pipelineType, operationalStatus);

@@ -375,7 +375,7 @@ class EngineeringPersistenceIT {
         entityManager.persist(facilityParty);
         var partyRoleAssignment = new PartyRoleAssignment(DAY, DAY.plusYears(1), party, partyRole);
         entityManager.persist(partyRoleAssignment);
-        var partyAddress = new PartyAddress("Synthetic address", null, true, null, null, party);
+        var partyAddress = new PartyAddress("Synthetic address", "01000", true, null, null, party);
         entityManager.persist(partyAddress);
         var partyContactPoint = new PartyContactPoint("EMAIL", "synthetic@example.invalid", true, party);
         entityManager.persist(partyContactPoint);
@@ -491,7 +491,9 @@ class EngineeringPersistenceIT {
         assertThat(entityManager.find(PartyRole.class, partyRoleId)).isNotNull();
         assertThat(entityManager.find(Party.class, partyId)).isNotNull();
         assertThat(entityManager.find(PartyRoleAssignment.class, partyRoleAssignmentId)).isNotNull();
-        assertThat(entityManager.find(PartyAddress.class, partyAddressId)).isNotNull();
+        var savedPartyAddress = entityManager.find(PartyAddress.class, partyAddressId);
+        assertThat(savedPartyAddress.getPostalCode()).isEqualTo("01000");
+        assertThat(savedPartyAddress.getParty().getId()).isEqualTo(partyId);
         assertThat(entityManager.find(PartyContactPoint.class, partyContactPointId)).isNotNull();
         var savedPipeline = entityManager.find(Pipeline.class, pipelineId);
         assertThat(savedPipeline.getCode()).isEqualTo("OZ1/OZ2");

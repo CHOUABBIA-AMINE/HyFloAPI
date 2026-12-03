@@ -74,7 +74,7 @@ public class PartyAddress {
         if (postalCode != null && (postalCode.isBlank() || postalCode.length() > 64)) {
             throw new IllegalArgumentException("Invalid postalCode");
         }
-        if (postalCode != null && !postalCode.matches("[A-Z][A-Z0-9_.-]{0,63}")) {
+        if (postalCode != null && !postalCode.matches("[0-9]+|[A-Z][A-Z0-9_.-]{0,63}")) {
             throw new IllegalArgumentException("Invalid stable postalCode");
         }
         if (countryId != null && countryId <= 0) {
