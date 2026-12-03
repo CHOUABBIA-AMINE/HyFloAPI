@@ -16,9 +16,11 @@
 | Persistence | MySQL, Spring Data JPA/Hibernate, one JPA business model |
 | Authentication | LOCAL only; preserve server-side authorization |
 | Schema | Hibernate update in dev, create-drop in isolated test, validate by default; Flyway deferred |
-| Task authority | [docs/ROADMAP.md](docs/ROADMAP.md) |
+| API task register | [docs/ROADMAP.md](docs/ROADMAP.md) |
+| Shared delivery roadmap | [WEB_API_ROADMAP.md](WEB_API_ROADMAP.md) |
+| API implementation envelopes | [API_Roadmap_Details.md](API_Roadmap_Details.md) |
 
-Use the owner-approved scope, this file, [architecture](docs/ARCHITECTURE.md) and [module ownership](docs/MODULES.md). The roadmap is the sole active task register. Current source at an exact SHA, configuration, tests, generated OpenAPI and exact-SHA CI establish implementation reality. Resolve conflicting instructions explicitly. External project docs and old HyFlo commits are references, not permission to import code or advance tasks. Never claim package presence proves a working module.
+Use the owner-approved scope, this file, [architecture](docs/ARCHITECTURE.md) and [module ownership](docs/MODULES.md). The API task register is the sole authority for API selection, sequencing and acceptance history. Use the shared roadmap for cross-repository dependencies and delivery status. Its status does not select a stage. Keep the shared roadmap identical in HyFloAPI and HyFloWEB. Current source at an exact SHA, configuration, tests, generated OpenAPI and exact-SHA CI establish implementation reality. Resolve conflicting instructions explicitly. External project docs and old HyFlo commits are references, not permission to import code or advance tasks. Never claim package presence proves a working module.
 
 ### Business configurability and simplicity first — mandatory (owner approved 2026-11-25)
 
@@ -33,7 +35,7 @@ HyFloAPI must be a business-configurable platform rather than a fixed business a
 ## 2. Task selection and publication
 
 - `Next` selects one eligible registered task after refreshing live main, its parent/tree, relevant history, and exact-SHA CI. `Fail` repairs the responsible failed task first. No automatic advancement.
-- Read applicable source, configuration, workflows and tests. Before edits, register the exact file allowlist (create/update/delete), dependencies, acceptance and commit message in the sole roadmap. A candidate with an incomplete envelope is not executable.
+- Read applicable source, configuration, workflows and tests. Before implementation edits, define the exact file allowlist (create/update/delete), dependencies, acceptance and commit message in [API_Roadmap_Details.md](API_Roadmap_Details.md) for new tasks. Record the API task selection and a link to the envelope in [docs/ROADMAP.md](docs/ROADMAP.md). Previously registered envelopes remain valid for their recorded scope. A candidate with an incomplete envelope is not executable.
 - Execute one whole task; no A/B/C split without explicit owner approval. At most one approval commit when needed, one documentation commit, and one implementation commit per task. An in-scope CI repair may require a separate corrective commit; do not disguise it as a new feature or routine extra approval. Record why.
 - Publish only to existing `main`, with expected-head guard and non-force fast-forward. No branches, PRs, history rewrites, releases, tags or deployment unless explicitly authorized. If main advances, inspect and reconcile before retrying.
 - Verify changed paths, parent, tree, blobs and message. Preserve unrelated files. Confirm applicable CI created/queued/started on the published SHA and stop; do not wait for completion. If not triggered, report the actual limitation and Actions > HyFloAPI Build > Run workflow > main steps.
@@ -99,7 +101,7 @@ Use `username` for the normalized stored username, as in the owner-edited User m
 - Use local authentication only; no LDAP, AD, OIDC or external identity provider without approval. Identity owns accounts, hashes, roles, permissions and grants; platform.security enforces technical mechanisms. Derive actor from authenticated context, not caller-provided headers. Check company/resource authority before existence, counts, exports, history or writes. Default deny, least privilege, protected data and independent approval where required.
 - Transactions belong in application services. Use DB constraints and concurrency controls as appropriate, preserve decision and engineering revision history, and record units, timestamps and source evidence. Never silently substitute current inputs for historical revisions. Never expose real credentials or production data; externalize DB and signing secrets, rotate any previously exposed real value. Use synthetic fixtures only.
 - Dev Hibernate update is permitted for disposable data; test create-drop only on isolated MySQL containers. Default validate is safe. No Flyway or migration directories until separately selected production preparation, before first production deployment. No destructive reset of a non-disposable database.
-- Gas-first GZ2 synthetic pilot, own engine future steady/transient direction, versioned inputs and accountable human decisions. No live SCADA access, autonomous control, industrial calibration, production deployment or numerical solver activation inferred or authorized. Distinguish evidence, analysis, recommendation, decision and observed outcome.
+- Gas-first internal engine direction with separately selected steady and transient C6 work, versioned inputs and accountable human decisions. Resolve authorized, supported pipelines from runtime scenario data. GZ2 is an optional C6 verification case. No live SCADA access, autonomous control, industrial calibration, production deployment or numerical solver activation inferred or authorized. Distinguish evidence, analysis, recommendation, decision and observed outcome.
 
 ## 5. Verification and reporting
 
