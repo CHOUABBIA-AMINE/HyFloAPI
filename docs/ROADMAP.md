@@ -5877,3 +5877,7 @@ Implementation commit `fix(party): accept numeric postal codes`. Exact allowlist
 Extend `enforcesRegisteredEngineeringInvariants` to accept and retain `16000`, `01000`, the trimmed input ` 01000 `, a 64-character digit-only string, optional null, and ` ab-12 ` normalized to `AB-12`. Reject blanks, 65 digits, embedded whitespace, `16000/1234`, `-16000`, and non-ASCII digits. Extend `roundTripsSyntheticEngineeringRecords` to persist and reload `01000` from fresh MySQL and verify its exact string and linked Party. Preserve existing test identities and mapping checks. Acceptance requires exact-SHA HyFloAPI Build success in unit/package, all three MySQL integration shards and aggregate verification.
 
 Registration appends only to `docs/ROADMAP.md` with commit `docs(roadmap): register DM-REV-19 numeric postal codes`. Confirm exact-SHA CI startup and stop. Source implementation follows successful registration CI.
+
+### R01 — C1–C3 test seed acceptance registration - 2026-12-03
+
+Status: IN PROGRESS for registration. Owner `Next` selected the registration stage after [Build #178](https://github.com/CHOUABBIA-AMINE/HyFloAPI/actions/runs/47107852978) passed on `571c5f9fdd38cd422dd2f88ee9fcf2a0c229bab1`. Register the [R01 implementation envelope](API_Roadmap_Details.md#r01--validate-the-c1c3-seed-on-fresh-mysql) for fresh MySQL seed verification. Proceed to implementation only on a subsequent `Next` after registration CI succeeds.
