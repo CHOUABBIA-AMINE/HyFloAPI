@@ -5823,3 +5823,21 @@ Implementation commit `fix(topology): allow slash-separated pipeline codes`. Exa
 Extend `enforcesRegisteredEngineeringInvariants` for each of the three models. Accept `OZ1/OZ2` for PipelineSystem and Pipeline and `S01-OZ1/OZ2` for PipelineSegment. Verify normalization from trimmed lowercase input, legacy codes, letter or digit starts after a slash, and a valid composite at 64 characters. Reject a 65-character code, a nonletter first character, leading/trailing or doubled slashes, a punctuation-led component, internal spaces and unsupported punctuation. Extend `roundTripsSyntheticEngineeringRecords` to persist and reload all three slash-containing codes exactly from fresh MySQL and verify their existing associations. Preserve the existing physical mapping, uniqueness and verification cases. Acceptance requires exact-SHA HyFloAPI Build success in unit/package, all three MySQL integration shards and aggregate verification.
 
 Registration appends only to `docs/ROADMAP.md` with commit `docs(roadmap): register DM-REV-16 topology code validation`. Confirm exact-SHA CI startup and stop. Source implementation follows successful registration CI.
+
+### DM-REV-17 EquipmentModel code slash separator registration - 2026-12-03
+
+The owner requested slash support for Assets codes. The current Facility validator already accepts slash-separated components. EquipmentModel is the affected validator for codes including `LM2500/PGT25`, `PCL603/2`, and `DVDS12x14x14.1/2R/H`. Baseline main `342ff6291a8f6c285e26c128e2cbd8195d7ecd00`, parent `20e35aa14e54cea2bfb86385cc7eb9bde7d008c5`, tree `49503b5260c95eab8c0289d3935458ea5dc2946a`. Exact-SHA [HyFloAPI Build #170](https://github.com/CHOUABBIA-AMINE/HyFloAPI/actions/runs/46901402954) passed unit/package, all three MySQL integration shards and aggregate verification. This satisfies the technical CI gate for DM-REV-16. The optional security scan was skipped.
+
+Apply the existing Facility code grammar to the EquipmentModel constructor. Preserve trim and uppercase normalization, the initial ASCII letter, the existing characters within components, and the 64-character maximum across the complete normalized code. A slash separates components and the next component begins with an ASCII letter or digit. Preserve slash characters after normalization. Reject leading, trailing or repeated slashes, internal whitespace, disallowed punctuation and numeric-leading codes such as `12/16LPLD19`. Preserve `T_30_02_06.F_01`, manufacturer-scoped uniqueness `T_30_02_06_UK_01`, modelNumber and Equipment's model reference. This is an EquipmentModel domain validation change. There is no current EquipmentModel HTTP controller or request validator. No schema migration, workbook edit or change to another code validator is needed.
+
+Implementation commit `fix(assets): allow slash-separated equipment model codes`. Exact allowlist (zero creates, three updates, zero deletes):
+
+| Operation | Exact path |
+|---|---|
+| Update | `src/main/java/dz/sh/hyflo/modules/engineering/assets/domain/model/EquipmentModel.java` |
+| Update | `src/test/java/dz/sh/hyflo/EngineeringModelTest.java` |
+| Update | `src/test/java/dz/sh/hyflo/EngineeringPersistenceIT.java` |
+
+Extend `enforcesRegisteredEngineeringInvariants` to accept the representative codes above with an initial letter, a trimmed lowercase form, a legacy code, and a 64-character composite code. The numeric-leading example remains rejected, along with a 65-character code, malformed slashes, a component beginning with punctuation, internal whitespace and unsupported punctuation. Extend `roundTripsSyntheticEngineeringRecords` to persist and reload a slash-containing EquipmentModel code exactly from fresh MySQL and verify the existing manufacturer and Equipment associations and model designation. Preserve physical mapping, unique keys and verification case identities. Acceptance requires exact-SHA HyFloAPI Build success in unit/package, all three MySQL integration shards and aggregate verification.
+
+Registration appends only to `docs/ROADMAP.md` with commit `docs(roadmap): register DM-REV-17 equipment model code validation`. Confirm exact-SHA CI startup and stop. Source implementation follows successful registration CI.
