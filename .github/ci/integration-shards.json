@@ -37,7 +37,8 @@
         "IdentityAuthorizationIT",
         "CoordinationPersistenceIT",
         "SafetyPersistenceIT",
-        "MySqlMetadataCaseIT"
+        "MySqlMetadataCaseIT",
+        "RoadmapSeedIT"
       ],
       "bootstrapMethods": [
         "protectedLifecycleRechecksSessionExpiryAfterBlockingTargetLock",
@@ -135,6 +136,9 @@
       "rejectsWrongForecastKindRunAndTimeWithoutPersisting",
       "enforcesForecastRunForeignKeyAndPreservesExistingKeys",
       "rejectsDuplicateSourceNatureAndDanglingSourceNatureReference"
+    ],
+    "RoadmapSeedIT": [
+      "importsSyntheticC1C3SeedAndEnforcesCompanyScopesAfterRestart"
     ],
     "SafetyPersistenceIT": [
       "verifiesEverySafetyMappingAndTypedRepository",
