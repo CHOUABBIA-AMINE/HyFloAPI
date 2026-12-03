@@ -149,6 +149,28 @@ class EngineeringModelTest {
         assertThat(logicalConnection.getPipelineSegment()).isNull();
         assertThat(logicalConnection.getFlowDirection()).isSameAs(flowDirection);
         var equipmentModel = new EquipmentModel("SYNTHETIC_EQUIPMENTMODEL", "Synthetic name", "MODEL-1", null, 1L, equipmentType);
+        assertThat(equipmentModel.getCode()).isEqualTo("SYNTHETIC_EQUIPMENTMODEL");
+        String maxLengthModelCode = "A".repeat(62) + "/2";
+        var validModelCodes = java.util.Map.of(
+                "LM2500/PGT25", "LM2500/PGT25",
+                " lm2500/pgt25 ", "LM2500/PGT25",
+                "PCL603/2", "PCL603/2",
+                "DVDS12x14x14.1/2R/H", "DVDS12X14X14.1/2R/H",
+                maxLengthModelCode, maxLengthModelCode);
+        validModelCodes.forEach((input, expected) ->
+                assertThat(new EquipmentModel(input, "Synthetic model", "MODEL-1", null, 1L, equipmentType)
+                        .getCode()).isEqualTo(expected));
+        assertThatIllegalArgumentException()
+                .isThrownBy(() -> new EquipmentModel(maxLengthModelCode + "A", "Synthetic model", "MODEL-1",
+                        null, 1L, equipmentType))
+                .withMessage("Invalid code");
+        for (String invalidCode : java.util.List.of("12/16LPLD19", "/LM2500", "LM2500/", "LM2500//PGT25",
+                "LM2500/.PGT25", "LM2500/PGT 25", "LM2500/PGT@25")) {
+            assertThatIllegalArgumentException()
+                    .isThrownBy(() -> new EquipmentModel(invalidCode, "Synthetic model", "MODEL-1",
+                            null, 1L, equipmentType))
+                    .withMessage("Invalid stable code");
+        }
         var equipment = new Equipment("SYNTHETIC_EQUIPMENT", "Synthetic name", "SERIAL-1", null, DAY, null, null, 1L, equipmentModel, assetStatus);
         var equipmentInstallation = new EquipmentInstallation(DAY.plusDays(1), DAY.plusDays(2), null, 1L, null, null, equipment, facility);
         assertThat(equipment.getModelNumber()).isEqualTo(equipmentModel.getModelNumber());
