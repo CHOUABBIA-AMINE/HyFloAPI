@@ -17,7 +17,7 @@ The operational twin develops through C1–C5 using synthetic development data, 
 
 **Status.** `Planned` means the roadmap task is awaiting work. `in_progress` means work has started and acceptance evidence is still open. `completed` requires the task's acceptance evidence. Status records progress and does not select an implementation stage. The current seed work is in progress because a draft exists and the reported MySQL import error still needs resolution. WEB session integration is in progress because the client and fixture tests exist and the real backend smoke test remains open.
 
-**Implementation envelopes.** Define the exact scope and evidence before implementation in [API_Roadmap_Details.md](https://github.com/CHOUABBIA-AMINE/HyFloAPI/blob/main/API_Roadmap_Details.md) for API tasks and [WEB_Roadmap_Details.md](https://github.com/CHOUABBIA-AMINE/HyFloWEB/blob/main/WEB_Roadmap_Details.md) for WEB tasks. The shared roadmap describes the outcome and dependencies. Keep its two copies identical when updating status.
+**Implementation envelopes.** Define the exact scope and evidence before implementation in [API_Roadmap_Details.md](https://github.com/CHOUABBIA-AMINE/HyFloAPI/blob/main/docs/API_Roadmap_Details.md) for API tasks and [WEB_Roadmap_Details.md](https://github.com/CHOUABBIA-AMINE/HyFloWEB/blob/main/docs/WEB_Roadmap_Details.md) for WEB tasks. The shared roadmap describes the outcome and dependencies. Keep its two copies identical when updating status.
 
 ## Delivery rules
 

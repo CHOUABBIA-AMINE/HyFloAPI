@@ -2,7 +2,7 @@
 
 [WEB_API_ROADMAP.md](WEB_API_ROADMAP.md) holds shared delivery status and dependencies. This file holds the implementation envelopes for API tasks. Add one envelope for each selected task before implementation. Use its shared roadmap ID and record any existing repository task ID as a cross-reference.
 
-[docs/ROADMAP.md](docs/ROADMAP.md) records API selection and acceptance with a link to the envelope here. Existing API entries and evidence retain their recorded scope.
+[docs/ROADMAP.md](ROADMAP.md) records API selection and acceptance with a link to the envelope here. Existing API entries and evidence retain their recorded scope.
 
 ## Required fields for each implementation envelope
 

@@ -17,8 +17,8 @@
 | Authentication | LOCAL only; preserve server-side authorization |
 | Schema | Hibernate update in dev, create-drop in isolated test, validate by default; Flyway deferred |
 | API task register | [docs/ROADMAP.md](docs/ROADMAP.md) |
-| Shared delivery roadmap | [WEB_API_ROADMAP.md](WEB_API_ROADMAP.md) |
-| API implementation envelopes | [API_Roadmap_Details.md](API_Roadmap_Details.md) |
+| Shared delivery roadmap | [WEB_API_ROADMAP.md](docs/WEB_API_ROADMAP.md) |
+| API implementation envelopes | [API_Roadmap_Details.md](docs/API_Roadmap_Details.md) |
 
 Use the owner-approved scope, this file, [architecture](docs/ARCHITECTURE.md) and [module ownership](docs/MODULES.md). The API task register is the sole authority for API selection, sequencing and acceptance history. Use the shared roadmap for cross-repository dependencies and delivery status. Its status does not select a stage. Keep the shared roadmap identical in HyFloAPI and HyFloWEB. Current source at an exact SHA, configuration, tests, generated OpenAPI and exact-SHA CI establish implementation reality. Resolve conflicting instructions explicitly. External project docs and old HyFlo commits are references, not permission to import code or advance tasks. Never claim package presence proves a working module.
 
@@ -35,7 +35,7 @@ HyFloAPI must be a business-configurable platform rather than a fixed business a
 ## 2. Task selection and publication
 
 - `Next` selects one eligible registered task after refreshing live main, its parent/tree, relevant history, and exact-SHA CI. `Fail` repairs the responsible failed task first. No automatic advancement.
-- Read applicable source, configuration, workflows and tests. Before implementation edits, define the exact file allowlist (create/update/delete), dependencies, acceptance and commit message in [API_Roadmap_Details.md](API_Roadmap_Details.md) for new tasks. Record the API task selection and a link to the envelope in [docs/ROADMAP.md](docs/ROADMAP.md). Previously registered envelopes remain valid for their recorded scope. A candidate with an incomplete envelope is not executable.
+- Read applicable source, configuration, workflows and tests. Before implementation edits, define the exact file allowlist (create/update/delete), dependencies, acceptance and commit message in [API_Roadmap_Details.md](docs/API_Roadmap_Details.md) for new tasks. Record the API task selection and a link to the envelope in [docs/ROADMAP.md](docs/ROADMAP.md). Previously registered envelopes remain valid for their recorded scope. A candidate with an incomplete envelope is not executable.
 - Execute one whole task; no A/B/C split without explicit owner approval. At most one approval commit when needed, one documentation commit, and one implementation commit per task. An in-scope CI repair may require a separate corrective commit; do not disguise it as a new feature or routine extra approval. Record why.
 - Publish only to existing `main`, with expected-head guard and non-force fast-forward. No branches, PRs, history rewrites, releases, tags or deployment unless explicitly authorized. If main advances, inspect and reconcile before retrying.
 - Verify changed paths, parent, tree, blobs and message. Preserve unrelated files. Confirm applicable CI created/queued/started on the published SHA and stop; do not wait for completion. If not triggered, report the actual limitation and Actions > HyFloAPI Build > Run workflow > main steps.
