@@ -5841,3 +5841,21 @@ Implementation commit `fix(assets): allow slash-separated equipment model codes`
 Extend `enforcesRegisteredEngineeringInvariants` to accept the representative codes above with an initial letter, a trimmed lowercase form, a legacy code, and a 64-character composite code. The numeric-leading example remains rejected, along with a 65-character code, malformed slashes, a component beginning with punctuation, internal whitespace and unsupported punctuation. Extend `roundTripsSyntheticEngineeringRecords` to persist and reload a slash-containing EquipmentModel code exactly from fresh MySQL and verify the existing manufacturer and Equipment associations and model designation. Preserve physical mapping, unique keys and verification case identities. Acceptance requires exact-SHA HyFloAPI Build success in unit/package, all three MySQL integration shards and aggregate verification.
 
 Registration appends only to `docs/ROADMAP.md` with commit `docs(roadmap): register DM-REV-17 equipment model code validation`. Confirm exact-SHA CI startup and stop. Source implementation follows successful registration CI.
+
+### DM-REV-18 Digit-leading EquipmentModel codes registration - 2026-12-03
+
+The owner approved digit-leading Assets equipment model codes after `T_30_02_06` rows 33, 35 and 36 exposed the first-character restriction. Baseline main `363c58935778c6ca49c27d610499efe143ddc338`, parent `1cff6cd2a72b53fddf0070bdd2023b8409120ad5`, tree `59145c3d78b4863fc8177fbafe087749d83fef30`. Exact-SHA [HyFloAPI Build #172](https://github.com/CHOUABBIA-AMINE/HyFloAPI/actions/runs/47073273646) passed unit/package, all three MySQL integration shards and aggregate verification, satisfying the technical CI gate for DM-REV-17. The approved synthetic corrections to `T_30_02_09` are a separate workbook deliverable.
+
+In the EquipmentModel constructor, allow an ASCII letter or digit at the start of the normalized code. Preserve trimming, uppercase normalization, the existing slash component grammar, allowed characters and the 64-character maximum across the full code. Keep `T_30_02_06.F_01`, manufacturer-scoped uniqueness `T_30_02_06_UK_01`, modelNumber and Equipment's model association. No schema or API change is required.
+
+Implementation commit `fix(assets): allow digit-leading equipment model codes`. Exact allowlist (zero creates, three updates, zero deletes):
+
+| Operation | Exact path |
+|---|---|
+| Update | `src/main/java/dz/sh/hyflo/modules/engineering/assets/domain/model/EquipmentModel.java` |
+| Update | `src/test/java/dz/sh/hyflo/EngineeringModelTest.java` |
+| Update | `src/test/java/dz/sh/hyflo/EngineeringPersistenceIT.java` |
+
+Extend `enforcesRegisteredEngineeringInvariants` to accept `12/16LPLD19`, `20x20x38KXHOH-25` (stored as `20X20X38KXHOH-25`), `18QLC25`, a three-digit code, and a digit-leading 64-character code. Keep the existing letter-led and slash examples. Reject `/12`, `12/`, `12//16`, `12/-16`, `12 16`, `12@16`, and a digit-leading 65-character code. Extend `roundTripsSyntheticEngineeringRecords` to persist and reload `12/16LPLD19` from fresh MySQL and verify its exact code, modelNumber, manufacturer and Equipment association. Preserve existing key and association checks. Acceptance requires exact-SHA HyFloAPI Build success in unit/package, all three MySQL integration shards and aggregate verification.
+
+Registration appends only to `docs/ROADMAP.md` with commit `docs(roadmap): register DM-REV-18 digit-leading equipment model codes`. Confirm exact-SHA CI startup and stop. Source implementation follows successful registration CI.
