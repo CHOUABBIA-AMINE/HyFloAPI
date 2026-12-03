@@ -5859,3 +5859,21 @@ Implementation commit `fix(assets): allow digit-leading equipment model codes`. 
 Extend `enforcesRegisteredEngineeringInvariants` to accept `12/16LPLD19`, `20x20x38KXHOH-25` (stored as `20X20X38KXHOH-25`), `18QLC25`, a three-digit code, and a digit-leading 64-character code. Keep the existing letter-led and slash examples. Reject `/12`, `12/`, `12//16`, `12/-16`, `12 16`, `12@16`, and a digit-leading 65-character code. Extend `roundTripsSyntheticEngineeringRecords` to persist and reload `12/16LPLD19` from fresh MySQL and verify its exact code, modelNumber, manufacturer and Equipment association. Preserve existing key and association checks. Acceptance requires exact-SHA HyFloAPI Build success in unit/package, all three MySQL integration shards and aggregate verification.
 
 Registration appends only to `docs/ROADMAP.md` with commit `docs(roadmap): register DM-REV-18 digit-leading equipment model codes`. Confirm exact-SHA CI startup and stop. Source implementation follows successful registration CI.
+
+### DM-REV-19 Numeric PartyAddress postal codes registration - 2026-12-03
+
+The owner requested support for numeric-only PartyAddress postal codes and approved the rest of the Party workbook scope. The reviewed workbook has 86 synthetic addresses and 94 synthetic contact points. This approval leaves the five previously flagged country mappings unchanged and does not constitute database import acceptance. Baseline main `59ec29f3742777f1ecdb2f9ad6b0ad6f59a543f3`, parent `dff3b17b6a87e9796a988e7af74632fe8699fa7e`, tree `d3e161db3fdcfb08a501690a93637d63cb767941`. Exact-SHA [HyFloAPI Build #174](https://github.com/CHOUABBIA-AMINE/HyFloAPI/actions/runs/47076432552) passed unit/package, all three MySQL integration shards and aggregate verification, satisfying the technical CI gate for DM-REV-18.
+
+Extend `PartyAddress.postalCode` to also accept ASCII digit-only strings after existing normalization. Preserve letter-led formats, optional null, trimming, uppercase normalization, a maximum of 64 characters, and the current rejection of blank strings and punctuation outside the legacy rule. Preserve leading zeroes through the existing string mapping to `T_30_03_06.F_02` and keep all PartyAddress relationships. This stage has no schema, API, other validator or workbook changes.
+
+Implementation commit `fix(party): accept numeric postal codes`. Exact allowlist (zero creates, three updates, zero deletes):
+
+| Operation | Exact path |
+|---|---|
+| Update | `src/main/java/dz/sh/hyflo/modules/engineering/party/domain/model/PartyAddress.java` |
+| Update | `src/test/java/dz/sh/hyflo/EngineeringModelTest.java` |
+| Update | `src/test/java/dz/sh/hyflo/EngineeringPersistenceIT.java` |
+
+Extend `enforcesRegisteredEngineeringInvariants` to accept and retain `16000`, `01000`, the trimmed input ` 01000 `, a 64-character digit-only string, optional null, and ` ab-12 ` normalized to `AB-12`. Reject blanks, 65 digits, embedded whitespace, `16000/1234`, `-16000`, and non-ASCII digits. Extend `roundTripsSyntheticEngineeringRecords` to persist and reload `01000` from fresh MySQL and verify its exact string and linked Party. Preserve existing test identities and mapping checks. Acceptance requires exact-SHA HyFloAPI Build success in unit/package, all three MySQL integration shards and aggregate verification.
+
+Registration appends only to `docs/ROADMAP.md` with commit `docs(roadmap): register DM-REV-19 numeric postal codes`. Confirm exact-SHA CI startup and stop. Source implementation follows successful registration CI.
