@@ -50,3 +50,39 @@ No new task envelope is approved by the creation of this file. R01 has started w
 **Verified scenario.** Shard C includes `RoadmapSeedIT.importsSyntheticC1C3SeedAndEnforcesCompanyScopesAfterRestart`. Its successful assertions establish that the freshly generated MySQL 8.4 Pipeline table has `F_23` and lacks `F_32`. The bounded synthetic fixture imported with foreign-key checks enabled. The test verified the network references, the designated omissions and rejection of a dangling segment reference. The restarted API passed health and authenticated both synthetic accounts. Each account received its own company permissions and HTTP 403 for the other company.
 
 **Boundary.** Acceptance covers only the repository's bounded synthetic seed on fresh MySQL. The origin of the `F_32` requirement in the user's existing schema and import of the full workbook-derived draft remain unverified. The next delivery item is R02 envelope registration in HyFloWEB. The live browser smoke test remains open.
+
+## R03 — List authorized operating scopes
+
+**Selection.** Owner `Next`, 2026-12-05. Registration only. HyFloAPI baseline `0575faf05ea896709a2e4ba99041d1ebdc9b00fd`, parent `38e4965904e4f59e0ce26d7e636d6751e3e75600`, tree `e7485f02edea871a02846f3b64c15f53b47c1240`. [HyFloAPI Build #182](https://github.com/CHOUABBIA-AMINE/HyFloAPI/actions/runs/47114277575) passed on the exact API baseline. [HyFloWEB Build #11](https://github.com/CHOUABBIA-AMINE/HyFloWEB/actions/runs/47113431604) accepted R02, and [HyFloWEB Build #16](https://github.com/CHOUABBIA-AMINE/HyFloWEB/actions/runs/47518396172) passed on WEB-CI-01 closure SHA `b6ca65042dbc36774a3eba2cd69b8fa634e21cad`. R01's [full MySQL baseline](https://github.com/CHOUABBIA-AMINE/HyFloAPI/actions/runs/47110278606) supplies the synthetic fixture evidence.
+
+**Outcome and contract.** Add authenticated `GET /v1/me/operating-scopes` under the existing `/hyflo/api` context. The caller is the live Identity principal. Return a page of selectable pipeline systems with `scopeId` as a stable opaque-form string (`pipeline-system:<decimal id>`) and `label`. Resolve the label from the first nonblank English, French or Arabic system name, then the system code. Sort by immutable numeric system ID, deduplicate and return at most 100 items plus a nullable `nextAfterId` decimal string derived from the last emitted authorized item when another authorized row exists. Accept only an optional positive decimal `afterId` in the supported ID range. Return an empty page for a valid caller with no selectable scope and use the existing authentication, invalid-request and dependency-failure responses. Send `Cache-Control: no-store`. The page carries no aggregate totals, excluded scopes, organization hierarchy or role metadata. R04 consumes the stable IDs and labels.
+
+**Authority and owner boundaries.** Add the exact company capability `operating-scope.read` to the Identity capability manifest and advance its version. Use existing setup, reconciliation, and runtime role provisioning paths. Company administrators configure grants through existing Identity controls. Existing assignments do not gain the capability automatically. Derive candidate companies from the current user's direct company grants and qualifying inherited company context. Reuse live session, enabled roles, grant dates, revocation, group membership, supported inherited permissions, and eligible company checks in EffectiveAuthorizationService. Existing `GLOBAL` company semantics apply. Platform authority, non-company grant kinds and resource-scoped grants do not imply company scope access. Evaluate a single read snapshot and re-evaluate on the next request.
+
+Organization owns effective company and unit hierarchy eligibility. For a company that passes the capability check, resolve the owning company and eligible descendant unit IDs through an Organization service. Exclude missing, inactive, out-of-date or cyclic owner chains and stop at another company boundary. Through its application service, Topology owns the query for selectable pipeline-system IDs and label fields, using the authorized owner IDs and excluding retired systems as of the decision date. Use owner-filtered reads and a bounded page; do not look up caller-selected system existence before authorization. The current PipelineSystem has an owner field and no management field. Segment and facility management links supply no authority over their parent system. Keep R03 at the evidenced system scope, with any future management-based scope expansion requiring an explicit owner contract.
+
+Provide an internal scoped lookup that re-evaluates authority and resolves a selected system within the authorized set before a consumer can read records or totals. Use one indistinguishable denial for an absent or unauthorized selected scope. A consumer still checks its own operation permission. Implementations of Overview counts, graph and asset reads remain with R05 and R06. Keep cross-module dependencies on owner application contracts and scalar IDs. No schema, migration, product UI or bypass of existing authorization controls.
+
+### Implementation allowlist
+
+| Operation | Exact path |
+|---|---|
+| Create | `src/main/java/dz/sh/hyflo/modules/foundation/identity/api/response/OperatingScopePageResponse.java` |
+| Create | `src/main/java/dz/sh/hyflo/modules/foundation/identity/application/service/OperatingScopeQueryService.java` |
+| Create | `src/main/java/dz/sh/hyflo/modules/engineering/topology/application/service/TopologyOperatingScopeService.java` |
+| Update | `src/main/java/dz/sh/hyflo/modules/foundation/identity/api/controller/AuthorizationController.java` |
+| Update | `src/main/java/dz/sh/hyflo/modules/foundation/identity/application/service/EffectiveAuthorizationService.java` |
+| Update | `src/main/java/dz/sh/hyflo/modules/foundation/identity/application/service/CapabilityManifest.java` |
+| Update | `src/main/java/dz/sh/hyflo/modules/foundation/identity/infrastructure/persistence/repository/UserRoleGrantRepository.java` |
+| Update | `src/main/java/dz/sh/hyflo/modules/foundation/organization/application/service/OrganizationUnitScopeService.java` |
+| Update | `src/main/java/dz/sh/hyflo/modules/foundation/organization/infrastructure/persistence/repository/OrganizationUnitRepository.java` |
+| Update | `src/main/java/dz/sh/hyflo/modules/engineering/topology/infrastructure/persistence/repository/PipelineSystemRepository.java` |
+| Update | `src/main/java/dz/sh/hyflo/platform/security/IdentitySecurityConfiguration.java` |
+| Update | `src/test/java/dz/sh/hyflo/IdentityAuthorizationIT.java` |
+| Update | `src/test/java/dz/sh/hyflo/IdentityBootstrapIT.java` |
+| Update | `.github/ci/integration-shards.json` |
+| Delete | None |
+
+**Acceptance.** Add a named MySQL-backed test to `IdentityAuthorizationIT` and its existing shard entry. Exercise the authenticated HTTP path with two company boundaries, an authorized direct company grant, an eligible inherited role, duplicate grants, a descendant owner, and unauthorized, inactive, expired or retired targets. Prove the server returns only the authorized stable IDs and labels, with deterministic pagination and no count disclosure. Verify malformed cursors, missing authentication, empty authorized results, same-session grant revocation, and the uniform scoped lookup denial for unknown and foreign IDs. Verify the new manifest entry is supported by existing provisioning and update only the affected manifest assertions in `IdentityBootstrapIT`. Run exact-SHA full CI with all MySQL shards passing.
+
+**Publication.** Registration commit `docs(roadmap): register R03 operating scope authorization` appends only to `docs/API_Roadmap_Details.md` and `docs/ROADMAP.md`. After registration CI passes, the next owner `Next` selects implementation commit `feat(authorization): expose authorized operating scopes` within the allowlist above.

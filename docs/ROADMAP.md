@@ -5885,3 +5885,7 @@ Status: IN PROGRESS for registration. Owner `Next` selected the registration sta
 ### R01 — C1–C3 test seed acceptance - 2026-12-03
 
 Status: COMPLETED for the isolated synthetic scenario. [Build #180](https://github.com/CHOUABBIA-AMINE/HyFloAPI/actions/runs/47110278606) passed on `405159b80e4f8df681c1d8441052a28890e3161f`. Acceptance and its boundaries are recorded in the [R01 envelope](API_Roadmap_Details.md#r01-acceptance--2026-12-03). The next delivery item is HyFloWEB R02 envelope registration.
+
+### R03 — Authorized operating scope list registration - 2026-12-05
+
+Status: IN PROGRESS for registration. Owner `Next` selected the [R03 implementation envelope](API_Roadmap_Details.md#r03--list-authorized-operating-scopes) after the API baseline and WEB-CI-01 closure checks passed. Proceed to implementation only on a subsequent `Next` after registration CI succeeds.
