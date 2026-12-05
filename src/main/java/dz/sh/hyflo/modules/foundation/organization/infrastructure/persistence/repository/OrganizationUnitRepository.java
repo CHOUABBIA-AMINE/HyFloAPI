@@ -19,7 +19,9 @@
 
 package dz.sh.hyflo.modules.foundation.organization.infrastructure.persistence.repository;
 
+import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 
 import dz.sh.hyflo.modules.foundation.organization.domain.model.OrganizationUnit;
 import jakarta.persistence.LockModeType;
@@ -42,4 +44,8 @@ public interface OrganizationUnitRepository extends Repository<OrganizationUnit,
 
     @Query("select u from OrganizationUnit u join fetch u.organizationUnitType join fetch u.organizationUnitStatus where u.id = :id")
     Optional<OrganizationUnit> findForEligibility(@Param("id") long id);
+
+    @Query("select u from OrganizationUnit u join fetch u.organizationUnitType join fetch u.organizationUnitStatus "
+            + "where u.organizationUnit.id in :parentIds")
+    List<OrganizationUnit> findChildrenForEligibility(@Param("parentIds") Set<Long> parentIds);
 }

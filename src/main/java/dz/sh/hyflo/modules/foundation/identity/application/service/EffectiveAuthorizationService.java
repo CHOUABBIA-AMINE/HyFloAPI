@@ -92,13 +92,35 @@ public class EffectiveAuthorizationService {
         }
     }
 
-    private Set<String> resolveCandidates(CurrentIdentity principal, long companyId, Instant now) {
+    Set<Long> companiesWithPermission(CurrentIdentity principal, String permission, Instant now) {
+        requireLivePrincipal(principal, now);
+        Set<Long> candidates = new HashSet<>(grants.findCompanyScopeIds(principal.userId(), now));
+        memberships.findForUser(principal.userId()).stream()
+                .filter(membership -> membership.getUser().getId() == principal.userId() && membership.isActiveAt(now))
+                .map(membership -> membership.getUser().getOwningOrganizationUnitId())
+                .forEach(candidates::add);
+        return candidates.stream()
+                .filter(companyId -> companyId != null && companyId > 0)
+                .filter(companyId -> companyCodes(principal, companyId, now).contains(permission))
+                .filter(companyId -> eligibleCompany(companyId, now))
+                .collect(Collectors.toUnmodifiableSet());
+    }
+
+    private void requireLivePrincipal(CurrentIdentity principal, Instant now) {
         var authentication = SecurityContextHolder.getContext().getAuthentication();
         if (principal == null || authentication == null || !authentication.isAuthenticated()
                 || !principal.equals(authentication.getPrincipal())
                 || sessions.resolve(principal.userId(), principal.sessionId(), now).filter(principal::equals).isEmpty()) {
             throw new InsufficientAuthenticationException("Authentication required");
         }
+    }
+
+    private Set<String> resolveCandidates(CurrentIdentity principal, long companyId, Instant now) {
+        requireLivePrincipal(principal, now);
+        return companyCodes(principal, companyId, now);
+    }
+
+    private Set<String> companyCodes(CurrentIdentity principal, long companyId, Instant now) {
         if (companyId <= 0) {
             throw new IllegalArgumentException("Invalid company selector");
         }

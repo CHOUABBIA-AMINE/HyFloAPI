@@ -96,7 +96,8 @@
       "authenticatesOnlyPersistentEligibleAccountsAndEnforcesLiveSessions"
     ],
     "IdentityAuthorizationIT": [
-      "evaluatesCompanyPermissionsAndRevocationsWithTheSameLiveJwt"
+      "evaluatesCompanyPermissionsAndRevocationsWithTheSameLiveJwt",
+      "listsOnlyLiveAuthorizedOperatingScopesWithoutCountDisclosure"
     ],
     "IdentityBootstrapIT": [
       "initializesExactlyOnceWithCompanyScopeAndAtomicRollback",

@@ -23,8 +23,10 @@ import java.util.UUID;
 import java.util.function.Supplier;
 
 import dz.sh.hyflo.modules.foundation.identity.api.mapper.AuthorizationMapper;
+import dz.sh.hyflo.modules.foundation.identity.api.response.OperatingScopePageResponse;
 import dz.sh.hyflo.modules.foundation.identity.application.service.EffectiveAuthorizationService;
 import dz.sh.hyflo.modules.foundation.identity.application.service.IdentityCatalogService;
+import dz.sh.hyflo.modules.foundation.identity.application.service.OperatingScopeQueryService;
 import dz.sh.hyflo.modules.foundation.identity.application.service.SessionAuthenticationService.CurrentIdentity;
 import dz.sh.hyflo.platform.exception.AuthenticationProblems;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
@@ -48,12 +50,31 @@ public class AuthorizationController {
     private final EffectiveAuthorizationService authorization;
     private final IdentityCatalogService catalogs;
     private final AuthorizationMapper mapper;
+    private final OperatingScopeQueryService operatingScopes;
 
     public AuthorizationController(EffectiveAuthorizationService authorization, IdentityCatalogService catalogs,
-            AuthorizationMapper mapper) {
+            AuthorizationMapper mapper, OperatingScopeQueryService operatingScopes) {
         this.authorization = authorization;
         this.catalogs = catalogs;
         this.mapper = mapper;
+        this.operatingScopes = operatingScopes;
+    }
+
+    @GetMapping("/me/operating-scopes")
+    public ResponseEntity<?> ownOperatingScopes(@AuthenticationPrincipal CurrentIdentity principal,
+            @RequestParam(name = "afterId", required = false) String afterId) {
+        final long cursor;
+        try {
+            cursor = afterId == null ? 0 : parseCompany(afterId);
+        } catch (IllegalArgumentException invalid) {
+            return problem(HttpStatus.BAD_REQUEST);
+        }
+        return respond(() -> {
+            var page = operatingScopes.list(principal, cursor);
+            return new OperatingScopePageResponse(page.items().stream()
+                    .map(item -> new OperatingScopePageResponse.Item(item.scopeId(), item.label())).toList(),
+                    page.nextAfterId());
+        });
     }
 
     @GetMapping("/me/permissions")
@@ -138,6 +159,10 @@ public class AuthorizationController {
         } catch (IllegalArgumentException invalid) {
             return problem(HttpStatus.BAD_REQUEST);
         }
+        return respond(operation);
+    }
+
+    private static ResponseEntity<?> respond(Supplier<?> operation) {
         try {
             return ResponseEntity.ok().header("Cache-Control", "no-store").body(operation.get());
         } catch (AuthenticationException unauthenticated) {

@@ -61,7 +61,12 @@ import dz.sh.hyflo.modules.foundation.organization.domain.model.PositionStatus;
 import dz.sh.hyflo.modules.foundation.organization.domain.model.OrganizationUnit;
 import dz.sh.hyflo.modules.foundation.organization.domain.model.OrganizationUnitStatus;
 import dz.sh.hyflo.modules.foundation.organization.domain.model.OrganizationUnitType;
+import dz.sh.hyflo.modules.engineering.topology.domain.model.OperationalStatus;
+import dz.sh.hyflo.modules.engineering.topology.domain.model.PipelineSystem;
+import dz.sh.hyflo.modules.engineering.topology.domain.model.PipelineSystemType;
 import dz.sh.hyflo.modules.foundation.identity.application.service.IdentityBootstrapService;
+import dz.sh.hyflo.modules.foundation.identity.application.service.OperatingScopeQueryService;
+import dz.sh.hyflo.modules.foundation.identity.application.service.SessionAuthenticationService.CurrentIdentity;
 import dz.sh.hyflo.platform.security.JwtTokenService;
 import dz.sh.hyflo.platform.security.PasswordEncodingConfiguration.IdentityPasswordEncoder;
 import jakarta.persistence.EntityManager;
@@ -71,6 +76,9 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
@@ -89,7 +97,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
         "hyflo.identity.login-global-limit=200", "hyflo.identity.login-ip-limit=100",
         "hyflo.identity.login-window-seconds=3600"})
-@DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
+@DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_EACH_TEST_METHOD)
 class IdentityAuthorizationIT {
 
     private static final String PASSWORD = "Synthetic-authorization-password!";
@@ -116,6 +124,7 @@ class IdentityAuthorizationIT {
 
     @LocalServerPort int port;
     @Autowired IdentityBootstrapService bootstrap;
+    @Autowired OperatingScopeQueryService operatingScopes;
     @Autowired IdentityPasswordEncoder encoder;
     @Autowired JwtTokenService tokens;
     @Autowired JdbcTemplate jdbc;
@@ -248,6 +257,142 @@ class IdentityAuthorizationIT {
         assertProblem(get(permissions(companies.second()), other), 401, "AUTHENTICATION_REQUIRED");
     }
 
+
+    @Test
+    void listsOnlyLiveAuthorizedOperatingScopesWithoutCountDisclosure() throws Exception {
+        Companies c = createCompanies();
+        long alphaId = bootstrap.initialize(c.first(), "authz-admin", "authz-admin@example.invalid",
+                PASSWORD, "synthetic-operator");
+        long betaId = createAccount(c.second());
+        OperatingScopeFixture fixture = createOperatingScopeFixture(c, alphaId, betaId);
+        String alpha = login("authz-admin");
+        String beta = login("authz-user");
+        String endpoint = "/v1/me/operating-scopes";
+        assertProblem(get(endpoint, null), 401, "AUTHENTICATION_REQUIRED");
+        assertProblem(get(endpoint, "invalid.jwt"), 401, "AUTHENTICATION_REQUIRED");
+        for (String invalid : List.of("", "0", "-1", "x", "9223372036854775808")) {
+            assertProblem(get(endpoint + "?afterId=" + invalid, alpha), 400, "INVALID_REQUEST");
+        }
+
+        var first = get(endpoint, alpha);
+        assertThat(first.statusCode()).isEqualTo(200);
+        assertThat(first.headers().firstValue("Cache-Control").orElse("")).contains("no-store");
+        Map<String, Object> page = JsonPath.read(first.body(), "$");
+        assertThat(page).containsOnlyKeys("items", "nextAfterId");
+        String cursor = JsonPath.read(first.body(), "$.nextAfterId");
+        assertThat(cursor).isEqualTo(Long.toString(fixture.alphaSystems().get(99)));
+        assertOperatingItems(first, fixture.alphaSystems().subList(0, 100));
+        assertThat((String) JsonPath.read(first.body(), "$.items[0].label")).isEqualTo("R03 FR 0");
+
+        var last = get(endpoint + "?afterId=" + cursor, alpha);
+        assertOperatingItems(last, fixture.alphaSystems().subList(100, 101));
+        assertThat((Object) JsonPath.read(last.body(), "$.nextAfterId")).isNull();
+        assertOperatingItems(get(endpoint, beta), List.of(fixture.betaSystem()));
+        assertOperatingItems(get(endpoint + "?afterId=" + Long.MAX_VALUE, alpha), List.of());
+
+        var token = tokens.verify(alpha, Instant.now());
+        var principal = new CurrentIdentity(token.userId(), "authz-admin", token.sessionId());
+        var previous = SecurityContextHolder.getContext();
+        var context = SecurityContextHolder.createEmptyContext();
+        context.setAuthentication(UsernamePasswordAuthenticationToken.authenticated(principal, null, List.of()));
+        SecurityContextHolder.setContext(context);
+        long selected = fixture.alphaSystems().getFirst();
+        try {
+            assertThat(operatingScopes.requireScope(principal, "pipeline-system:" + selected))
+                    .isEqualTo(new OperatingScopeQueryService.AuthorizedScope(c.first(), selected));
+            assertThatThrownBy(() -> operatingScopes.requireScope(principal, "pipeline-system:" + fixture.betaSystem()))
+                    .isInstanceOf(AccessDeniedException.class).hasMessage("Access denied");
+            assertThatThrownBy(() -> operatingScopes.requireScope(principal, "pipeline-system:" + Long.MAX_VALUE))
+                    .isInstanceOf(AccessDeniedException.class).hasMessage("Access denied");
+        } finally {
+            SecurityContextHolder.setContext(previous);
+        }
+
+        Timestamp revoked = Timestamp.from(Instant.now().minusMillis(100));
+        jdbc.update("UPDATE T_10_01_15 SET F_03=?, F_11=? WHERE F_00 IN (?,?)",
+                revoked, alphaId, fixture.firstGrant(), fixture.duplicateGrant());
+        assertOperatingItems(get(endpoint, alpha), List.of());
+        jdbc.update("UPDATE T_10_01_16 SET F_03=?, F_11=? WHERE F_00=?",
+                revoked, alphaId, fixture.inheritedGrant());
+        assertOperatingItems(get(endpoint, beta), List.of());
+    }
+
+    private static void assertOperatingItems(HttpResponse<String> response, List<Long> expected) {
+        assertThat(response.statusCode()).isEqualTo(200);
+        List<Map<String, Object>> items = JsonPath.read(response.body(), "$.items");
+        assertThat(items).allSatisfy(item -> assertThat(item).containsOnlyKeys("scopeId", "label"));
+        assertThat(items.stream().map(item -> item.get("scopeId")).toList())
+                .containsExactlyElementsOf(expected.stream().map(id -> (Object) ("pipeline-system:" + id)).toList());
+    }
+
+    private OperatingScopeFixture createOperatingScopeFixture(Companies c, long alphaId, long betaId) {
+        return new TransactionTemplate(transactions).execute(tx -> {
+            Instant now = Instant.now().minusSeconds(5);
+            LocalDate today = LocalDate.now(ZoneOffset.UTC);
+            var alpha = entityManager.find(User.class, alphaId);
+            var beta = entityManager.find(User.class, betaId);
+            var resource = new ResourceType("operating-scope", "Operating scope");
+            entityManager.persist(resource);
+            var action = entityManager.createQuery("select a from Action a where a.code='read'", Action.class)
+                    .getSingleResult();
+            var permission = new Permission(OperatingScopeQueryService.READ, "Operating scope / Read", action, resource);
+            entityManager.persist(permission);
+            var role = role("R03_PRIMARY", permission);
+            var duplicateRole = role("R03_DUPLICATE", permission);
+            var firstGrant = grant(alpha, role, AuthorizationScope.global(c.first()), now, null, alpha);
+            var duplicateGrant = grant(alpha, duplicateRole, AuthorizationScope.global(c.first()), now, null, alpha);
+            for (long ineligible : List.of(c.inactive(), c.expired(), c.retired())) {
+                grant(alpha, role, AuthorizationScope.global(ineligible), now, null, alpha);
+            }
+            grant(alpha, role, AuthorizationScope.global(c.second()), now.minusSeconds(60), now, alpha);
+            grant(beta, role, AuthorizationScope.global(c.first()), now.plusSeconds(60), null, alpha);
+            grant(beta, role, AuthorizationScope.pipeline(c.first(), 1), now, null, alpha);
+
+            var group = new Group("R03_GROUP", "Synthetic scope group");
+            entityManager.persist(group);
+            entityManager.persist(new GroupMembership(beta, group, now, now.plusSeconds(3600), alpha));
+            var inherited = new GroupRoleGrant(group, role, AuthorizationScope.global(c.second()),
+                    "Synthetic group scope", now, now.plusSeconds(3600), alpha);
+            entityManager.persist(inherited);
+
+            var root = entityManager.find(OrganizationUnit.class, c.first());
+            var division = entityManager.find(OrganizationUnit.class, c.division()).getOrganizationUnitType();
+            var child = new OrganizationUnit("R03_DIVISION", null, null, "Synthetic division", division, root,
+                    today.minusDays(1), null, root.getOrganizationUnitStatus());
+            entityManager.persist(child);
+            var nestedCompany = new OrganizationUnit("R03_NESTED", null, null, "Synthetic nested company",
+                    root.getOrganizationUnitType(), root, today.minusDays(1), null, root.getOrganizationUnitStatus());
+            entityManager.persist(nestedCompany);
+
+            var type = new PipelineSystemType("R03_SCOPES", null, null, "Synthetic systems", true);
+            var state = new OperationalStatus("R03_ACTIVE", null, null, "Synthetic active", true);
+            entityManager.persist(type);
+            entityManager.persist(state);
+            List<Long> alphaSystems = new java.util.ArrayList<>();
+            for (int index = 0; index < 101; index++) {
+                var system = new PipelineSystem("R03_ALPHA_" + index, null, "R03 FR " + index,
+                        index == 0 ? null : "Alpha " + index, null, null, null,
+                        index == 0 ? child.getId() : c.first(), type, state);
+                entityManager.persist(system);
+                alphaSystems.add(system.getId());
+            }
+            var betaSystem = new PipelineSystem("R03_BETA", null, null, "Beta", null, null,
+                    null, c.second(), type, state);
+            entityManager.persist(betaSystem);
+            for (long hiddenOwner : List.of(c.third(), c.inactive(), c.expired(), c.retired(),
+                    nestedCompany.getId(), Long.MAX_VALUE)) {
+                entityManager.persist(new PipelineSystem("R03_HIDDEN_" + hiddenOwner, null, null, "Hidden",
+                        null, null, null, hiddenOwner, type, state));
+            }
+            entityManager.persist(new PipelineSystem("R03_RETIRED", null, null, "Retired",
+                    today.minusDays(1), today, null, c.first(), type, state));
+            return new OperatingScopeFixture(List.copyOf(alphaSystems), betaSystem.getId(),
+                    firstGrant.getId(), duplicateGrant.getId(), inherited.getId());
+        });
+    }
+
+    private record OperatingScopeFixture(List<Long> alphaSystems, long betaSystem, long firstGrant,
+            long duplicateGrant, long inheritedGrant) {}
 
     private void exerciseEmployeeAssociation(Companies c, long adminId, long otherId, String admin, String other,
             GrantFixture fixture) throws Exception {

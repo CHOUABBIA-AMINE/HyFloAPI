@@ -672,7 +672,7 @@ class IdentityBootstrapIT {
         assertSafe(initial, 200);
         String manifestId = JsonPath.read(initial.body(), "$.manifestId");
         String digest = JsonPath.read(initial.body(), "$.manifestDigest");
-        assertThat(manifestId).isEqualTo("hyflo-identity-capabilities-v8");
+        assertThat(manifestId).isEqualTo("hyflo-identity-capabilities-v9");
         assertThat(digest).matches("[0-9a-f]{64}");
         assertInserted(initial, List.of(), List.of(), List.of());
         var repeat = send(port, endpoint, requestBody, access);
@@ -829,7 +829,7 @@ class IdentityBootstrapIT {
             assertThat(events.get(2).getInsertedPermissionCodes()).isEqualTo("credential.initialize\nidentity-catalog.read\nuser.read");
             assertThat(events.stream().map(CapabilityReconciliationEvent::getCorrelationId).distinct().count()).isEqualTo(6L);
         });
-        assertThat(count("T_10_01_09")).isEqualTo(46L); // forty-five supported, one unrelated synthetic definition
+        assertThat(count("T_10_01_09")).isEqualTo(47L); // forty-six supported, one unrelated synthetic definition
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM T_10_01_09", Long.class)).isEqualTo(
                 jdbc.queryForObject("SELECT COUNT(DISTINCT F_03,F_04) FROM T_10_01_09", Long.class));
     }
@@ -900,7 +900,12 @@ class IdentityBootstrapIT {
         var initial = send(port, catalog, null, access);
         assertSafe(initial, 200);
         List<Map<String, Object>> definitions = JsonPath.read(initial.body(), "$");
-        assertThat(definitions).hasSize(45).allSatisfy(entry -> {
+        assertThat(definitions).anySatisfy(entry -> {
+            assertThat(entry.get("code")).isEqualTo("operating-scope.read");
+            assertThat(entry.get("supported")).isEqualTo(true);
+            assertThat(entry.get("platformPermission")).isEqualTo(false);
+        });
+        assertThat(definitions).hasSize(46).allSatisfy(entry -> {
             assertThat(entry).containsOnlyKeys("id", "code", "displayName", "actionCode", "resourceTypeCode",
                     "platformPermission", "supported");
             assertThat(entry.get("supported")).isEqualTo(true);
@@ -940,7 +945,7 @@ class IdentityBootstrapIT {
         var tail = send(port, catalog + "?afterId=" + ids.getLast(), null, access);
         assertSafe(tail, 200);
         List<Number> tailIds = JsonPath.read(tail.body(), "$[*].id");
-        assertThat(tailIds).hasSize(48);
+        assertThat(tailIds).hasSize(49);
         assertThat(tailIds.stream().map(Number::longValue).toList()).isSorted()
                 .allSatisfy(id -> assertThat(id).isGreaterThan(ids.getLast().longValue()));
         assertThat(send(port, catalog + "?afterId=" + tailIds.getLast(), null, access).body()).isEqualTo("[]");
@@ -1113,6 +1118,13 @@ class IdentityBootstrapIT {
         for (String op : List.of("associate", "remove")) {
             assertThat(paths.get("/v1/platform/roles/{roleId}/permissions/{permissionId}/" + op).toString()).contains("post=");
         }
+        long scopeRead = permissionId("operating-scope.read");
+        assertSafe(send(port, changePath(companyRole, scopeRead, true), reason, access), 204);
+        var scopeAuthority = send(port, "/v1/me/permissions?companyId=" + companyId, null, observerAccess);
+        assertSafe(scopeAuthority, 200);
+        assertThat(JsonPath.<List<String>>read(scopeAuthority.body(), "$.permissionCodes"))
+                .containsExactly("operating-scope.read");
+        assertSafe(send(port, changePath(companyRole, scopeRead, false), reason, access), 204);
         assertSafe(send(port, "/v1/auth/logout", "", access), 204);
         assertSafe(send(port, catalog, null, access), 401);
     }

@@ -20,7 +20,11 @@
 package dz.sh.hyflo.modules.foundation.organization.application.service;
 
 import java.time.LocalDate;
+import java.util.HashSet;
 import java.util.Objects;
+import java.util.Set;
+
+import dz.sh.hyflo.modules.foundation.organization.domain.model.OrganizationUnit;
 
 import dz.sh.hyflo.modules.foundation.organization.domain.model.OrganizationUnitStatus;
 import dz.sh.hyflo.modules.foundation.organization.domain.model.OrganizationUnitType;
@@ -77,6 +81,29 @@ public class OrganizationUnitScopeService {
                         && (unit.getValidTo() == null || effectiveDate.isBefore(unit.getValidTo())))
                 .isPresent();
     }
+    /** Company boundary already authorized by Identity. Invalid unit branches contribute no owner IDs. */
+    @Transactional(readOnly = true, propagation = Propagation.MANDATORY)
+    public Set<Long> eligibleOperatingOwnerIds(long companyId, LocalDate date) {
+        if (!isEligibleCompanyUnit(companyId, date)) return Set.of();
+        Set<Long> owners = new HashSet<>(Set.of(companyId));
+        Set<Long> parents = Set.of(companyId);
+        while (!parents.isEmpty()) {
+            Set<Long> children = new HashSet<>();
+            for (OrganizationUnit unit : organizationUnits.findChildrenForEligibility(parents)) {
+                if (owners.contains(unit.getId())) return Set.of();
+                if (OrganizationUnitType.COMPANY_CODE.equals(unit.getOrganizationUnitType().getCode())
+                        || !unit.getOrganizationUnitType().isActive()
+                        || !unit.getOrganizationUnitStatus().hasCode(OrganizationUnitStatus.ACTIVE_CODE)
+                        || date.isBefore(unit.getValidFrom())
+                        || (unit.getValidTo() != null && !date.isBefore(unit.getValidTo()))) continue;
+                owners.add(unit.getId());
+                children.add(unit.getId());
+            }
+            parents = children;
+        }
+        return Set.copyOf(owners);
+    }
+
     /** Locks the authoritative company/type/status rows for the lifetime of an authorized write. */
     @Transactional(propagation = Propagation.MANDATORY)
     public boolean lockEligibleCompanyForIdentityWrite(long organizationUnitId, LocalDate effectiveDate) {

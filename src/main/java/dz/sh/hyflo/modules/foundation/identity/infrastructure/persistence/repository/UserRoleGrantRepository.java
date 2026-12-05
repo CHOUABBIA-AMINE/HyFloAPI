@@ -30,6 +30,12 @@ public interface UserRoleGrantRepository extends Repository<UserRoleGrant, Long>
 
     UserRoleGrant save(UserRoleGrant entity);
 
+    @Query("select distinct g.authorizationScope.organizationUnitId from UserRoleGrant g "
+            + "where g.user.id = :userId and g.authorizationScope.scopeType = 'GLOBAL' "
+            + "and g.authorizationScope.scopeReferenceId is null and g.validFrom <= :now "
+            + "and (g.validTo is null or g.validTo > :now) and (g.revokedAt is null or g.revokedAt > :now)")
+    List<Long> findCompanyScopeIds(@Param("userId") long userId, @Param("now") java.time.Instant now);
+
     @Query("select g from UserRoleGrant g join fetch g.role where g.user.id = :userId "
             + "and (g.validTo is null or g.validTo > :now) and (g.revokedAt is null or g.revokedAt > :now) order by g.id")
     List<UserRoleGrant> findNonEndedForAccount(@Param("userId") long userId, @Param("now") java.time.Instant now,

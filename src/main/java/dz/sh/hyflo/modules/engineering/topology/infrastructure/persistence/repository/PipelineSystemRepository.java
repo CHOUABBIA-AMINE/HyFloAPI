@@ -19,9 +19,27 @@
 
 package dz.sh.hyflo.modules.engineering.topology.infrastructure.persistence.repository;
 
+import java.time.LocalDate;
+import java.util.List;
+import java.util.Optional;
+import java.util.Set;
+
 import dz.sh.hyflo.modules.engineering.topology.domain.model.PipelineSystem;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.Repository;
+import org.springframework.data.repository.query.Param;
 
 public interface PipelineSystemRepository extends Repository<PipelineSystem, Long> {
     boolean existsById(Long id);
+
+    @Query("select s from PipelineSystem s where s.ownerOrganizationUnitId in :ownerIds "
+            + "and (s.retirementDate is null or s.retirementDate > :date) and s.id > :afterId order by s.id")
+    List<PipelineSystem> findOperatingScopes(@Param("ownerIds") Set<Long> ownerIds,
+            @Param("date") LocalDate date, @Param("afterId") long afterId, Pageable page);
+
+    @Query("select s from PipelineSystem s where s.ownerOrganizationUnitId in :ownerIds "
+            + "and (s.retirementDate is null or s.retirementDate > :date) and s.id = :systemId")
+    Optional<PipelineSystem> findOperatingScope(@Param("ownerIds") Set<Long> ownerIds,
+            @Param("date") LocalDate date, @Param("systemId") long systemId);
 }
