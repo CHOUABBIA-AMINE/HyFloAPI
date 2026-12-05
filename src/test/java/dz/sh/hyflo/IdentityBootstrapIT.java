@@ -378,7 +378,7 @@ class IdentityBootstrapIT {
         assertThat(codes("T_10_01_01")).containsExactly("LOCAL");
         assertThat(codes("T_10_01_09")).containsExactlyInAnyOrderElementsOf(
                 java.util.stream.Stream.concat(EXPECTED_PERMISSIONS.stream(),
-                        java.util.stream.Stream.of("platform-role.read", "platform-role.create",
+                        java.util.stream.Stream.of("operating-scope.read", "platform-role.read", "platform-role.create",
                                 "platform-capability.reconcile", "platform-permission.read",
                                 "platform-role-permission.associate", "platform-role-permission.remove",
                                 "platform-role.rename", "platform-role.retire",
