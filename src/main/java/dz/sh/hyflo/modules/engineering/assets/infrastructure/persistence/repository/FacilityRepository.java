@@ -21,6 +21,7 @@ package dz.sh.hyflo.modules.engineering.assets.infrastructure.persistence.reposi
 
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Set;
 
 import dz.sh.hyflo.modules.engineering.assets.domain.model.Facility;
 import org.springframework.data.jpa.repository.Query;
@@ -37,6 +38,24 @@ public interface FacilityRepository extends Repository<Facility, Long> {
             where f.id in :ids
             """)
     List<InventoryFacility> findInventoryReferences(@Param("ids") List<Long> ids);
+
+    @Query("""
+            select f.id as id, f.code as code, f.name as label, f.facilityType.code as typeCode
+            from Facility f
+            where f.id in :ids and f.ownerOrganizationUnitId in :owners
+              and (f.retirementDate is null or f.retirementDate > :date)
+              and (f.decommissioningDate is null or f.decommissioningDate > :date)
+            order by f.id
+            """)
+    List<NetworkFacility> findCurrentNetworkFacilities(@Param("ids") List<Long> ids,
+            @Param("owners") Set<Long> owners, @Param("date") LocalDate date);
+
+    interface NetworkFacility {
+        Long getId();
+        String getCode();
+        String getLabel();
+        String getTypeCode();
+    }
 
     interface InventoryFacility {
         Long getId();

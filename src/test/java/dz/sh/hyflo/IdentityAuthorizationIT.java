@@ -65,16 +65,23 @@ import dz.sh.hyflo.modules.foundation.organization.domain.model.OrganizationUnit
 import dz.sh.hyflo.modules.engineering.assets.domain.model.AssetStatus;
 import dz.sh.hyflo.modules.engineering.assets.domain.model.Facility;
 import dz.sh.hyflo.modules.engineering.assets.domain.model.FacilityType;
+import dz.sh.hyflo.modules.engineering.topology.domain.model.ConnectionType;
+import dz.sh.hyflo.modules.engineering.topology.domain.model.FlowDirection;
 import dz.sh.hyflo.modules.engineering.topology.domain.model.OperationalStatus;
 import dz.sh.hyflo.modules.engineering.topology.domain.model.Pipeline;
+import dz.sh.hyflo.modules.engineering.topology.domain.model.PipelineSegment;
 import dz.sh.hyflo.modules.engineering.topology.domain.model.PipelineSystem;
 import dz.sh.hyflo.modules.engineering.topology.domain.model.PipelineSystemType;
 import dz.sh.hyflo.modules.engineering.topology.domain.model.PipelineSystemFacility;
 import dz.sh.hyflo.modules.engineering.topology.domain.model.PipelineType;
+import dz.sh.hyflo.modules.engineering.topology.domain.model.TopologyConnection;
+import dz.sh.hyflo.modules.engineering.topology.domain.model.TopologyNode;
+import dz.sh.hyflo.modules.engineering.topology.domain.model.TopologyRevision;
 import dz.sh.hyflo.modules.foundation.identity.application.service.CapabilityManifest;
 import dz.sh.hyflo.modules.foundation.identity.application.service.IdentityBootstrapService;
 import dz.sh.hyflo.modules.foundation.identity.application.service.OperatingScopeQueryService;
 import dz.sh.hyflo.modules.foundation.identity.application.service.SessionAuthenticationService.CurrentIdentity;
+import dz.sh.hyflo.modules.foundation.infra.domain.model.File;
 import dz.sh.hyflo.platform.security.JwtTokenService;
 import dz.sh.hyflo.platform.security.PasswordEncodingConfiguration.IdentityPasswordEncoder;
 import jakarta.persistence.EntityManager;
@@ -367,6 +374,256 @@ class IdentityAuthorizationIT {
                 Timestamp.from(Instant.now().minusMillis(100)), adminId, fixture.inventoryGrant());
         assertThat(assertInventoryDenied(get(endpoint + selected, admin))).isEqualTo(deniedDetail);
     }
+
+    @Test
+    void readsScopedNetworkGraphAndFacilityDetails() throws Exception {
+        var companies = createCompanies();
+        long adminId = bootstrap.initialize(companies.first(), "authz-admin", "authz-admin@example.invalid",
+                PASSWORD, "synthetic-operator");
+        long observerId = createAccount(companies.first());
+        var fixture = createNetworkFixture(companies, adminId, observerId);
+        String admin = login("authz-admin");
+        String observer = login("authz-user");
+        String graph = "/v1/network/graph";
+        String assets = "/v1/network/assets";
+        String selected = networkScope(fixture.selected());
+        String foreignScope = networkScope(fixture.foreign());
+        String station = assets + "/facility:" + fixture.station();
+
+        assertProblem(get(graph + selected, null), 401, "AUTHENTICATION_REQUIRED");
+        assertProblem(get(assets + selected, null), 401, "AUTHENTICATION_REQUIRED");
+        assertProblem(get(station + selected, null), 401, "AUTHENTICATION_REQUIRED");
+        assertNetworkDenied(get(graph + selected, observer));
+        assertNetworkDenied(get(assets + selected, observer));
+        assertNetworkDenied(get(station + selected, observer));
+        assertNetworkDenied(get(graph + foreignScope, admin));
+        assertNetworkDenied(get(assets + foreignScope, admin));
+        assertNetworkDenied(get(station + foreignScope, admin));
+        assertNetworkDenied(get(graph, admin));
+        assertNetworkDenied(get(graph + "?scopeId=invalid", admin));
+
+        var response = get(graph + selected, admin);
+        assertThat(response.statusCode()).isEqualTo(200);
+        assertThat(response.headers().firstValue("Cache-Control")).contains("no-store");
+        Map<String, Object> result = JsonPath.read(response.body(), "$");
+        assertThat(result).containsOnlyKeys("scopeId", "asOfDate", "latestPublishedRevision",
+                "source", "nodes", "connections")
+                .containsEntry("scopeId", "pipeline-system:" + fixture.selected())
+                .containsEntry("source", "CURRENT_RECORDS");
+        LocalDate today = LocalDate.now(ZoneOffset.UTC);
+        assertThat(LocalDate.parse((String) result.get("asOfDate"))).isIn(today.minusDays(1), today);
+        assertNetworkRevision(response, fixture);
+        assertThat(JsonPath.<List<String>>read(response.body(), "$.nodes[*].nodeId"))
+                .containsExactly(Long.toString(fixture.from()), Long.toString(fixture.to()));
+        assertThat(JsonPath.<String>read(response.body(), "$.nodes[0].assetId"))
+                .isEqualTo("facility:" + fixture.station());
+        assertThat(JsonPath.<Object>read(response.body(), "$.nodes[1].assetId")).isNull();
+        assertThat(JsonPath.<List<String>>read(response.body(), "$.connections[*].code"))
+                .containsExactly("R06_FORWARD", "R06_RETURN");
+        assertThat(JsonPath.<String>read(response.body(), "$.connections[0].fromNodeId"))
+                .isEqualTo(Long.toString(fixture.from()));
+        assertThat(JsonPath.<String>read(response.body(), "$.connections[0].toNodeId"))
+                .isEqualTo(Long.toString(fixture.to()));
+        assertThat(JsonPath.<String>read(response.body(), "$.connections[0].flowDirectionCode")).isEqualTo("R06_FLOW");
+        assertThat(JsonPath.<String>read(response.body(), "$.connections[0].connectionTypeCode")).isEqualTo("R06_LINK");
+        assertThat(response.body()).doesNotContain("R06_FOREIGN", "R06_SEGMENT", "storageKey", "workflowInstanceId");
+
+        var empty = get(graph + networkScope(fixture.empty()), admin);
+        assertThat(empty.statusCode()).isEqualTo(200);
+        assertThat(JsonPath.<List<Object>>read(empty.body(), "$.nodes")).isEmpty();
+        assertThat(JsonPath.<List<Object>>read(empty.body(), "$.connections")).isEmpty();
+        assertThat(JsonPath.<Object>read(empty.body(), "$.latestPublishedRevision")).isNull();
+
+        String prefixSearch = "&q=%20r06_page_%20";
+        var first = get(assets + selected + prefixSearch, admin);
+        assertThat(first.statusCode()).isEqualTo(200);
+        assertNetworkRevision(first, fixture);
+        assertThat(JsonPath.<List<String>>read(first.body(), "$.items[*].assetId"))
+                .containsExactlyElementsOf(fixture.pageIds().subList(0, 50).stream()
+                        .map(id -> "facility:" + id).toList());
+        String cursor = JsonPath.read(first.body(), "$.nextAfterId");
+        assertThat(cursor).isEqualTo(Long.toString(fixture.pageIds().get(49)));
+        var last = get(assets + selected + prefixSearch + "&afterId=" + cursor, admin);
+        assertThat(last.statusCode()).isEqualTo(200);
+        assertThat(JsonPath.<List<String>>read(last.body(), "$.items[*].assetId"))
+                .containsExactly("facility:" + fixture.pageIds().getLast());
+        assertThat(JsonPath.<Object>read(last.body(), "$.nextAfterId")).isNull();
+        var literal = get(assets + selected + "&q=%25", admin);
+        assertThat(literal.statusCode()).isEqualTo(200);
+        assertThat(JsonPath.<List<Object>>read(literal.body(), "$.items")).isEmpty();
+        for (String invalid : List.of("&afterId=0", "&afterId=9223372036854775808", "&q=" + "a".repeat(101))) {
+            assertProblem(get(assets + selected + invalid, admin), 400, "INVALID_REQUEST");
+        }
+        assertNetworkDenied(get(assets + foreignScope + "&afterId=invalid", admin));
+
+        var detailResponse = get(station + selected, admin);
+        assertThat(detailResponse.statusCode()).isEqualTo(200);
+        Map<String, Object> asset = JsonPath.read(detailResponse.body(), "$.asset");
+        assertThat(asset).containsOnlyKeys("assetId", "code", "label", "facilityTypeCode")
+                .containsEntry("assetId", "facility:" + fixture.station()).containsEntry("code", "R06_STATION")
+                .containsEntry("facilityTypeCode", "STATION");
+        assertNetworkRevision(detailResponse, fixture);
+        for (String hidden : List.of("invalid", "facility:" + Long.MAX_VALUE, "facility:" + fixture.foreignFacility(),
+                "facility:" + fixture.siblingFacility(), "facility:" + fixture.retiredFacility())) {
+            assertNetworkDenied(get(assets + "/" + hidden + selected, admin));
+        }
+
+        new TransactionTemplate(transactions).executeWithoutResult(tx -> {
+            var system = entityManager.getReference(PipelineSystem.class, fixture.selected());
+            var from = entityManager.getReference(TopologyNode.class, fixture.from());
+            var to = entityManager.getReference(TopologyNode.class, fixture.to());
+            var connectionType = entityManager.getReference(ConnectionType.class, fixture.connectionType());
+            var flowDirection = entityManager.getReference(FlowDirection.class, fixture.flowDirection());
+            for (int index = 0; index < 498; index++) {
+                entityManager.persist(new TopologyConnection("R06_LIMIT_" + index, system, from, to, null,
+                        connectionType, flowDirection));
+            }
+        });
+        var tooLarge = get(graph + selected, admin);
+        assertProblem(tooLarge, 503, "IDENTITY_UNAVAILABLE");
+        assertThat(tooLarge.body()).doesNotContain("nodes", "connections", "R06_");
+        var searchAboveGraphLimit = get(assets + selected + "&q=R06_STATION", admin);
+        assertThat(searchAboveGraphLimit.statusCode()).isEqualTo(200);
+        assertThat(JsonPath.<List<String>>read(searchAboveGraphLimit.body(), "$.items[*].assetId"))
+                .containsExactly("facility:" + fixture.station());
+
+        jdbc.update("UPDATE T_10_01_15 SET F_03=?, F_11=? WHERE F_00=?",
+                Timestamp.from(Instant.now().minusMillis(100)), adminId, fixture.networkGrant());
+        assertNetworkDenied(get(graph + selected, admin));
+        assertNetworkDenied(get(station + selected, admin));
+    }
+
+    private static String networkScope(long system) {
+        return "?scopeId=pipeline-system%3A" + system;
+    }
+
+    private static void assertNetworkDenied(HttpResponse<String> response) {
+        assertProblem(response, 403, "ACCESS_DENIED");
+        assertThat(detail(response)).isEqualTo("Access denied");
+        assertThat(response.headers().firstValue("Cache-Control")).contains("no-store");
+        assertThat(response.body()).doesNotContain("scopeId", "latestPublishedRevision", "assetId", "connections");
+    }
+
+    private static void assertNetworkRevision(HttpResponse<String> response, NetworkFixture fixture) {
+        Map<String, Object> revision = JsonPath.read(response.body(), "$.latestPublishedRevision");
+        assertThat(revision).containsOnlyKeys("revisionId", "revisionNumber", "publishedAt")
+                .containsEntry("revisionId", Long.toString(fixture.revision()))
+                .containsEntry("revisionNumber", 2);
+        assertThat(Instant.parse((String) revision.get("publishedAt"))).isEqualTo(fixture.publishedAt());
+    }
+
+    private NetworkFixture createNetworkFixture(Companies companies, long adminId, long observerId) {
+        return new TransactionTemplate(transactions).execute(tx -> {
+            var admin = entityManager.find(User.class, adminId);
+            var observer = entityManager.find(User.class, observerId);
+            var read = entityManager.createQuery("select a from Action a where a.code='read'", Action.class)
+                    .getSingleResult();
+            var scopeResource = new ResourceType("operating-scope", "Operating scope");
+            var networkResource = new ResourceType("network", "Network");
+            entityManager.persist(scopeResource);
+            entityManager.persist(networkResource);
+            var scopePermission = new Permission(OperatingScopeQueryService.READ, "Operating scope / Read",
+                    read, scopeResource);
+            var networkPermission = new Permission(CapabilityManifest.NETWORK_READ, "Network / Read",
+                    read, networkResource);
+            entityManager.persist(scopePermission);
+            entityManager.persist(networkPermission);
+            var scope = AuthorizationScope.global(companies.first());
+            var now = Instant.now().truncatedTo(java.time.temporal.ChronoUnit.SECONDS);
+            var scopeRole = role("R06_SCOPE", scopePermission);
+            grant(admin, scopeRole, scope, now.minusSeconds(10), null, admin);
+            grant(observer, scopeRole, scope, now.minusSeconds(10), null, admin);
+            var networkGrant = grant(admin, role("R06_NETWORK", networkPermission), scope,
+                    now.minusSeconds(10), null, admin);
+
+            var systemType = new PipelineSystemType("R06_SYSTEMS", null, null, "Systems", true);
+            var pipelineType = new PipelineType("R06_PIPELINES", null, null, "Pipelines", true);
+            var status = new OperationalStatus("R06_OPERATIONAL", null, null, "Operational", true);
+            var assetStatus = new AssetStatus("R06_CURRENT", null, null, "Current", true);
+            var stationType = new FacilityType("STATION", null, null, "Station", true);
+            var linkType = new ConnectionType("R06_LINK", null, null, "Connection", true);
+            var direction = new FlowDirection("R06_FLOW", null, null, "Recorded direction", true);
+            for (Object row : List.of(systemType, pipelineType, status, assetStatus, stationType, linkType, direction)) {
+                entityManager.persist(row);
+            }
+
+            var selected = new PipelineSystem("R06_SELECTED", null, null, "Selected", null, null, null,
+                    companies.first(), systemType, status);
+            var empty = new PipelineSystem("R06_EMPTY", null, null, "Empty", null, null, null,
+                    companies.first(), systemType, status);
+            var sibling = new PipelineSystem("R06_SIBLING", null, null, "Sibling", null, null, null,
+                    companies.first(), systemType, status);
+            var foreign = new PipelineSystem("R06_FOREIGN", null, null, "Foreign", null, null, null,
+                    companies.second(), systemType, status);
+            for (var system : List.of(selected, empty, sibling, foreign)) {
+                entityManager.persist(system);
+            }
+
+            var station = inventoryFacility("R06_STATION", stationType, assetStatus, companies.first(), null, null);
+            var foreignStation = inventoryFacility("R06_FOREIGN_STATION", stationType, assetStatus,
+                    companies.second(), null, null);
+            var siblingStation = inventoryFacility("R06_SIBLING_STATION", stationType, assetStatus, companies.first(),
+                    null, null);
+            var retiredStation = inventoryFacility("R06_RETIRED_STATION", stationType, assetStatus, companies.first(),
+                    null, LocalDate.now(ZoneOffset.UTC));
+            entityManager.persist(new PipelineSystemFacility(foreignStation.getId(), selected));
+            entityManager.persist(new PipelineSystemFacility(retiredStation.getId(), selected));
+            entityManager.persist(new PipelineSystemFacility(siblingStation.getId(), sibling));
+            var pageIds = new java.util.ArrayList<Long>();
+            for (int index = 0; index < 51; index++) {
+                var facility = inventoryFacility("R06_PAGE_" + index, stationType, assetStatus, companies.first(),
+                        null, null);
+                entityManager.persist(new PipelineSystemFacility(facility.getId(), selected));
+                pageIds.add(facility.getId());
+            }
+
+            var first = new TopologyNode("R06_FROM", "Station node", station.getId());
+            var second = new TopologyNode("R06_TO", "Open endpoint", null);
+            var hidden = new TopologyNode("R06_FOREIGN_NODE", "Restricted", foreignStation.getId());
+            for (var node : List.of(first, second, hidden)) {
+                entityManager.persist(node);
+            }
+            entityManager.persist(new TopologyConnection("R06_FORWARD", selected, first, second, null,
+                    linkType, direction));
+            entityManager.persist(new TopologyConnection("R06_RETURN", selected, second, first, null,
+                    linkType, direction));
+            entityManager.persist(new TopologyConnection("R06_FOREIGN_EDGE", selected, first, hidden,
+                    null, linkType, direction));
+
+            var ownedElsewhere = new Pipeline("R06_FOREIGN_PIPE", "Foreign pipeline", "DN500", null,
+                    BigDecimal.TEN, null, null, null, null, null, null, null, null, null, null, null, null,
+                    companies.second(), null, null, selected, pipelineType, status);
+            entityManager.persist(ownedElsewhere);
+            var segment = new PipelineSegment("R06_SEGMENT", "Foreign segment", BigDecimal.valueOf(500),
+                    BigDecimal.TEN, BigDecimal.ONE, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ONE,
+                    null, null, null, null, null, null, null, null, null, null, null, ownedElsewhere, status);
+            entityManager.persist(segment);
+            entityManager.persist(new TopologyConnection("R06_SEGMENT_EDGE", selected, first, second,
+                    segment, linkType, direction));
+
+            var snapshot = new File("r06-synthetic", "topology.txt", "text/plain", 64, now.minusSeconds(500));
+            entityManager.persist(snapshot);
+            String hash = "a".repeat(64);
+            var publishedAt = now.minusSeconds(200);
+            var latest = new TopologyRevision(2, hash, publishedAt, snapshot.getId(), 1L, adminId, selected);
+            entityManager.persist(new TopologyRevision(1, hash, now.minusSeconds(300), snapshot.getId(), 1L, adminId,
+                    selected));
+            entityManager.persist(latest);
+            entityManager.persist(new TopologyRevision(3, hash, null, snapshot.getId(), null, null, selected));
+            entityManager.persist(new TopologyRevision(4, hash, now.plusSeconds(600), snapshot.getId(), 1L, adminId,
+                    selected));
+            entityManager.persist(new TopologyRevision(1, hash, now.minusSeconds(100), snapshot.getId(), 1L, adminId,
+                    sibling));
+            return new NetworkFixture(selected.getId(), empty.getId(), foreign.getId(), first.getId(), second.getId(),
+                    station.getId(), foreignStation.getId(), siblingStation.getId(), retiredStation.getId(),
+                    latest.getId(), publishedAt, linkType.getId(), direction.getId(), networkGrant.getId(),
+                    List.copyOf(pageIds));
+        });
+    }
+
+    private record NetworkFixture(long selected, long empty, long foreign, long from, long to, long station,
+            long foreignFacility, long siblingFacility, long retiredFacility, long revision, Instant publishedAt,
+            long connectionType, long flowDirection, long networkGrant, List<Long> pageIds) {}
 
     private static String assertInventoryDenied(HttpResponse<String> response) {
         assertProblem(response, 403, "ACCESS_DENIED");

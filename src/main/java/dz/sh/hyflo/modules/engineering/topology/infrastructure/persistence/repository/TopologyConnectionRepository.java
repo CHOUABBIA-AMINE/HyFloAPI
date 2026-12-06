@@ -7,7 +7,7 @@
  *
  * @Name        : TopologyConnectionRepository
  * @CreatedOn   : 11-28-2026
- * @UpdatedOn   : 11-28-2026
+ * @UpdatedOn   : 12-06-2026
  *
  * @Type        : Interface
  * @Layer       : Repository
@@ -19,8 +19,64 @@
 
 package dz.sh.hyflo.modules.engineering.topology.infrastructure.persistence.repository;
 
+import java.time.LocalDate;
+import java.util.List;
+import java.util.Set;
+
 import dz.sh.hyflo.modules.engineering.topology.domain.model.TopologyConnection;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.Repository;
+import org.springframework.data.repository.query.Param;
 
 public interface TopologyConnectionRepository extends Repository<TopologyConnection, Long> {
+
+    String ELIGIBLE = """
+            from TopologyConnection c
+            join c.fromTopologyNode origin
+            join c.toTopologyNode destination
+            left join c.pipelineSegment segment
+            left join segment.pipeline pipeline
+            left join pipeline.pipelineSystem linkedSystem
+            where c.pipelineSystem.id = :systemId
+              and (segment.id is null or (linkedSystem.id = :systemId
+                and pipeline.ownerOrganizationUnitId in :owners
+                and (pipeline.retirementDate is null or pipeline.retirementDate > :date)
+                and (pipeline.decommissioningDate is null or pipeline.decommissioningDate > :date)))
+            """;
+
+    @Query("""
+            select c.id as connectionId, c.code as code, c.connectionType.code as connectionTypeCode,
+                c.flowDirection.code as flowDirectionCode,
+                origin.id as fromNodeId, origin.code as fromNodeCode, origin.name as fromNodeLabel,
+                origin.facilityId as fromFacilityId,
+                destination.id as toNodeId, destination.code as toNodeCode, destination.name as toNodeLabel,
+                destination.facilityId as toFacilityId
+            """ + ELIGIBLE + " order by c.id")
+    List<GraphConnection> findGraphConnections(@Param("systemId") long systemId,
+            @Param("owners") Set<Long> owners, @Param("date") LocalDate date, Pageable page);
+
+    @Query("""
+            select distinct origin.facilityId as fromFacilityId, destination.facilityId as toFacilityId
+            """ + ELIGIBLE + " and (origin.facilityId is not null or destination.facilityId is not null)")
+    List<FacilityEndpoints> findFacilityEndpoints(@Param("systemId") long systemId,
+            @Param("owners") Set<Long> owners, @Param("date") LocalDate date);
+
+    interface FacilityEndpoints {
+        Long getFromFacilityId();
+        Long getToFacilityId();
+    }
+
+    interface GraphConnection extends FacilityEndpoints {
+        Long getConnectionId();
+        String getCode();
+        String getConnectionTypeCode();
+        String getFlowDirectionCode();
+        Long getFromNodeId();
+        String getFromNodeCode();
+        String getFromNodeLabel();
+        Long getToNodeId();
+        String getToNodeCode();
+        String getToNodeLabel();
+    }
 }

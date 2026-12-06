@@ -1,0 +1,94 @@
+/**
+ *
+ * @Project     : HyFloAPI
+ * @Product     : HyFlo - Hydrocarbon Flow Management Platform
+ * @Author      : OpenAI Codex
+ * @Owner       : SONATRACH / TRC : Digitalization Initiative
+ *
+ * @Name        : NetworkReadController
+ * @CreatedOn   : 12-06-2026
+ * @UpdatedOn   : 12-06-2026
+ *
+ * @Type        : Class
+ * @Layer       : REST Controller
+ * @Module      : Modules / Engineering / Topology
+ * @Package     : dz.sh.hyflo.modules.engineering.topology.api.controller
+ *
+ * @Description : Exposes authorized graph, facility search and facility detail reads.
+ */
+
+package dz.sh.hyflo.modules.engineering.topology.api.controller;
+
+import java.util.UUID;
+import java.util.function.Supplier;
+
+import dz.sh.hyflo.modules.engineering.topology.api.response.NetworkReadResponse;
+import dz.sh.hyflo.modules.engineering.topology.application.service.NetworkReadService;
+import dz.sh.hyflo.modules.foundation.identity.application.service.SessionAuthenticationService.CurrentIdentity;
+import dz.sh.hyflo.platform.exception.AuthenticationProblems;
+import org.springframework.dao.DataAccessException;
+import org.springframework.http.CacheControl;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.core.AuthenticationException;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.transaction.TransactionException;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
+
+@RestController
+public class NetworkReadController {
+
+    private final NetworkReadService network;
+
+    public NetworkReadController(NetworkReadService network) {
+        this.network = network;
+    }
+
+    @GetMapping("/v1/network/graph")
+    public ResponseEntity<?> graph(@AuthenticationPrincipal CurrentIdentity principal,
+            @RequestParam(name = "scopeId", required = false) String scopeId) {
+        return respond(() -> NetworkReadResponse.graph(network.graph(principal, scopeId)));
+    }
+
+    @GetMapping("/v1/network/assets")
+    public ResponseEntity<?> assets(@AuthenticationPrincipal CurrentIdentity principal,
+            @RequestParam(name = "scopeId", required = false) String scopeId,
+            @RequestParam(name = "q", required = false) String query,
+            @RequestParam(name = "afterId", required = false) String afterId) {
+        return respond(() -> NetworkReadResponse.page(network.assets(principal, scopeId, query, afterId)));
+    }
+
+    @GetMapping("/v1/network/assets/{assetId}")
+    public ResponseEntity<?> asset(@AuthenticationPrincipal CurrentIdentity principal,
+            @RequestParam(name = "scopeId", required = false) String scopeId, @PathVariable("assetId") String assetId) {
+        return respond(() -> NetworkReadResponse.detail(network.asset(principal, scopeId, assetId)));
+    }
+
+    private static ResponseEntity<?> respond(Supplier<?> read) {
+        try {
+            return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(read.get());
+        } catch (AuthenticationException unauthenticated) {
+            return problem(HttpStatus.UNAUTHORIZED);
+        } catch (AccessDeniedException denied) {
+            return problem(HttpStatus.FORBIDDEN);
+        } catch (IllegalArgumentException invalid) {
+            return problem(HttpStatus.BAD_REQUEST);
+        } catch (DataAccessException | TransactionException | IllegalStateException unavailable) {
+            return problem(HttpStatus.SERVICE_UNAVAILABLE);
+        }
+    }
+
+    private static ResponseEntity<?> problem(HttpStatus status) {
+        var response = ResponseEntity.status(status).cacheControl(CacheControl.noStore())
+                .contentType(MediaType.APPLICATION_PROBLEM_JSON);
+        if (status == HttpStatus.UNAUTHORIZED) {
+            response.header("WWW-Authenticate", "Bearer");
+        }
+        return response.body(AuthenticationProblems.problem(status, UUID.randomUUID().toString()));
+    }
+}
