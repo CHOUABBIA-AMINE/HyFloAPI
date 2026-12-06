@@ -7,7 +7,7 @@
  *
  * @Name        : IdentitySecurityConfiguration
  * @CreatedOn   : 11-25-2026
- * @UpdatedOn   : 11-26-2026
+ * @UpdatedOn   : 12-06-2026
  *
  * @Type        : Class
  * @Layer       : Configuration
@@ -78,6 +78,7 @@ public class IdentitySecurityConfiguration {
                                 "/v1/auth/sessions/{sessionId}/revoke", "/v1/me/profile/email").authenticated()
                         .requestMatchers(HttpMethod.GET, "/actuator/health", "/actuator/health/**").permitAll()
                         .requestMatchers(HttpMethod.GET, "/v1/me", "/v1/me/profile", "/v1/me/permissions", "/v1/me/operating-scopes",
+                                "/v1/overview/inventory",
                                 "/v1/auth/sessions",
                                 "/v1/identity/user-statuses", "/v1/identity/roles",
                                 "/v1/identity/permissions", "/v1/identity/roles/{roleId}/permissions",

@@ -7,7 +7,7 @@
  *
  * @Name        : IdentityAuthorizationIT
  * @CreatedOn   : 11-25-2026
- * @UpdatedOn   : 11-25-2026
+ * @UpdatedOn   : 12-06-2026
  *
  * @Type        : Class
  * @Layer       : Test
@@ -19,6 +19,7 @@
 
 package dz.sh.hyflo;
 
+import java.math.BigDecimal;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -61,9 +62,16 @@ import dz.sh.hyflo.modules.foundation.organization.domain.model.PositionStatus;
 import dz.sh.hyflo.modules.foundation.organization.domain.model.OrganizationUnit;
 import dz.sh.hyflo.modules.foundation.organization.domain.model.OrganizationUnitStatus;
 import dz.sh.hyflo.modules.foundation.organization.domain.model.OrganizationUnitType;
+import dz.sh.hyflo.modules.engineering.assets.domain.model.AssetStatus;
+import dz.sh.hyflo.modules.engineering.assets.domain.model.Facility;
+import dz.sh.hyflo.modules.engineering.assets.domain.model.FacilityType;
 import dz.sh.hyflo.modules.engineering.topology.domain.model.OperationalStatus;
+import dz.sh.hyflo.modules.engineering.topology.domain.model.Pipeline;
 import dz.sh.hyflo.modules.engineering.topology.domain.model.PipelineSystem;
 import dz.sh.hyflo.modules.engineering.topology.domain.model.PipelineSystemType;
+import dz.sh.hyflo.modules.engineering.topology.domain.model.PipelineSystemFacility;
+import dz.sh.hyflo.modules.engineering.topology.domain.model.PipelineType;
+import dz.sh.hyflo.modules.foundation.identity.application.service.CapabilityManifest;
 import dz.sh.hyflo.modules.foundation.identity.application.service.IdentityBootstrapService;
 import dz.sh.hyflo.modules.foundation.identity.application.service.OperatingScopeQueryService;
 import dz.sh.hyflo.modules.foundation.identity.application.service.SessionAuthenticationService.CurrentIdentity;
@@ -316,6 +324,184 @@ class IdentityAuthorizationIT {
                 revoked, alphaId, fixture.inheritedGrant());
         assertOperatingItems(get(endpoint, beta), List.of());
     }
+
+    @Test
+    void countsAuthorizedOverviewInventoryFromOwnerRecords() throws Exception {
+        Companies companies = createCompanies();
+        long adminId = bootstrap.initialize(companies.first(), "authz-admin", "authz-admin@example.invalid",
+                PASSWORD, "synthetic-operator");
+        long observerId = createAccount(companies.first());
+        var fixture = createInventoryFixture(companies, adminId, observerId);
+        String admin = login("authz-admin");
+        String observer = login("authz-user");
+        String endpoint = "/v1/overview/inventory";
+        String selected = "?scopeId=pipeline-system%3A" + fixture.selected();
+        assertProblem(get(endpoint + selected, null), 401, "AUTHENTICATION_REQUIRED");
+
+        String deniedDetail = null;
+        for (String selector : List.of("", "?scopeId=invalid", "?scopeId=pipeline-system%3A" + Long.MAX_VALUE,
+                "?scopeId=pipeline-system%3A" + fixture.foreign(), "?scopeId=pipeline-system%3A" + fixture.retired())) {
+            String detail = assertInventoryDenied(get(endpoint + selector, admin));
+            if (deniedDetail == null) {
+                deniedDetail = detail;
+            }
+            assertThat(detail).isEqualTo(deniedDetail);
+        }
+        assertThat(assertInventoryDenied(get(endpoint + selected, observer))).isEqualTo(deniedDetail);
+
+        assertInventory(get(endpoint + selected, admin), fixture.selected(), 3, 1, 2, 2);
+        assertInventory(get(endpoint + "?scopeId=pipeline-system%3A" + fixture.empty(), admin),
+                fixture.empty(), 0, 0, 0, 0);
+
+        new TransactionTemplate(transactions).executeWithoutResult(tx -> {
+            var system = entityManager.getReference(PipelineSystem.class, fixture.selected());
+            entityManager.persist(new PipelineSystemFacility(Long.MAX_VALUE, system));
+        });
+        var unavailable = get(endpoint + selected, admin);
+        assertProblem(unavailable, 503, "IDENTITY_UNAVAILABLE");
+        assertThat(unavailable.headers().firstValue("Cache-Control")).contains("no-store");
+        assertThat(unavailable.body()).doesNotContain("pipelineSystems", "inletTerminals",
+                Long.toString(Long.MAX_VALUE));
+
+        jdbc.update("UPDATE T_10_01_15 SET F_03=?, F_11=? WHERE F_00=?",
+                Timestamp.from(Instant.now().minusMillis(100)), adminId, fixture.inventoryGrant());
+        assertThat(assertInventoryDenied(get(endpoint + selected, admin))).isEqualTo(deniedDetail);
+    }
+
+    private static String assertInventoryDenied(HttpResponse<String> response) {
+        assertProblem(response, 403, "ACCESS_DENIED");
+        assertThat(response.headers().firstValue("Cache-Control")).contains("no-store");
+        assertThat(response.body()).doesNotContain("scopeId", "pipelineSystems", "inletTerminals");
+        return detail(response);
+    }
+
+    private static void assertInventory(HttpResponse<String> response, long system, int pipelines, int stations,
+            int inlets, int outlets) {
+        assertThat(response.statusCode()).isEqualTo(200);
+        assertThat(response.headers().firstValue("Cache-Control")).contains("no-store");
+        Map<String, Object> inventory = JsonPath.read(response.body(), "$");
+        assertThat(inventory).containsOnlyKeys("scopeId", "asOfDate", "pipelineSystems", "pipelines", "stations",
+                "inletTerminals", "outletTerminals")
+                .containsEntry("scopeId", "pipeline-system:" + system)
+                .containsEntry("pipelineSystems", 1)
+                .containsEntry("pipelines", pipelines)
+                .containsEntry("stations", stations)
+                .containsEntry("inletTerminals", inlets)
+                .containsEntry("outletTerminals", outlets);
+        LocalDate today = LocalDate.now(ZoneOffset.UTC);
+        assertThat(LocalDate.parse((String) inventory.get("asOfDate"))).isIn(today.minusDays(1), today);
+    }
+
+    private InventoryFixture createInventoryFixture(Companies companies, long adminId, long observerId) {
+        return new TransactionTemplate(transactions).execute(tx -> {
+            var admin = entityManager.find(User.class, adminId);
+            var observer = entityManager.find(User.class, observerId);
+            var action = entityManager.createQuery("select a from Action a where a.code='read'", Action.class)
+                    .getSingleResult();
+            var scopeResource = new ResourceType("operating-scope", "Operating scope");
+            var inventoryResource = new ResourceType("overview-inventory", "Overview inventory");
+            entityManager.persist(scopeResource);
+            entityManager.persist(inventoryResource);
+            var scopePermission = new Permission(OperatingScopeQueryService.READ, "Operating scope / Read",
+                    action, scopeResource);
+            var inventoryPermission = new Permission(CapabilityManifest.OVERVIEW_INVENTORY_READ,
+                    "Overview inventory / Read", action, inventoryResource);
+            entityManager.persist(scopePermission);
+            entityManager.persist(inventoryPermission);
+            var scopeRole = role("R05_SCOPE", scopePermission);
+            var inventoryRole = role("R05_INVENTORY", inventoryPermission);
+            var scope = AuthorizationScope.global(companies.first());
+            Instant now = Instant.now().minusSeconds(5);
+            grant(admin, scopeRole, scope, now, null, admin);
+            grant(observer, scopeRole, scope, now, null, admin);
+            var inventoryGrant = grant(admin, inventoryRole, scope, now, null, admin);
+
+            LocalDate today = LocalDate.now(ZoneOffset.UTC);
+            var root = entityManager.find(OrganizationUnit.class, companies.first());
+            var divisionType = entityManager.find(OrganizationUnit.class, companies.division()).getOrganizationUnitType();
+            var division = new OrganizationUnit("R05_DIVISION", null, null, "Synthetic inventory division", divisionType,
+                    root, today.minusDays(1), null, root.getOrganizationUnitStatus());
+            entityManager.persist(division);
+            var systemType = new PipelineSystemType("R05_SYSTEMS", null, null, "Synthetic systems", true);
+            var pipelineType = new PipelineType("R05_PIPELINES", null, null, "Synthetic pipelines", true);
+            var operationalStatus = new OperationalStatus("R05_OPERATIONAL", null, null, "Synthetic status", true);
+            var assetStatus = new AssetStatus("R05_CURRENT", null, null, "Synthetic status", true);
+            var stationType = new FacilityType("STATION", null, null, "Station", true);
+            var terminalType = new FacilityType("TERMINAL", null, null, "Terminal", true);
+            for (Object reference : List.of(systemType, pipelineType, operationalStatus, assetStatus, stationType,
+                    terminalType)) {
+                entityManager.persist(reference);
+            }
+
+            var selected = new PipelineSystem("R05_SELECTED", null, null, "Selected", null, null, null,
+                    companies.first(), systemType, operationalStatus);
+            var empty = new PipelineSystem("R05_EMPTY", null, null, "Empty", null, null, null,
+                    companies.first(), systemType, operationalStatus);
+            var other = new PipelineSystem("R05_OTHER", null, null, "Other", null, null, null,
+                    companies.first(), systemType, operationalStatus);
+            var foreign = new PipelineSystem("R05_FOREIGN", null, null, "Foreign", null, null, null,
+                    companies.second(), systemType, operationalStatus);
+            var retired = new PipelineSystem("R05_RETIRED", null, null, "Retired", null, today, null,
+                    companies.first(), systemType, operationalStatus);
+            for (var system : List.of(selected, empty, other, foreign, retired)) {
+                entityManager.persist(system);
+            }
+
+            var station = inventoryFacility("R05_STATION", stationType, assetStatus, division.getId(), null, null);
+            var terminalA = inventoryFacility("R05_A", terminalType, assetStatus, companies.first(), null, null);
+            var terminalB = inventoryFacility("R05_B", terminalType, assetStatus, companies.first(), null, null);
+            var linkOnly = inventoryFacility("R05_LINK_ONLY", terminalType, assetStatus, companies.first(), null, null);
+            var foreignStation = inventoryFacility("R05_FOREIGN_STATION", stationType, assetStatus,
+                    companies.second(), null, null);
+            var retiredStation = inventoryFacility("R05_RETIRED_STATION", stationType, assetStatus,
+                    companies.first(), null, today);
+            var decommissioned = inventoryFacility("R05_DECOMMISSIONED", stationType, assetStatus,
+                    companies.first(), today, null);
+            var otherStation = inventoryFacility("R05_OTHER_STATION", stationType, assetStatus,
+                    companies.first(), null, null);
+            for (var facility : List.of(station, terminalA, terminalB, linkOnly, foreignStation, retiredStation,
+                    decommissioned)) {
+                entityManager.persist(new PipelineSystemFacility(facility.getId(), selected));
+            }
+            entityManager.persist(new PipelineSystemFacility(station.getId(), other));
+            entityManager.persist(new PipelineSystemFacility(otherStation.getId(), other));
+
+            inventoryPipeline("R05_AB", selected, pipelineType, operationalStatus, division.getId(),
+                    terminalA, terminalB, null, null);
+            inventoryPipeline("R05_AS", selected, pipelineType, operationalStatus, companies.first(),
+                    terminalA, station, null, null);
+            inventoryPipeline("R05_BA", selected, pipelineType, operationalStatus, companies.first(),
+                    terminalB, terminalA, null, null);
+            inventoryPipeline("R05_OTHER_AS", other, pipelineType, operationalStatus, companies.first(),
+                    terminalA, otherStation, null, null);
+            inventoryPipeline("R05_FOREIGN_PIPE", selected, pipelineType, operationalStatus, companies.second(),
+                    linkOnly, terminalB, null, null);
+            inventoryPipeline("R05_RETIRED_PIPE", selected, pipelineType, operationalStatus, companies.first(),
+                    linkOnly, terminalB, null, today);
+            inventoryPipeline("R05_DECOM_PIPE", selected, pipelineType, operationalStatus, companies.first(),
+                    terminalB, linkOnly, today, null);
+
+            return new InventoryFixture(selected.getId(), empty.getId(), foreign.getId(), retired.getId(),
+                    inventoryGrant.getId());
+        });
+    }
+
+    private Facility inventoryFacility(String code, FacilityType type, AssetStatus status, long owner,
+            LocalDate decommissioning, LocalDate retirement) {
+        var facility = new Facility(code, code, null, null, null, decommissioning, retirement, null, owner,
+                null, null, type, status, null);
+        entityManager.persist(facility);
+        return facility;
+    }
+
+    private void inventoryPipeline(String code, PipelineSystem system, PipelineType type, OperationalStatus status,
+            long owner, Facility departure, Facility arrival, LocalDate decommissioning, LocalDate retirement) {
+        entityManager.persist(new Pipeline(code, code, "DN500", null, BigDecimal.TEN, null, null, null, null,
+                null, null, null, null, null, decommissioning, retirement, null, owner, departure.getId(),
+                arrival.getId(), system, type, status));
+    }
+
+    private record InventoryFixture(long selected, long empty, long foreign, long retired, long inventoryGrant) {}
 
     private static void assertOperatingItems(HttpResponse<String> response, List<Long> expected) {
         assertThat(response.statusCode()).isEqualTo(200);

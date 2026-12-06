@@ -97,7 +97,8 @@
     ],
     "IdentityAuthorizationIT": [
       "evaluatesCompanyPermissionsAndRevocationsWithTheSameLiveJwt",
-      "listsOnlyLiveAuthorizedOperatingScopesWithoutCountDisclosure"
+      "listsOnlyLiveAuthorizedOperatingScopesWithoutCountDisclosure",
+      "countsAuthorizedOverviewInventoryFromOwnerRecords"
     ],
     "IdentityBootstrapIT": [
       "initializesExactlyOnceWithCompanyScopeAndAtomicRollback",

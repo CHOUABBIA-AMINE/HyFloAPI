@@ -7,7 +7,7 @@
  *
  * @Name        : PipelineSystemFacilityRepository
  * @CreatedOn   : 11-28-2026
- * @UpdatedOn   : 11-28-2026
+ * @UpdatedOn   : 12-06-2026
  *
  * @Type        : Interface
  * @Layer       : Repository
@@ -19,8 +19,14 @@
 
 package dz.sh.hyflo.modules.engineering.topology.infrastructure.persistence.repository;
 
+import java.util.List;
+
 import dz.sh.hyflo.modules.engineering.topology.domain.model.PipelineSystemFacility;
+import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.Repository;
+import org.springframework.data.repository.query.Param;
 
 public interface PipelineSystemFacilityRepository extends Repository<PipelineSystemFacility, Long> {
+    @Query("select link.facilityId from PipelineSystemFacility link where link.pipelineSystem.id = :systemId")
+    List<Long> findFacilityIds(@Param("systemId") long systemId);
 }
