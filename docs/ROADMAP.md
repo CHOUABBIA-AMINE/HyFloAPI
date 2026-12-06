@@ -5901,3 +5901,7 @@ Status: IN PROGRESS for registration. Owner `Next` selected the [R05 implementat
 ### R05 — Scoped Overview inventory acceptance - 2026-12-06
 
 Status: COMPLETED for API development acceptance. [HyFloAPI Build #189](https://github.com/CHOUABBIA-AMINE/HyFloAPI/actions/runs/47637836636) passed on `dda008f6ea447f53fc174f4b4c89428b9d2392e4` with unit/package, all three MySQL integration shards and aggregate verification. The [R05 acceptance record](API_Roadmap_Details.md#r05-acceptance--2026-12-06) records the verified scope. The next delivery stage is R06 envelope registration for the scoped Network graph and asset reads.
+
+### R06 — Scoped Network graph and asset reads registration - 2026-12-06
+
+Status: IN PROGRESS for registration. Owner `Next` selected the [R06 implementation envelope](API_Roadmap_Details.md#r06--return-the-scoped-network-graph-and-asset-reads) after [HyFloAPI Build #190](https://github.com/CHOUABBIA-AMINE/HyFloAPI/actions/runs/47638533180) and [HyFloWEB Build #22](https://github.com/CHOUABBIA-AMINE/HyFloWEB/actions/runs/47638536002) passed on the R05 closure heads. The graph reads current Topology records and reports the latest published system revision as a separate reference. Historical graph reconstruction remains open. Proceed on a subsequent `Next` after registration CI succeeds.
