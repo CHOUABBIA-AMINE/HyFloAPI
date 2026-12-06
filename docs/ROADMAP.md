@@ -5889,3 +5889,7 @@ Status: COMPLETED for the isolated synthetic scenario. [Build #180](https://gith
 ### R03 — Authorized operating scope list registration - 2026-12-05
 
 Status: IN PROGRESS for registration. Owner `Next` selected the [R03 implementation envelope](API_Roadmap_Details.md#r03--list-authorized-operating-scopes) after the API baseline and WEB-CI-01 closure checks passed. Proceed to implementation only on a subsequent `Next` after registration CI succeeds.
+
+### R03 — Authorized operating scope list acceptance - 2026-12-06
+
+Status: COMPLETED for API development acceptance. [HyFloAPI Build #185](https://github.com/CHOUABBIA-AMINE/HyFloAPI/actions/runs/47538695067) passed on `f69d56f4e25ce05d9d5955e6d2f091410de56698` with unit/package, all three MySQL integration shards and aggregate verification. The [R03 acceptance record](API_Roadmap_Details.md#r03-acceptance--2026-12-06) records the evidence and limits. The next delivery stage is HyFloWEB R04 envelope registration for the operating scope selector.
