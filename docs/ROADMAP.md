@@ -5897,3 +5897,7 @@ Status: COMPLETED for API development acceptance. [HyFloAPI Build #185](https://
 ### R05 — Scoped Overview inventory registration - 2026-12-06
 
 Status: IN PROGRESS for registration. Owner `Next` selected the [R05 implementation envelope](API_Roadmap_Details.md#r05--return-scoped-overview-inventory-counts) after [HyFloAPI Build #187](https://github.com/CHOUABBIA-AMINE/HyFloAPI/actions/runs/47633178652) and [HyFloWEB Build #21](https://github.com/CHOUABBIA-AMINE/HyFloWEB/actions/runs/47633176486) passed on the R04 closure heads. Proceed to implementation only on a subsequent `Next` after registration CI succeeds.
+
+### R05 — Scoped Overview inventory acceptance - 2026-12-06
+
+Status: COMPLETED for API development acceptance. [HyFloAPI Build #189](https://github.com/CHOUABBIA-AMINE/HyFloAPI/actions/runs/47637836636) passed on `dda008f6ea447f53fc174f4b4c89428b9d2392e4` with unit/package, all three MySQL integration shards and aggregate verification. The [R05 acceptance record](API_Roadmap_Details.md#r05-acceptance--2026-12-06) records the verified scope. The next delivery stage is R06 envelope registration for the scoped Network graph and asset reads.
