@@ -5917,3 +5917,7 @@ Status: IN PROGRESS for registration. Owner `Next` selected the [R07.2.1 impleme
 ### R07.2.1 — Scoped route geometry and elevation acceptance - 2026-12-06
 
 Status: COMPLETED for API development acceptance. [HyFloAPI Build #199](https://github.com/CHOUABBIA-AMINE/HyFloAPI/actions/runs/47654038781) passed on `bb283d776aad0a9b26cc46c24cb61b97945ed842` with unit/package, all three MySQL integration shards and aggregate verification. The [R07.2.1 acceptance record](API_Roadmap_Details.md#r0721-acceptance--2026-12-06) records the verified HTTP evidence and the contract pin for the map and elevation profile. The next Network stage is HyFloWEB R07.2.2 envelope registration after the acceptance documentation checks pass.
+
+### R07.3.2 — Coordinate provenance and scoped geometry registration - 2026-12-06
+
+Status: IN PROGRESS for registration. Owner `Next` selected the [R07.3.2 assessment envelope](API_Roadmap_Details.md#r0732--assess-coordinate-provenance-and-scoped-geometry) after [HyFloAPI Build #204](https://github.com/CHOUABBIA-AMINE/HyFloAPI/actions/runs/47701735609) and [HyFloWEB Build #41](https://github.com/CHOUABBIA-AMINE/HyFloWEB/actions/runs/47701732916) passed on the R07.3.1 closure heads. The assessment will establish provenance semantics and measure the existing scoped list and geometry reads for the first system map. Execute the assessment on a subsequent owner `Next` after registration CI succeeds.
