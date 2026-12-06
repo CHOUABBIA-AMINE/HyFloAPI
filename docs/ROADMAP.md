@@ -5913,3 +5913,7 @@ Status: COMPLETED for API development acceptance. [HyFloAPI Build #192](https://
 ### R07.2.1 — Scoped route geometry and elevation registration - 2026-12-06
 
 Status: IN PROGRESS for registration. Owner `Next` selected the [R07.2.1 implementation envelope](API_Roadmap_Details.md#r0721--read-scoped-route-geometry-and-elevation) after [HyFloAPI Build #197](https://github.com/CHOUABBIA-AMINE/HyFloAPI/actions/runs/47652779342) and [HyFloWEB Build #30](https://github.com/CHOUABBIA-AMINE/HyFloWEB/actions/runs/47652776675) passed. The selected scope covers the protected pipeline selector and the shared read for the Network map and elevation profile. Proceed to implementation on a subsequent `Next` after registration CI succeeds.
+
+### R07.2.1 — Scoped route geometry and elevation acceptance - 2026-12-06
+
+Status: COMPLETED for API development acceptance. [HyFloAPI Build #199](https://github.com/CHOUABBIA-AMINE/HyFloAPI/actions/runs/47654038781) passed on `bb283d776aad0a9b26cc46c24cb61b97945ed842` with unit/package, all three MySQL integration shards and aggregate verification. The [R07.2.1 acceptance record](API_Roadmap_Details.md#r0721-acceptance--2026-12-06) records the verified HTTP evidence and the contract pin for the map and elevation profile. The next Network stage is HyFloWEB R07.2.2 envelope registration after the acceptance documentation checks pass.
