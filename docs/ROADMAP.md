@@ -5893,3 +5893,7 @@ Status: IN PROGRESS for registration. Owner `Next` selected the [R03 implementat
 ### R03 — Authorized operating scope list acceptance - 2026-12-06
 
 Status: COMPLETED for API development acceptance. [HyFloAPI Build #185](https://github.com/CHOUABBIA-AMINE/HyFloAPI/actions/runs/47538695067) passed on `f69d56f4e25ce05d9d5955e6d2f091410de56698` with unit/package, all three MySQL integration shards and aggregate verification. The [R03 acceptance record](API_Roadmap_Details.md#r03-acceptance--2026-12-06) records the evidence and limits. The next delivery stage is HyFloWEB R04 envelope registration for the operating scope selector.
+
+### R05 — Scoped Overview inventory registration - 2026-12-06
+
+Status: IN PROGRESS for registration. Owner `Next` selected the [R05 implementation envelope](API_Roadmap_Details.md#r05--return-scoped-overview-inventory-counts) after [HyFloAPI Build #187](https://github.com/CHOUABBIA-AMINE/HyFloAPI/actions/runs/47633178652) and [HyFloWEB Build #21](https://github.com/CHOUABBIA-AMINE/HyFloWEB/actions/runs/47633176486) passed on the R04 closure heads. Proceed to implementation only on a subsequent `Next` after registration CI succeeds.
