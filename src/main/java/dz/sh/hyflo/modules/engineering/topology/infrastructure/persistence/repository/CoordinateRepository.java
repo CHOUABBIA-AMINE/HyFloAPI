@@ -19,8 +19,32 @@
 
 package dz.sh.hyflo.modules.engineering.topology.infrastructure.persistence.repository;
 
+import java.math.BigDecimal;
+import java.util.List;
+
 import dz.sh.hyflo.modules.engineering.topology.domain.model.Coordinate;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.Repository;
+import org.springframework.data.repository.query.Param;
 
 public interface CoordinateRepository extends Repository<Coordinate, Long> {
+
+    @Query("""
+            select c.pipelineSegment.id as segmentId, c.sequence as pointSequence, c.latitude as latitudeDeg,
+                c.longitude as longitudeDeg, c.chainageKm as chainageKm, c.elevationM as elevationM
+            from Coordinate c
+            where c.pipelineSegment.id in :segmentIds
+            order by c.pipelineSegment.id, c.sequence
+            """)
+    List<RoutePointRow> findRoutePoints(@Param("segmentIds") List<Long> segmentIds, Pageable page);
+
+    interface RoutePointRow {
+        Long getSegmentId();
+        int getPointSequence();
+        BigDecimal getLatitudeDeg();
+        BigDecimal getLongitudeDeg();
+        BigDecimal getChainageKm();
+        BigDecimal getElevationM();
+    }
 }

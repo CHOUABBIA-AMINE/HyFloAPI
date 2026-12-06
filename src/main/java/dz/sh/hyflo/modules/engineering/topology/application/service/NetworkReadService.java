@@ -19,10 +19,12 @@
 
 package dz.sh.hyflo.modules.engineering.topology.application.service;
 
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -32,7 +34,10 @@ import java.util.TreeSet;
 
 import dz.sh.hyflo.modules.engineering.assets.application.service.FacilityNetworkReadService;
 import dz.sh.hyflo.modules.engineering.assets.application.service.FacilityNetworkReadService.FacilityItem;
+import dz.sh.hyflo.modules.engineering.topology.infrastructure.persistence.repository.CoordinateRepository;
 import dz.sh.hyflo.modules.engineering.topology.infrastructure.persistence.repository.PipelineRepository;
+import dz.sh.hyflo.modules.engineering.topology.infrastructure.persistence.repository.PipelineRepository.PipelineSummary;
+import dz.sh.hyflo.modules.engineering.topology.infrastructure.persistence.repository.PipelineSegmentRepository;
 import dz.sh.hyflo.modules.engineering.topology.infrastructure.persistence.repository.PipelineSystemFacilityRepository;
 import dz.sh.hyflo.modules.engineering.topology.infrastructure.persistence.repository.TopologyConnectionRepository;
 import dz.sh.hyflo.modules.engineering.topology.infrastructure.persistence.repository.TopologyRevisionRepository;
@@ -53,6 +58,9 @@ public class NetworkReadService {
 
     private static final int GRAPH_LIMIT = 500;
     private static final int ASSET_LIMIT = 50;
+    private static final int PIPELINE_PAGE_LIMIT = 50;
+    private static final int ROUTE_SEGMENT_LIMIT = 500;
+    private static final int ROUTE_POINT_LIMIT = 10_000;
     private static final String ASSET_PREFIX = "facility:";
 
     private final OperatingScopeQueryService scopes;
@@ -62,12 +70,15 @@ public class NetworkReadService {
     private final TopologyRevisionRepository revisions;
     private final PipelineSystemFacilityRepository systemFacilities;
     private final PipelineRepository pipelines;
+    private final PipelineSegmentRepository segments;
+    private final CoordinateRepository coordinates;
     private final FacilityNetworkReadService facilities;
 
     public NetworkReadService(OperatingScopeQueryService scopes, EffectiveAuthorizationService authorization,
             OrganizationUnitScopeService organization, TopologyConnectionRepository connections,
             TopologyRevisionRepository revisions, PipelineSystemFacilityRepository systemFacilities,
-            PipelineRepository pipelines, FacilityNetworkReadService facilities) {
+            PipelineRepository pipelines, PipelineSegmentRepository segments, CoordinateRepository coordinates,
+            FacilityNetworkReadService facilities) {
         this.scopes = scopes;
         this.authorization = authorization;
         this.organization = organization;
@@ -75,6 +86,8 @@ public class NetworkReadService {
         this.revisions = revisions;
         this.systemFacilities = systemFacilities;
         this.pipelines = pipelines;
+        this.segments = segments;
+        this.coordinates = coordinates;
         this.facilities = facilities;
     }
 
@@ -145,6 +158,50 @@ public class NetworkReadService {
         return new AssetDetail(context(read, scopeId), result);
     }
 
+    public PipelinePage pipelines(CurrentIdentity principal, String scopeId, String afterId) {
+        var read = authorize(principal, scopeId);
+        long after = afterId == null ? 0 : positiveId(afterId);
+        var rows = pipelines.findCurrentNetworkPage(read.systemId(), read.owners(), read.date(), after,
+                PageRequest.of(0, PIPELINE_PAGE_LIMIT + 1));
+        boolean hasMore = rows.size() > PIPELINE_PAGE_LIMIT;
+        var items = rows.stream().limit(PIPELINE_PAGE_LIMIT).map(NetworkReadService::pipelineItem).toList();
+        return new PipelinePage(context(read, scopeId), items, hasMore ? items.getLast().id() : null);
+    }
+
+    public RouteGeometry geometry(CurrentIdentity principal, String scopeId, String pipelineId) {
+        var read = authorize(principal, scopeId);
+        long id = protectedId(pipelineId);
+        var pipeline = pipelines.findCurrentNetworkPipeline(read.systemId(), read.owners(), read.date(), id)
+                .map(NetworkReadService::pipelineItem).orElseThrow(NetworkReadService::denied);
+        var rows = segments.findCurrentRouteSegments(id, read.date(), PageRequest.of(0, ROUTE_SEGMENT_LIMIT + 1));
+        if (rows.size() > ROUTE_SEGMENT_LIMIT) {
+            throw new IllegalStateException("Network route exceeds the supported segment count");
+        }
+        if (rows.isEmpty()) {
+            return new RouteGeometry(context(read, scopeId), pipeline, List.of());
+        }
+
+        var segmentIds = rows.stream().map(PipelineSegmentRepository.RouteSegmentRow::getId).toList();
+        var points = coordinates.findRoutePoints(segmentIds, PageRequest.of(0, ROUTE_POINT_LIMIT + 1));
+        if (points.size() > ROUTE_POINT_LIMIT) {
+            throw new IllegalStateException("Network route exceeds the supported point count");
+        }
+        var bySegment = new HashMap<Long, List<RoutePoint>>();
+        for (var point : points) {
+            bySegment.computeIfAbsent(point.getSegmentId(), ignored -> new ArrayList<>())
+                    .add(new RoutePoint(point.getPointSequence(), point.getLatitudeDeg(), point.getLongitudeDeg(),
+                            point.getChainageKm(), point.getElevationM()));
+        }
+        var route = rows.stream().map(row -> new RouteSegment(row.getId(), row.getCode(), row.getLabel(),
+                row.getStartChainageKm(), row.getEndChainageKm(),
+                List.copyOf(bySegment.getOrDefault(row.getId(), List.of())))).toList();
+        return new RouteGeometry(context(read, scopeId), pipeline, route);
+    }
+
+    private static PipelineItem pipelineItem(PipelineSummary row) {
+        return new PipelineItem(row.getId(), row.getCode(), row.getLabel());
+    }
+
     private ScopeRead authorize(CurrentIdentity principal, String scopeId) {
         var scope = scopes.requireScope(principal, scopeId);
         authorization.requireCompanyPermission(principal, scope.companyId(), CapabilityManifest.NETWORK_READ);
@@ -210,15 +267,19 @@ public class NetworkReadService {
         if (assetId == null || !assetId.startsWith(ASSET_PREFIX)) {
             throw denied();
         }
+        return protectedId(assetId.substring(ASSET_PREFIX.length()));
+    }
+
+    private static long protectedId(String value) {
         try {
-            return positiveId(assetId.substring(ASSET_PREFIX.length()));
+            return positiveId(value);
         } catch (IllegalArgumentException invalid) {
             throw denied();
         }
     }
 
     private static long positiveId(String value) {
-        if (!value.matches("[1-9][0-9]{0,18}")) {
+        if (value == null || !value.matches("[1-9][0-9]{0,18}")) {
             throw invalidSearch();
         }
         try {
@@ -245,4 +306,11 @@ public class NetworkReadService {
     public record Graph(Context context, List<Node> nodes, List<Connection> connections) {}
     public record AssetPage(Context context, List<FacilityItem> items, Long nextAfterId) {}
     public record AssetDetail(Context context, FacilityItem asset) {}
+    public record PipelineItem(long id, String code, String label) {}
+    public record PipelinePage(Context context, List<PipelineItem> items, Long nextAfterId) {}
+    public record RoutePoint(int sequence, BigDecimal latitudeDeg, BigDecimal longitudeDeg,
+            BigDecimal chainageKm, BigDecimal elevationM) {}
+    public record RouteSegment(long id, String code, String label, BigDecimal startChainageKm,
+            BigDecimal endChainageKm, List<RoutePoint> points) {}
+    public record RouteGeometry(Context context, PipelineItem pipeline, List<RouteSegment> segments) {}
 }

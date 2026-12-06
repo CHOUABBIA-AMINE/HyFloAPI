@@ -99,7 +99,8 @@
       "evaluatesCompanyPermissionsAndRevocationsWithTheSameLiveJwt",
       "listsOnlyLiveAuthorizedOperatingScopesWithoutCountDisclosure",
       "countsAuthorizedOverviewInventoryFromOwnerRecords",
-      "readsScopedNetworkGraphAndFacilityDetails"
+      "readsScopedNetworkGraphAndFacilityDetails",
+      "readsScopedPipelineGeometryAndElevation"
     ],
     "IdentityBootstrapIT": [
       "initializesExactlyOnceWithCompanyScopeAndAtomicRollback",

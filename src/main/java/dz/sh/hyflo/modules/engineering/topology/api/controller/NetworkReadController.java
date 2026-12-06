@@ -14,7 +14,7 @@
  * @Module      : Modules / Engineering / Topology
  * @Package     : dz.sh.hyflo.modules.engineering.topology.api.controller
  *
- * @Description : Exposes authorized graph, facility search and facility detail reads.
+ * @Description : Exposes authorized Network graph, facility, pipeline and route geometry reads.
  */
 
 package dz.sh.hyflo.modules.engineering.topology.api.controller;
@@ -67,6 +67,20 @@ public class NetworkReadController {
     public ResponseEntity<?> asset(@AuthenticationPrincipal CurrentIdentity principal,
             @RequestParam(name = "scopeId", required = false) String scopeId, @PathVariable("assetId") String assetId) {
         return respond(() -> NetworkReadResponse.detail(network.asset(principal, scopeId, assetId)));
+    }
+
+    @GetMapping("/v1/network/pipelines")
+    public ResponseEntity<?> pipelines(@AuthenticationPrincipal CurrentIdentity principal,
+            @RequestParam(name = "scopeId", required = false) String scopeId,
+            @RequestParam(name = "afterId", required = false) String afterId) {
+        return respond(() -> NetworkReadResponse.pipelines(network.pipelines(principal, scopeId, afterId)));
+    }
+
+    @GetMapping("/v1/network/pipelines/{pipelineId}/geometry")
+    public ResponseEntity<?> geometry(@AuthenticationPrincipal CurrentIdentity principal,
+            @RequestParam(name = "scopeId", required = false) String scopeId,
+            @PathVariable("pipelineId") String pipelineId) {
+        return respond(() -> NetworkReadResponse.geometry(network.geometry(principal, scopeId, pipelineId)));
     }
 
     private static ResponseEntity<?> respond(Supplier<?> read) {

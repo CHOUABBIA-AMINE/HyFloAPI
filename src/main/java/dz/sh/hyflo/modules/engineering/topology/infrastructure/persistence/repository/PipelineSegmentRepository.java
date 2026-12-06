@@ -19,9 +19,36 @@
 
 package dz.sh.hyflo.modules.engineering.topology.infrastructure.persistence.repository;
 
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.util.List;
+
 import dz.sh.hyflo.modules.engineering.topology.domain.model.PipelineSegment;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.Repository;
+import org.springframework.data.repository.query.Param;
 
 public interface PipelineSegmentRepository extends Repository<PipelineSegment, Long> {
     boolean existsById(Long id);
+
+    @Query("""
+            select s.id as id, s.code as code, s.name as label, s.startPointKm as startChainageKm,
+                s.endPointKm as endChainageKm
+            from PipelineSegment s
+            where s.pipeline.id = :pipelineId
+              and (s.retirementDate is null or s.retirementDate > :date)
+              and (s.decommissioningDate is null or s.decommissioningDate > :date)
+            order by s.startPointKm, s.endPointKm, s.id
+            """)
+    List<RouteSegmentRow> findCurrentRouteSegments(@Param("pipelineId") long pipelineId,
+            @Param("date") LocalDate date, Pageable page);
+
+    interface RouteSegmentRow {
+        Long getId();
+        String getCode();
+        String getLabel();
+        BigDecimal getStartChainageKm();
+        BigDecimal getEndChainageKm();
+    }
 }

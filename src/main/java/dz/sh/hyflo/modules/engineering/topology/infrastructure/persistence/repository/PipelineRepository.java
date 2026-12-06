@@ -21,9 +21,11 @@ package dz.sh.hyflo.modules.engineering.topology.infrastructure.persistence.repo
 
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 
 import dz.sh.hyflo.modules.engineering.topology.domain.model.Pipeline;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.Repository;
 import org.springframework.data.repository.query.Param;
@@ -31,15 +33,36 @@ import org.springframework.data.repository.query.Param;
 public interface PipelineRepository extends Repository<Pipeline, Long> {
     boolean existsById(Long id);
 
-    @Query("""
-            select distinct p.id as id, p.departureFacilityId as departureId, p.arrivalFacilityId as arrivalId
+    String CURRENT_PIPELINES = """
             from Pipeline p
             where p.pipelineSystem.id = :systemId and p.ownerOrganizationUnitId in :owners
               and (p.retirementDate is null or p.retirementDate > :date)
               and (p.decommissioningDate is null or p.decommissioningDate > :date)
-            """)
+            """;
+
+    @Query("""
+            select distinct p.id as id, p.departureFacilityId as departureId, p.arrivalFacilityId as arrivalId
+            """ + CURRENT_PIPELINES)
     List<InventoryPipeline> findCurrentInventory(@Param("systemId") long systemId,
             @Param("owners") Set<Long> owners, @Param("date") LocalDate date);
+
+    @Query("""
+            select p.id as id, p.code as code, p.name as label
+            """ + CURRENT_PIPELINES + " and p.id > :afterId order by p.id")
+    List<PipelineSummary> findCurrentNetworkPage(@Param("systemId") long systemId, @Param("owners") Set<Long> owners,
+            @Param("date") LocalDate date, @Param("afterId") long afterId, Pageable page);
+
+    @Query("""
+            select p.id as id, p.code as code, p.name as label
+            """ + CURRENT_PIPELINES + " and p.id = :pipelineId")
+    Optional<PipelineSummary> findCurrentNetworkPipeline(@Param("systemId") long systemId,
+            @Param("owners") Set<Long> owners, @Param("date") LocalDate date, @Param("pipelineId") long pipelineId);
+
+    interface PipelineSummary {
+        Long getId();
+        String getCode();
+        String getLabel();
+    }
 
     interface InventoryPipeline {
         Long getId();

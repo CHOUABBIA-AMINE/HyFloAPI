@@ -14,11 +14,12 @@
  * @Module      : Modules / Engineering / Topology
  * @Package     : dz.sh.hyflo.modules.engineering.topology.api.response
  *
- * @Description : Defines the Network graph and facility response shapes.
+ * @Description : Defines the Network graph, facility, pipeline and route geometry responses.
  */
 
 package dz.sh.hyflo.modules.engineering.topology.api.response;
 
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
@@ -41,6 +42,16 @@ public final class NetworkReadResponse {
             List<Asset> items, String nextAfterId) {}
     public record AssetDetail(String scopeId, LocalDate asOfDate, Revision latestPublishedRevision, Asset asset) {}
 
+    public record PipelineItem(String pipelineId, String code, String label) {}
+    public record PipelinePage(String scopeId, LocalDate asOfDate, Revision latestPublishedRevision,
+            List<PipelineItem> items, String nextAfterId) {}
+    public record RoutePoint(int sequence, BigDecimal latitudeDeg, BigDecimal longitudeDeg,
+            BigDecimal chainageKm, BigDecimal elevationM) {}
+    public record RouteSegment(String segmentId, String code, String label, BigDecimal startChainageKm,
+            BigDecimal endChainageKm, List<RoutePoint> points) {}
+    public record RouteGeometry(String scopeId, LocalDate asOfDate, Revision latestPublishedRevision, PipelineItem pipeline,
+            String source, String horizontalReference, String elevationReference, List<RouteSegment> segments) {}
+
     public static Graph graph(NetworkReadService.Graph result) {
         var context = result.context();
         return new Graph(context.scopeId(), context.asOfDate(), revision(context), "CURRENT_RECORDS",
@@ -61,6 +72,27 @@ public final class NetworkReadResponse {
     public static AssetDetail detail(NetworkReadService.AssetDetail result) {
         var context = result.context();
         return new AssetDetail(context.scopeId(), context.asOfDate(), revision(context), asset(result.asset()));
+    }
+
+    public static PipelinePage pipelines(NetworkReadService.PipelinePage result) {
+        var context = result.context();
+        return new PipelinePage(context.scopeId(), context.asOfDate(), revision(context),
+                result.items().stream().map(NetworkReadResponse::pipeline).toList(),
+                result.nextAfterId() == null ? null : Long.toString(result.nextAfterId()));
+    }
+
+    public static RouteGeometry geometry(NetworkReadService.RouteGeometry result) {
+        var context = result.context();
+        var segments = result.segments().stream().map(segment -> new RouteSegment(Long.toString(segment.id()),
+                segment.code(), segment.label(), segment.startChainageKm(), segment.endChainageKm(),
+                segment.points().stream().map(point -> new RoutePoint(point.sequence(), point.latitudeDeg(),
+                        point.longitudeDeg(), point.chainageKm(), point.elevationM())).toList())).toList();
+        return new RouteGeometry(context.scopeId(), context.asOfDate(), revision(context), pipeline(result.pipeline()),
+                "CURRENT_RECORDS", null, null, segments);
+    }
+
+    private static PipelineItem pipeline(NetworkReadService.PipelineItem item) {
+        return new PipelineItem(Long.toString(item.id()), item.code(), item.label());
     }
 
     private static Revision revision(NetworkReadService.Context context) {

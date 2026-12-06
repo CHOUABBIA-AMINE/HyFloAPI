@@ -29,6 +29,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
@@ -66,6 +67,7 @@ import dz.sh.hyflo.modules.engineering.assets.domain.model.AssetStatus;
 import dz.sh.hyflo.modules.engineering.assets.domain.model.Facility;
 import dz.sh.hyflo.modules.engineering.assets.domain.model.FacilityType;
 import dz.sh.hyflo.modules.engineering.topology.domain.model.ConnectionType;
+import dz.sh.hyflo.modules.engineering.topology.domain.model.Coordinate;
 import dz.sh.hyflo.modules.engineering.topology.domain.model.FlowDirection;
 import dz.sh.hyflo.modules.engineering.topology.domain.model.OperationalStatus;
 import dz.sh.hyflo.modules.engineering.topology.domain.model.Pipeline;
@@ -492,6 +494,176 @@ class IdentityAuthorizationIT {
         assertNetworkDenied(get(graph + selected, admin));
         assertNetworkDenied(get(station + selected, admin));
     }
+
+    @Test
+    void readsScopedPipelineGeometryAndElevation() throws Exception {
+        var companies = createCompanies();
+        long adminId = bootstrap.initialize(companies.first(), "authz-admin", "authz-admin@example.invalid",
+                PASSWORD, "synthetic-operator");
+        long observerId = createAccount(companies.first());
+        var network = createNetworkFixture(companies, adminId, observerId);
+        var route = createRouteFixture(companies.first(), network);
+        String admin = login("authz-admin");
+        String observer = login("authz-user");
+        String pipelines = "/v1/network/pipelines";
+        String selected = networkScope(network.selected());
+        String geometry = pipelines + "/" + route.pipelineIds().getFirst() + "/geometry";
+        String emptyGeometry = pipelines + "/" + route.pipelineIds().getLast() + "/geometry";
+
+        assertProblem(get(pipelines + selected, null), 401, "AUTHENTICATION_REQUIRED");
+        assertProblem(get(geometry + selected, null), 401, "AUTHENTICATION_REQUIRED");
+        assertGeometryDenied(get(pipelines + selected + "&afterId=invalid", observer));
+        assertGeometryDenied(get(geometry + selected, observer));
+        assertGeometryDenied(get(pipelines + networkScope(network.foreign()), admin));
+        assertGeometryDenied(get(geometry + networkScope(network.foreign()), admin));
+        assertGeometryDenied(get(geometry, admin));
+        for (String hidden : List.of("invalid", "9223372036854775808", Long.toString(Long.MAX_VALUE),
+                Long.toString(route.sibling()), Long.toString(route.foreignOwned()),
+                Long.toString(route.retired()), Long.toString(route.decommissioned()))) {
+            assertGeometryDenied(get(pipelines + "/" + hidden + "/geometry" + selected, admin));
+        }
+        assertProblem(get(pipelines + selected + "&afterId=0", admin), 400, "INVALID_REQUEST");
+
+        var first = get(pipelines + selected, admin);
+        assertThat(first.statusCode()).isEqualTo(200);
+        assertThat(first.headers().firstValue("Cache-Control")).contains("no-store");
+        assertNetworkRevision(first, network);
+        assertThat(JsonPath.<List<String>>read(first.body(), "$.items[*].pipelineId"))
+                .containsExactlyElementsOf(route.pipelineIds().subList(0, 50).stream().map(String::valueOf).toList());
+        assertThat(JsonPath.<Map<String, Object>>read(first.body(), "$.items[0]"))
+                .containsOnlyKeys("pipelineId", "code", "label")
+                .containsEntry("pipelineId", route.pipelineIds().getFirst().toString())
+                .containsEntry("code", "R0721_PIPE_0").containsEntry("label", "Route R0721_PIPE_0");
+        String cursor = JsonPath.read(first.body(), "$.nextAfterId");
+        assertThat(cursor).isEqualTo(route.pipelineIds().get(49).toString());
+        var last = get(pipelines + selected + "&afterId=" + cursor, admin);
+        assertThat(last.statusCode()).isEqualTo(200);
+        assertThat(JsonPath.<List<String>>read(last.body(), "$.items[*].pipelineId"))
+                .containsExactly(route.pipelineIds().getLast().toString());
+        assertThat(JsonPath.<Object>read(last.body(), "$.nextAfterId")).isNull();
+        var emptyScope = get(pipelines + networkScope(network.empty()), admin);
+        assertThat(emptyScope.statusCode()).isEqualTo(200);
+        assertThat(JsonPath.<List<Object>>read(emptyScope.body(), "$.items")).isEmpty();
+
+        var response = get(geometry + selected, admin);
+        assertThat(response.statusCode()).isEqualTo(200);
+        assertThat(response.headers().firstValue("Cache-Control")).contains("no-store");
+        assertNetworkRevision(response, network);
+        Map<String, Object> body = JsonPath.read(response.body(), "$");
+        assertThat(body).containsOnlyKeys("scopeId", "asOfDate", "latestPublishedRevision", "source", "pipeline",
+                "horizontalReference", "elevationReference", "segments")
+                .containsEntry("scopeId", "pipeline-system:" + network.selected())
+                .containsEntry("source", "CURRENT_RECORDS")
+                .containsEntry("horizontalReference", null).containsEntry("elevationReference", null);
+        assertThat(JsonPath.<Map<String, Object>>read(response.body(), "$.pipeline"))
+                .isEqualTo(JsonPath.<Map<String, Object>>read(first.body(), "$.items[0]"));
+        assertThat(JsonPath.<List<String>>read(response.body(), "$.segments[*].segmentId"))
+                .containsExactly(Long.toString(route.firstSegment()), Long.toString(route.secondSegment()),
+                        Long.toString(route.thirdSegment()));
+        assertThat(JsonPath.<List<String>>read(response.body(), "$.segments[*].code"))
+                .containsExactly("R0721_FIRST", "R0721_SECOND", "R0721_THIRD");
+        assertDecimal(response.body(), "$.segments[0].startChainageKm", "0");
+        assertDecimal(response.body(), "$.segments[0].endChainageKm", "2");
+        assertThat(JsonPath.<List<Integer>>read(response.body(), "$.segments[0].points[*].sequence"))
+                .containsExactly(1, 2, 3);
+        assertDecimal(response.body(), "$.segments[0].points[0].latitudeDeg", "35.1250001");
+        assertDecimal(response.body(), "$.segments[0].points[0].longitudeDeg", "-1.3750001");
+        assertDecimal(response.body(), "$.segments[0].points[0].chainageKm", "0.875125");
+        assertDecimal(response.body(), "$.segments[0].points[0].elevationM", "-12.625125");
+        assertThat(JsonPath.<Object>read(response.body(), "$.segments[0].points[1].chainageKm")).isNull();
+        assertDecimal(response.body(), "$.segments[0].points[1].elevationM", "5.125");
+        assertDecimal(response.body(), "$.segments[0].points[2].chainageKm", "0.125");
+        assertThat(JsonPath.<Object>read(response.body(), "$.segments[0].points[2].elevationM")).isNull();
+        assertThat(JsonPath.<List<Object>>read(response.body(), "$.segments[1].points")).isEmpty();
+        assertThat(JsonPath.<List<Integer>>read(response.body(), "$.segments[2].points[*].sequence"))
+                .containsExactly(1);
+        var emptyRoute = get(emptyGeometry + selected, admin);
+        assertThat(emptyRoute.statusCode()).isEqualTo(200);
+        assertThat(JsonPath.<List<Object>>read(emptyRoute.body(), "$.segments")).isEmpty();
+
+        new TransactionTemplate(transactions).executeWithoutResult(tx -> {
+            var pipeline = entityManager.find(Pipeline.class, route.pipelineIds().getLast());
+            for (int index = 0; index < 501; index++) {
+                routeSegment("R0721_LIMIT_" + index, pipeline, 0, 1, null, null);
+            }
+        });
+        var tooLarge = get(emptyGeometry + selected, admin);
+        assertProblem(tooLarge, 503, "IDENTITY_UNAVAILABLE");
+        assertThat(tooLarge.headers().firstValue("Cache-Control")).contains("no-store");
+        assertThat(tooLarge.body()).doesNotContain("pipelineId", "segments", "points", "R0721_LIMIT");
+
+        jdbc.update("UPDATE T_10_01_15 SET F_03=?, F_11=? WHERE F_00=?",
+                Timestamp.from(Instant.now().minusMillis(100)), adminId, network.networkGrant());
+        assertGeometryDenied(get(pipelines + selected, admin));
+        assertGeometryDenied(get(geometry + selected, admin));
+    }
+
+    private static void assertGeometryDenied(HttpResponse<String> response) {
+        assertNetworkDenied(response);
+        assertThat(response.body()).doesNotContain("pipelineId", "segments", "points", "R0721_");
+    }
+
+    private static void assertDecimal(String json, String path, String expected) {
+        Number value = JsonPath.read(json, path);
+        assertThat(new BigDecimal(value.toString())).isEqualByComparingTo(expected);
+    }
+
+    private RouteFixture createRouteFixture(long owner, NetworkFixture network) {
+        return new TransactionTemplate(transactions).execute(tx -> {
+            LocalDate closed = LocalDate.now(ZoneOffset.UTC).minusDays(1);
+            var selected = entityManager.getReference(PipelineSystem.class, network.selected());
+            var sibling = entityManager.createQuery("select s from PipelineSystem s where s.code = :code",
+                    PipelineSystem.class).setParameter("code", "R06_SIBLING").getSingleResult();
+            var foreignOwned = entityManager.createQuery("select p from Pipeline p where p.code = :code",
+                    Pipeline.class).setParameter("code", "R06_FOREIGN_PIPE").getSingleResult();
+            var ids = new ArrayList<Long>();
+            var pipeline = routePipeline("R0721_PIPE_0", selected, owner, foreignOwned, null, null);
+            ids.add(pipeline.getId());
+            var third = routeSegment("R0721_THIRD", pipeline, 5, 7, null, null);
+            var first = routeSegment("R0721_FIRST", pipeline, 0, 2, null, null);
+            var second = routeSegment("R0721_SECOND", pipeline, 2, 4, null, null);
+            routeSegment("R0721_RETIRED_SEG", pipeline, 1, 2, null, closed);
+            routeSegment("R0721_DECOM_SEG", pipeline, 4, 5, closed, null);
+            entityManager.persist(new Coordinate(3, new BigDecimal("35.25"), new BigDecimal("-1.5"),
+                    null, new BigDecimal("0.125"), first));
+            entityManager.persist(new Coordinate(1, new BigDecimal("35.1250001"), new BigDecimal("-1.3750001"),
+                    new BigDecimal("-12.625125"), new BigDecimal("0.875125"), first));
+            entityManager.persist(new Coordinate(2, new BigDecimal("35.5"), new BigDecimal("-1.25"),
+                    new BigDecimal("5.125"), null, first));
+            entityManager.persist(new Coordinate(1, new BigDecimal("36.125"), new BigDecimal("-1.0"),
+                    new BigDecimal("73.25"), new BigDecimal("5.5"), third));
+            var retired = routePipeline("R0721_RETIRED", selected, owner, foreignOwned, null, closed);
+            var decommissioned = routePipeline("R0721_DECOM", selected, owner, foreignOwned, closed, null);
+            var siblingPipeline = routePipeline("R0721_SIBLING", sibling, owner, foreignOwned, null, null);
+            for (int index = 1; index <= 50; index++) {
+                ids.add(routePipeline("R0721_PIPE_" + index, selected, owner, foreignOwned, null, null).getId());
+            }
+            return new RouteFixture(List.copyOf(ids), siblingPipeline.getId(), foreignOwned.getId(), retired.getId(),
+                    decommissioned.getId(), first.getId(), second.getId(), third.getId());
+        });
+    }
+
+    private Pipeline routePipeline(String code, PipelineSystem system, long owner, Pipeline reference,
+            LocalDate decommissioned, LocalDate retired) {
+        var pipeline = new Pipeline(code, "Route " + code, "DN500", null, BigDecimal.TEN, null, null, null,
+                null, null, null, null, null, null, decommissioned, retired, null, owner, null, null, system,
+                reference.getPipelineType(), reference.getOperationalStatus());
+        entityManager.persist(pipeline);
+        return pipeline;
+    }
+
+    private PipelineSegment routeSegment(String code, Pipeline pipeline, int start, int end, LocalDate decommissioned,
+            LocalDate retired) {
+        var segment = new PipelineSegment(code, code, BigDecimal.valueOf(500), BigDecimal.TEN,
+                BigDecimal.valueOf(end - start), null, BigDecimal.valueOf(start), BigDecimal.valueOf(end),
+                null, null, decommissioned, retired, null, null, null, null, null, null, null,
+                pipeline, pipeline.getOperationalStatus());
+        entityManager.persist(segment);
+        return segment;
+    }
+
+    private record RouteFixture(List<Long> pipelineIds, long sibling, long foreignOwned, long retired,
+            long decommissioned, long firstSegment, long secondSegment, long thirdSegment) {}
 
     private static String networkScope(long system) {
         return "?scopeId=pipeline-system%3A" + system;
