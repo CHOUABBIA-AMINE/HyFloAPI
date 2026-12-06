@@ -5909,3 +5909,7 @@ Status: IN PROGRESS for registration. Owner `Next` selected the [R06 implementat
 ### R06 — Scoped Network graph and asset reads acceptance - 2026-12-06
 
 Status: COMPLETED for API development acceptance. [HyFloAPI Build #192](https://github.com/CHOUABBIA-AMINE/HyFloAPI/actions/runs/47639395466) passed on `9fa04b8246108b7a9c5ee004ef1f71010a2f4c43` with unit/package, all three MySQL integration shards and aggregate verification. See the [R06 acceptance record](API_Roadmap_Details.md#r06-acceptance--2026-12-06) for verified behavior and the publication reference boundary. The next delivery stage is HyFloWEB R07 envelope registration.
+
+### R07.2.1 — Scoped route geometry and elevation registration - 2026-12-06
+
+Status: IN PROGRESS for registration. Owner `Next` selected the [R07.2.1 implementation envelope](API_Roadmap_Details.md#r0721--read-scoped-route-geometry-and-elevation) after [HyFloAPI Build #197](https://github.com/CHOUABBIA-AMINE/HyFloAPI/actions/runs/47652779342) and [HyFloWEB Build #30](https://github.com/CHOUABBIA-AMINE/HyFloWEB/actions/runs/47652776675) passed. The selected scope covers the protected pipeline selector and the shared read for the Network map and elevation profile. Proceed to implementation on a subsequent `Next` after registration CI succeeds.
