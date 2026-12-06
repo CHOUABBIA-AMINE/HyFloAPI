@@ -39,11 +39,33 @@ The operational twin develops through C1–C5 using synthetic development data, 
 | R06 | API | completed | Return the minimum graph for the existing Network screen, covering nodes, connections and linked facilities. Add paginated asset search and an inspectable detail with the applicable revision reference. Reuse published topology and existing asset ownership.<br><br>**Acceptance.** A user can open the graph and inspect a linked asset. The same calls protect out-of-scope IDs and handle an empty graph. | R03 |
 | R07 | WEB | completed | Connect Overview row 1, Network, the asset inspector and the existing Engineering register to R05 and R06. Enable each screen when its contract is available and show explicit loading, empty and unavailable states.<br><br>**Acceptance.** An authorized user can sign in, choose a scope, verify inventory totals and open an asset in one browser run. | R04, R05, R06 |
 
-## 2. Observe, detect and assign operational work
+### Network representations
+
+The former R39.1–R39.4 proposal is tracked under R07 beside the existing Network workspace. The three completed schematic subtasks keep their registered IDs. R07.2 groups three planned tasks. Its two browser views can proceed independently once the shared API read is accepted. R08 can proceed independently of the Network representation work. Each planned task requires owner selection and an implementation envelope in the responsible repository.
 
 | Task ID | Platform | Status | Description | Dependencies |
 |---|---|---|---|---|
 | R07.1 | WEB | completed | Draw the live one-dimensional Network schematic from the R06 graph. Show nodes, recorded connections and readable branches. Open a linked facility through the existing inspector. Keep the connection list available.<br><br>**Acceptance.** An operator can select a populated system, follow the diagram and open a facility. Switching to an empty system clears the previous schematic and facility context. | R06, R07 |
+| R07.1.1 | WEB | completed | Lay out scoped graph nodes and directed connections in deterministic horizontal lanes. Keep branches, disconnected components, return links and parallel edges readable. | R06, R07 |
+| R07.1.2 | WEB | completed | Open linked facilities in the existing inspector. Preserve the connection list and the loading, empty, unavailable and retry states. Keep labels localized and the schematic scrollable and keyboard reachable. | R07.1.1 |
+| R07.1.3 | WEB | completed | Verify layout and stale-response handling with controlled browser responses. Use the pinned API and disposable MySQL to open a facility from the schematic, switch to an empty scope and confirm that the previous diagram and detail clear. [Build #28](https://github.com/CHOUABBIA-AMINE/HyFloWEB/actions/runs/47651225818) | R07.1.1, R07.1.2 |
+| R07.2.1 | API | Planned | **Read scoped route geometry and elevation.** Reuse Topology's pipeline, segment and recorded coordinate data. Provide the authorized pipeline choices and a bounded geometry read for the selected pipeline, with stable IDs, documented point order, latitude/longitude reference, chainage in km and elevation in m. Preserve absent chainage and elevation, and expose sufficient coverage information for the two views. Apply existing Network authorization before revealing pipeline membership or geometry. **Acceptance.** Fresh MySQL fixtures prove ordered readback, missing values, an authorized empty route and denial of foreign or unauthorized routes without disclosing their existence. | R03, R06 |
+| R07.2.2 | WEB | Planned | **Show a geographic Network map.** Add a Map view to the existing Network workspace and use the authorized pipeline selector and stored route coordinates. Draw available segment lines in source order, fit the view to the route, and reuse the existing inspector where a facility link is available. Keep incomplete geometry visible as gaps. **Acceptance.** With two synthetic scopes, draw the available route for the populated scope and clear it on switch or an unavailable response. A route with insufficient geometry has an explicit empty state. | R07.2.1, R07 |
+| R07.2.3 | WEB | Planned | **Show a longitudinal elevation profile.** Add an Elevation view for the same selected pipeline. Plot recorded elevation in m against recorded chainage in km, keeping gaps where either value is missing. Show the elevation reference if supplied and identify an unspecified reference when applicable. **Acceptance.** Plot known synthetic samples at their recorded values, show partial and insufficient coverage, and clear the profile when the scope or pipeline changes. | R07.2.1, R07 |
+
+| Former ID | Current ID | Scope |
+|---|---|---|
+| R39.1 | R07.1.1–R07.1.3 | Live 1D schematic, facility navigation and browser acceptance |
+| R39.2 | R07.2.1 | Scoped geometry and elevation read |
+| R39.3 | R07.2.2 | Geographic map |
+| R39.4 | R07.2.3 | Longitudinal elevation profile |
+
+The first map and profile are read-only views for any authorized pipeline with suitable recorded data. Each view reuses the existing scope, loading and error behavior. Route editing, additional GIS layers and historical geometry are outside this delivery scope.
+
+## 2. Observe, detect and assign operational work
+
+| Task ID | Platform | Status | Description | Dependencies |
+|---|---|---|---|---|
 | R08 | API | Planned | Start with one configurable measurement point and one manually entered metric. Check the effective binding, allowed unit, timestamp and source. Persist the original entry and its qualification evidence, and provide a scoped paginated observation list.<br><br>**Acceptance.** A valid reading is traceable from the list to its source. Replay is handled consistently, and invalid or unauthorized entries cannot produce a qualified reading. | R01, R03, R06 |
 | R09 | WEB | Planned | Connect the Operations table to R08 and add a small entry form for authorized users. Display the recorded unit, time, quality and source, and show a usable error if a reading is rejected.<br><br>**Acceptance.** An entered observation appears with the recorded values after refresh, and read-only users can consult observations without entry controls. | R04, R08 |
 | R10 | API | Planned | Support one configurable threshold rule and one qualified observation type. Record the rule version and evaluation outcome. Admit one alarm for an eligible triggering event and use a stable deduplication key for retries.<br><br>**Acceptance.** In-range and out-of-range examples give the expected outcomes. Replaying the same event creates one alarm with a link back to its observation. | R08 |
