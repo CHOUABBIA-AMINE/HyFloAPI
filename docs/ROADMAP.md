@@ -5937,3 +5937,7 @@ Status: IN PROGRESS. Owner `Next` selected the contract disposition after [Build
 ### R07.3.4 — Simplified facility map display scope - 2026-12-07
 
 Status: IN PROGRESS. The owner narrowed this increment to displaying pipelines and assets. The [revised implementation envelope](API_Roadmap_Details.md#r0734--expose-recorded-facility-coordinates-for-map-display) supersedes the proposed provenance schema and approval gate. Expose existing recorded facility coordinates as a nullable pair using the existing protected asset reads. Use WGS 84 as the map display convention. The existing schema and Location write semantics remain unchanged. A subsequent owner `Next` selects the implementation after both revised roadmap documentation checks pass.
+
+### R07.3.4 — Facility coordinates for map display acceptance - 2026-12-07
+
+Status: COMPLETED for development acceptance. [Build #214](https://github.com/CHOUABBIA-AMINE/HyFloAPI/actions/runs/47793991596) passed unit/package, all three fresh MySQL integration shards and aggregate verification on `74ce20a3c145fdd65cd05870da660643ed25a0a6`. The [acceptance record](API_Roadmap_Details.md#r0734-acceptance--2026-12-07) pins the existing scoped asset list and inspector reads with nullable recorded coordinates for the WEB. After both acceptance documentation checks pass, the next owner `Next` selects R07.3.5 WEB envelope registration.
