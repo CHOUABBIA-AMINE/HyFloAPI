@@ -24,7 +24,6 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
 
-import dz.sh.hyflo.modules.engineering.assets.application.service.FacilityNetworkReadService.FacilityItem;
 import dz.sh.hyflo.modules.engineering.topology.application.service.NetworkReadService;
 
 public final class NetworkReadResponse {
@@ -35,7 +34,8 @@ public final class NetworkReadResponse {
     public record Node(String nodeId, String code, String label, String assetId) {}
     public record Connection(String connectionId, String code, String fromNodeId, String toNodeId,
             String connectionTypeCode, String flowDirectionCode) {}
-    public record Asset(String assetId, String code, String label, String facilityTypeCode) {}
+    public record AssetLocation(double latitudeDeg, double longitudeDeg) {}
+    public record Asset(String assetId, String code, String label, String facilityTypeCode, AssetLocation location) {}
     public record Graph(String scopeId, LocalDate asOfDate, Revision latestPublishedRevision, String source,
             List<Node> nodes, List<Connection> connections) {}
     public record AssetPage(String scopeId, LocalDate asOfDate, Revision latestPublishedRevision,
@@ -101,8 +101,11 @@ public final class NetworkReadResponse {
                 revision.publishedAt());
     }
 
-    private static Asset asset(FacilityItem item) {
-        return new Asset(assetId(item.id()), item.code(), item.label(), item.facilityTypeCode());
+    private static Asset asset(NetworkReadService.AssetItem item) {
+        var facility = item.facility();
+        var location = item.location();
+        return new Asset(assetId(facility.id()), facility.code(), facility.label(), facility.facilityTypeCode(),
+                location == null ? null : new AssetLocation(location.latitudeDeg(), location.longitudeDeg()));
     }
 
     private static String assetId(long id) {

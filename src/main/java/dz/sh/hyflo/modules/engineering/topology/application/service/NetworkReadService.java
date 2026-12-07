@@ -31,6 +31,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.stream.Collectors;
 
 import dz.sh.hyflo.modules.engineering.assets.application.service.FacilityNetworkReadService;
 import dz.sh.hyflo.modules.engineering.assets.application.service.FacilityNetworkReadService.FacilityItem;
@@ -46,6 +47,8 @@ import dz.sh.hyflo.modules.foundation.identity.application.service.EffectiveAuth
 import dz.sh.hyflo.modules.foundation.identity.application.service.OperatingScopeQueryService;
 import dz.sh.hyflo.modules.foundation.identity.application.service.SessionAuthenticationService.CurrentIdentity;
 import dz.sh.hyflo.modules.foundation.organization.application.service.OrganizationUnitScopeService;
+import dz.sh.hyflo.modules.foundation.reference.application.service.LocationService;
+import dz.sh.hyflo.modules.foundation.reference.application.service.LocationService.LocationCoordinates;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
@@ -73,12 +76,13 @@ public class NetworkReadService {
     private final PipelineSegmentRepository segments;
     private final CoordinateRepository coordinates;
     private final FacilityNetworkReadService facilities;
+    private final LocationService locations;
 
     public NetworkReadService(OperatingScopeQueryService scopes, EffectiveAuthorizationService authorization,
             OrganizationUnitScopeService organization, TopologyConnectionRepository connections,
             TopologyRevisionRepository revisions, PipelineSystemFacilityRepository systemFacilities,
             PipelineRepository pipelines, PipelineSegmentRepository segments, CoordinateRepository coordinates,
-            FacilityNetworkReadService facilities) {
+            FacilityNetworkReadService facilities, LocationService locations) {
         this.scopes = scopes;
         this.authorization = authorization;
         this.organization = organization;
@@ -89,6 +93,7 @@ public class NetworkReadService {
         this.segments = segments;
         this.coordinates = coordinates;
         this.facilities = facilities;
+        this.locations = locations;
     }
 
     public Graph graph(CurrentIdentity principal, String scopeId) {
@@ -137,14 +142,14 @@ public class NetworkReadService {
             for (var item : batch) {
                 if (matches(item, term)) {
                     if (items.size() == ASSET_LIMIT) {
-                        return new AssetPage(context(read, scopeId), List.copyOf(items),
+                        return new AssetPage(context(read, scopeId), locatedAssets(items),
                                 items.getLast().id());
                     }
                     items.add(item);
                 }
             }
         }
-        return new AssetPage(context(read, scopeId), List.copyOf(items), null);
+        return new AssetPage(context(read, scopeId), locatedAssets(items), null);
     }
 
     public AssetDetail asset(CurrentIdentity principal, String scopeId, String assetId) {
@@ -155,7 +160,15 @@ public class NetworkReadService {
         }
         var result = facilities.currentFacilities(List.of(id), read.owners(), read.date())
                 .stream().findFirst().orElseThrow(NetworkReadService::denied);
-        return new AssetDetail(context(read, scopeId), result);
+        return new AssetDetail(context(read, scopeId), locatedAssets(List.of(result)).getFirst());
+    }
+
+    private List<AssetItem> locatedAssets(List<FacilityItem> items) {
+        var ids = items.stream().map(FacilityItem::locationId)
+                .filter(id -> id != null && id > 0).collect(Collectors.toSet());
+        var coordinatesById = locations.recordedCoordinates(ids);
+        return items.stream().map(item -> new AssetItem(item,
+                item.locationId() == null ? null : coordinatesById.get(item.locationId()))).toList();
     }
 
     public PipelinePage pipelines(CurrentIdentity principal, String scopeId, String afterId) {
@@ -304,8 +317,9 @@ public class NetworkReadService {
     public record Connection(long id, String code, long fromNodeId, long toNodeId,
             String connectionTypeCode, String flowDirectionCode) {}
     public record Graph(Context context, List<Node> nodes, List<Connection> connections) {}
-    public record AssetPage(Context context, List<FacilityItem> items, Long nextAfterId) {}
-    public record AssetDetail(Context context, FacilityItem asset) {}
+    public record AssetItem(FacilityItem facility, LocationCoordinates location) {}
+    public record AssetPage(Context context, List<AssetItem> items, Long nextAfterId) {}
+    public record AssetDetail(Context context, AssetItem asset) {}
     public record PipelineItem(long id, String code, String label) {}
     public record PipelinePage(Context context, List<PipelineItem> items, Long nextAfterId) {}
     public record RoutePoint(int sequence, BigDecimal latitudeDeg, BigDecimal longitudeDeg,

@@ -40,7 +40,8 @@ public interface FacilityRepository extends Repository<Facility, Long> {
     List<InventoryFacility> findInventoryReferences(@Param("ids") List<Long> ids);
 
     @Query("""
-            select f.id as id, f.code as code, f.name as label, f.facilityType.code as typeCode
+            select f.id as id, f.code as code, f.name as label, f.facilityType.code as typeCode,
+                   f.locationId as locationId
             from Facility f
             where f.id in :ids and f.ownerOrganizationUnitId in :owners
               and (f.retirementDate is null or f.retirementDate > :date)
@@ -55,6 +56,7 @@ public interface FacilityRepository extends Repository<Facility, Long> {
         String getCode();
         String getLabel();
         String getTypeCode();
+        Long getLocationId();
     }
 
     interface InventoryFacility {

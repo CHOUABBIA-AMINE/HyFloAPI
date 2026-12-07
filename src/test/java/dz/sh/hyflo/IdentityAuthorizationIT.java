@@ -63,6 +63,7 @@ import dz.sh.hyflo.modules.foundation.organization.domain.model.PositionStatus;
 import dz.sh.hyflo.modules.foundation.organization.domain.model.OrganizationUnit;
 import dz.sh.hyflo.modules.foundation.organization.domain.model.OrganizationUnitStatus;
 import dz.sh.hyflo.modules.foundation.organization.domain.model.OrganizationUnitType;
+import dz.sh.hyflo.modules.foundation.reference.domain.model.Location;
 import dz.sh.hyflo.modules.engineering.assets.domain.model.AssetStatus;
 import dz.sh.hyflo.modules.engineering.assets.domain.model.Facility;
 import dz.sh.hyflo.modules.engineering.assets.domain.model.FacilityType;
@@ -435,6 +436,9 @@ class IdentityAuthorizationIT {
         assertThat(JsonPath.<List<Object>>read(empty.body(), "$.nodes")).isEmpty();
         assertThat(JsonPath.<List<Object>>read(empty.body(), "$.connections")).isEmpty();
         assertThat(JsonPath.<Object>read(empty.body(), "$.latestPublishedRevision")).isNull();
+        var emptyAssets = get(assets + networkScope(fixture.empty()), admin);
+        assertThat(emptyAssets.statusCode()).isEqualTo(200);
+        assertThat(JsonPath.<List<Object>>read(emptyAssets.body(), "$.items")).isEmpty();
 
         String prefixSearch = "&q=%20r06_page_%20";
         var first = get(assets + selected + prefixSearch, admin);
@@ -445,11 +449,14 @@ class IdentityAuthorizationIT {
                         .map(id -> "facility:" + id).toList());
         String cursor = JsonPath.read(first.body(), "$.nextAfterId");
         assertThat(cursor).isEqualTo(Long.toString(fixture.pageIds().get(49)));
+        assertDecimal(first.body(), "$.items[0].location.latitudeDeg", "20");
+        assertDecimal(first.body(), "$.items[49].location.latitudeDeg", "69");
         var last = get(assets + selected + prefixSearch + "&afterId=" + cursor, admin);
         assertThat(last.statusCode()).isEqualTo(200);
         assertThat(JsonPath.<List<String>>read(last.body(), "$.items[*].assetId"))
                 .containsExactly("facility:" + fixture.pageIds().getLast());
         assertThat(JsonPath.<Object>read(last.body(), "$.nextAfterId")).isNull();
+        assertDecimal(last.body(), "$.items[0].location.latitudeDeg", "70");
         var literal = get(assets + selected + "&q=%25", admin);
         assertThat(literal.statusCode()).isEqualTo(200);
         assertThat(JsonPath.<List<Object>>read(literal.body(), "$.items")).isEmpty();
@@ -461,10 +468,33 @@ class IdentityAuthorizationIT {
         var detailResponse = get(station + selected, admin);
         assertThat(detailResponse.statusCode()).isEqualTo(200);
         Map<String, Object> asset = JsonPath.read(detailResponse.body(), "$.asset");
-        assertThat(asset).containsOnlyKeys("assetId", "code", "label", "facilityTypeCode")
+        assertThat(detailResponse.headers().firstValue("Cache-Control")).contains("no-store");
+        assertThat(asset).containsOnlyKeys("assetId", "code", "label", "facilityTypeCode", "location")
                 .containsEntry("assetId", "facility:" + fixture.station()).containsEntry("code", "R06_STATION")
                 .containsEntry("facilityTypeCode", "STATION");
+        assertThat(JsonPath.<Map<String, Object>>read(detailResponse.body(), "$.asset.location"))
+                .containsOnlyKeys("latitudeDeg", "longitudeDeg");
+        assertDecimal(detailResponse.body(), "$.asset.location.latitudeDeg", "35.125");
+        assertDecimal(detailResponse.body(), "$.asset.location.longitudeDeg", "-1.375");
         assertNetworkRevision(detailResponse, fixture);
+
+        var mapPage = get(assets + selected + "&q=R06_MAP_", admin);
+        assertThat(mapPage.statusCode()).isEqualTo(200);
+        var mapItems = JsonPath.<List<Map<String, Object>>>read(mapPage.body(), "$.items");
+        assertThat(mapItems).extracting(item -> item.get("code")).containsExactly(
+                "R06_MAP_TERMINAL", "R06_MAP_UNLOCATED", "R06_MAP_DANGLING", "R06_MAP_INVALID");
+        assertThat(mapItems.getFirst()).containsEntry("facilityTypeCode", "TERMINAL");
+        assertThat(JsonPath.<Map<String, Object>>read(mapPage.body(), "$.items[0].location"))
+                .containsOnlyKeys("latitudeDeg", "longitudeDeg");
+        assertDecimal(mapPage.body(), "$.items[0].location.latitudeDeg", "35.25");
+        assertDecimal(mapPage.body(), "$.items[0].location.longitudeDeg", "-1.5");
+        for (var item : mapItems) {
+            var detail = get(assets + "/" + item.get("assetId") + selected, admin);
+            assertThat(detail.statusCode()).isEqualTo(200);
+            assertThat(detail.headers().firstValue("Cache-Control")).contains("no-store");
+            assertThat(JsonPath.<Map<String, Object>>read(detail.body(), "$.asset")).isEqualTo(item);
+        }
+        assertThat(mapItems.subList(1, 4)).allSatisfy(item -> assertThat(item).containsEntry("location", null));
         for (String hidden : List.of("invalid", "facility:" + Long.MAX_VALUE, "facility:" + fixture.foreignFacility(),
                 "facility:" + fixture.siblingFacility(), "facility:" + fixture.retiredFacility())) {
             assertNetworkDenied(get(assets + "/" + hidden + selected, admin));
@@ -486,8 +516,8 @@ class IdentityAuthorizationIT {
         assertThat(tooLarge.body()).doesNotContain("nodes", "connections", "R06_");
         var searchAboveGraphLimit = get(assets + selected + "&q=R06_STATION", admin);
         assertThat(searchAboveGraphLimit.statusCode()).isEqualTo(200);
-        assertThat(JsonPath.<List<String>>read(searchAboveGraphLimit.body(), "$.items[*].assetId"))
-                .containsExactly("facility:" + fixture.station());
+        assertThat(JsonPath.<List<Map<String, Object>>>read(searchAboveGraphLimit.body(), "$.items"))
+                .containsExactly(asset);
 
         jdbc.update("UPDATE T_10_01_15 SET F_03=?, F_11=? WHERE F_00=?",
                 Timestamp.from(Instant.now().minusMillis(100)), adminId, fixture.networkGrant());
@@ -713,9 +743,11 @@ class IdentityAuthorizationIT {
             var status = new OperationalStatus("R06_OPERATIONAL", null, null, "Operational", true);
             var assetStatus = new AssetStatus("R06_CURRENT", null, null, "Current", true);
             var stationType = new FacilityType("STATION", null, null, "Station", true);
+            var terminalType = new FacilityType("TERMINAL", null, null, "Terminal", true);
             var linkType = new ConnectionType("R06_LINK", null, null, "Connection", true);
             var direction = new FlowDirection("R06_FLOW", null, null, "Recorded direction", true);
-            for (Object row : List.of(systemType, pipelineType, status, assetStatus, stationType, linkType, direction)) {
+            for (Object row : List.of(systemType, pipelineType, status, assetStatus, stationType, terminalType,
+                    linkType, direction)) {
                 entityManager.persist(row);
             }
 
@@ -731,9 +763,24 @@ class IdentityAuthorizationIT {
                 entityManager.persist(system);
             }
 
-            var station = inventoryFacility("R06_STATION", stationType, assetStatus, companies.first(), null, null);
-            var foreignStation = inventoryFacility("R06_FOREIGN_STATION", stationType, assetStatus,
-                    companies.second(), null, null);
+            long stationLocation = networkLocation("Station location", 35.125, -1.375);
+            long terminalLocation = networkLocation("Terminal location", 35.25, -1.5);
+            long invalidLocation = networkLocation("Invalid fixture location", 35, -1);
+            entityManager.createNativeQuery("UPDATE T_10_03_07 SET F_04 = 91 WHERE F_00 = :id")
+                    .setParameter("id", invalidLocation).executeUpdate();
+            var station = networkFacility("R06_STATION", stationType, assetStatus, companies.first(), stationLocation);
+            var terminal = networkFacility("R06_MAP_TERMINAL", terminalType, assetStatus, companies.first(),
+                    terminalLocation);
+            var unlocated = networkFacility("R06_MAP_UNLOCATED", stationType, assetStatus, companies.first(), null);
+            var dangling = networkFacility("R06_MAP_DANGLING", stationType, assetStatus, companies.first(),
+                    Long.MAX_VALUE);
+            var invalid = networkFacility("R06_MAP_INVALID", stationType, assetStatus, companies.first(),
+                    invalidLocation);
+            for (var facility : List.of(terminal, unlocated, dangling, invalid)) {
+                entityManager.persist(new PipelineSystemFacility(facility.getId(), selected));
+            }
+            var foreignStation = networkFacility("R06_FOREIGN_STATION", stationType, assetStatus,
+                    companies.second(), stationLocation);
             var siblingStation = inventoryFacility("R06_SIBLING_STATION", stationType, assetStatus, companies.first(),
                     null, null);
             var retiredStation = inventoryFacility("R06_RETIRED_STATION", stationType, assetStatus, companies.first(),
@@ -743,8 +790,9 @@ class IdentityAuthorizationIT {
             entityManager.persist(new PipelineSystemFacility(siblingStation.getId(), sibling));
             var pageIds = new java.util.ArrayList<Long>();
             for (int index = 0; index < 51; index++) {
-                var facility = inventoryFacility("R06_PAGE_" + index, stationType, assetStatus, companies.first(),
-                        null, null);
+                long location = networkLocation("Page location " + index, 20 + index, 2);
+                var facility = networkFacility("R06_PAGE_" + index, stationType, assetStatus, companies.first(),
+                        location);
                 entityManager.persist(new PipelineSystemFacility(facility.getId(), selected));
                 pageIds.add(facility.getId());
             }
@@ -791,6 +839,19 @@ class IdentityAuthorizationIT {
                     latest.getId(), publishedAt, linkType.getId(), direction.getId(), networkGrant.getId(),
                     List.copyOf(pageIds));
         });
+    }
+
+    private long networkLocation(String name, double latitude, double longitude) {
+        var location = new Location(null, null, name, latitude, longitude, null, null);
+        entityManager.persist(location);
+        return location.getId();
+    }
+
+    private Facility networkFacility(String code, FacilityType type, AssetStatus status, long owner, Long locationId) {
+        var facility = new Facility(code, code, null, null, null, null, null, locationId, owner,
+                null, null, type, status, null);
+        entityManager.persist(facility);
+        return facility;
     }
 
     private record NetworkFixture(long selected, long empty, long foreign, long from, long to, long station,

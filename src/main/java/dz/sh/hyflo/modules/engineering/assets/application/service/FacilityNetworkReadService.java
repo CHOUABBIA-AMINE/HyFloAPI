@@ -45,9 +45,10 @@ public class FacilityNetworkReadService {
             return List.of();
         }
         return facilities.findCurrentNetworkFacilities(ids, owners, date).stream()
-                .map(row -> new FacilityItem(row.getId(), row.getCode(), row.getLabel(), row.getTypeCode()))
+                .map(row -> new FacilityItem(row.getId(), row.getCode(), row.getLabel(), row.getTypeCode(),
+                        row.getLocationId()))
                 .toList();
     }
 
-    public record FacilityItem(long id, String code, String label, String facilityTypeCode) {}
+    public record FacilityItem(long id, String code, String label, String facilityTypeCode, Long locationId) {}
 }

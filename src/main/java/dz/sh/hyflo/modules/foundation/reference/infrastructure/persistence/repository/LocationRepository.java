@@ -19,8 +19,26 @@
 
 package dz.sh.hyflo.modules.foundation.reference.infrastructure.persistence.repository;
 
+import java.util.List;
+import java.util.Set;
+
 import dz.sh.hyflo.modules.foundation.reference.domain.model.Location;
+import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.Repository;
+import org.springframework.data.repository.query.Param;
 
 public interface LocationRepository extends Repository<Location, Long> {
+
+    @Query("""
+            select location.id as id, location.latitude as latitudeDeg, location.longitude as longitudeDeg
+            from Location location
+            where location.id in :ids
+            """)
+    List<CoordinateRow> findCoordinates(@Param("ids") Set<Long> ids);
+
+    interface CoordinateRow {
+        Long getId();
+        Double getLatitudeDeg();
+        Double getLongitudeDeg();
+    }
 }
