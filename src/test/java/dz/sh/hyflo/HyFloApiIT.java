@@ -9,6 +9,8 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.Base64;
+import java.util.Map;
+import java.util.Set;
 
 import dz.sh.hyflo.modules.foundation.identity.application.service.AuthorizationScopeService;
 import dz.sh.hyflo.modules.foundation.identity.domain.model.Action;
@@ -44,6 +46,7 @@ import dz.sh.hyflo.modules.foundation.organization.domain.model.OrganizationUnit
 import dz.sh.hyflo.modules.foundation.organization.domain.model.Position;
 import dz.sh.hyflo.modules.foundation.infra.application.service.FileService;
 import dz.sh.hyflo.modules.foundation.infra.domain.model.File;
+import dz.sh.hyflo.modules.foundation.reference.application.service.LocationService;
 import dz.sh.hyflo.modules.foundation.reference.domain.model.Country;
 import dz.sh.hyflo.modules.foundation.reference.domain.model.District;
 import dz.sh.hyflo.modules.foundation.reference.domain.model.Locality;
@@ -195,6 +198,14 @@ class HyFloApiIT {
                 } else if (entity.getSimpleName().equals("GroupMembership") || entity.getSimpleName().equals("GroupRoleGrant")) {
                     assertThat(declaredBusinessMethods.stream().filter(method -> java.lang.reflect.Modifier.isPublic(method.getModifiers())).toList())
                             .extracting(java.lang.reflect.Method::getName).containsExactlyInAnyOrder("list", "assign", "revoke");
+                } else if (serviceType == LocationService.class) {
+                    assertThat(declaredBusinessMethods.stream()
+                            .filter(method -> java.lang.reflect.Modifier.isPublic(method.getModifiers())).toList())
+                            .singleElement().satisfies(method -> {
+                                assertThat(method.getName()).isEqualTo("recordedCoordinates");
+                                assertThat(method.getParameterTypes()).containsExactly(Set.class);
+                                assertThat(method.getReturnType()).isEqualTo(Map.class);
+                            });
                 } else if (serviceType == FileService.class) {
                     assertThat(declaredBusinessMethods.stream()
                             .filter(method -> java.lang.reflect.Modifier.isPublic(method.getModifiers())).toList())
