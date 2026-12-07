@@ -256,3 +256,72 @@ Both authenticated GETs take the R03 `scopeId`. Both return `scopeId`, UTC ISO d
 **Accepted contract.** Reuse the protected pipeline list and per-pipeline geometry reads at HyFloAPI `bb283d776aad0a9b26cc46c24cb61b97945ed842` with HyFloWEB handoff baseline `f0ba4e8734c7cb7ce310f68efb1d4976295058aa`. The synthetic two-route load required 3 requests and 2,378 response-body bytes. The 51-route load traversed two list pages and required 53 requests and 379,305 bytes. With up to four concurrent geometry requests, warmed medians were 66.79 ms and 311.94 ms on loopback. Fresh runtime evidence covered authorization, protected existence, cursor paging, empty scope, a route with gaps, unspecified references and rejection of 501 segments. The documented initial client bounds apply to the development workload.
 
 **WEB handoff.** Unknown horizontal reference requires explicit approximate-preview opt-in for geographic placement. Preserve scope isolation, unknown-reference labels and the existing selected-route and elevation workflow. The API reports a published system revision as context for current-record geometry. Authoritative placement requires coordinate provenance tied to the actual geometry. The next stage is R07.3.3 WEB envelope registration after both acceptance documentation builds pass.
+
+## R07.3.4 — Assess geolocated facilities and classification
+
+**Selection.** Owner `approved next`, 2026-12-07. This commit registers the assessment. A subsequent owner `Next` selects assessment execution after exact-SHA registration documentation CI passes.
+
+### Outcome and dependencies
+
+Give the Network map a protected source for facility placement, station and terminal classification, existing inspector links, and the authority of any available pipeline product metadata. Establish which existing reads meet that need and define the smallest extension for confirmed gaps. R06 and R07.3.2 are the registered technical prerequisites. R07.3.3 is development-accepted and the preceding documentation gate has passed. R07.3.5 consumes the accepted result for markers, labels and the inspector.
+
+| Repository | Reviewed main | Exact-commit CI |
+|---|---|---|
+| HyFloAPI | [`8c7e5c903ecf1fcd30c7dd8f88de8478fee4a29e`](https://github.com/CHOUABBIA-AMINE/HyFloAPI/commit/8c7e5c903ecf1fcd30c7dd8f88de8478fee4a29e) | [Build #208](https://github.com/CHOUABBIA-AMINE/HyFloAPI/actions/runs/47780278941) passed the documentation gate. |
+| HyFloWEB | [`6862e295b2589b37e64d8a07634e2d03c3c0942a`](https://github.com/CHOUABBIA-AMINE/HyFloWEB/commit/6862e295b2589b37e64d8a07634e2d03c3c0942a) | [Build #45](https://github.com/CHOUABBIA-AMINE/HyFloWEB/actions/runs/47780274506) passed the documentation gate. |
+
+### Source and authority
+
+| Field or decision | Verified source | R07.3.4 treatment |
+|---|---|---|
+| Facility membership and inspector identity | Topology `NetworkReadService` resolves membership from system-facility links, eligible pipeline endpoints and eligible topology connections. Assets checks current facility ownership and lifecycle. The Network asset list and detail expose `facility:<id>`. | Reuse the existing asset ID verbatim and preserve list/detail eligibility. Fetch reference data only for facilities that survive those checks. |
+| Station and terminal classification | Assets owns `Facility.facilityType`. Network exposes `facilityTypeCode`. Overview uses the stable `STATION` and `TERMINAL` codes. | Reuse the owner code. Treat other catalog codes as neutral for the station/terminal GIS grouping. Keep localized labels out of classification rules. |
+| Terminal inlet and outlet | Overview derives inlet from eligible pipeline departures and outlet from arrivals. One terminal can satisfy both in a selected scope. | Preserve `TERMINAL` as the facility type. If direction becomes a GIS requirement, register its scope-relative derivation, including both directions and unknown. |
+| Facility location | Assets owns the optional scalar `Facility.locationId`. Reference owns `Location.latitude` and `Location.longitude` in degrees. Existing location fields carry no horizontal CRS, survey source or revision. `LocationService` supplies no current bounded read contract. | Treat a complete, valid pair as recorded coordinates. Preserve unknown CRS. A verified marker requires traceable horizontal reference associated with the location and coordinates supported by the map projection. |
+| Pipeline product | Topology `Pipeline` and the Network pipeline DTO expose no direct product field. `PipelineSystem.productId` identifies a system-level Reference `Product`; Assets `FacilityProduct` describes a facility association. | Treat pipeline product as unknown at the reviewed baseline. Keep system product and facility associations in their own scope. Record their semantics in the assessment and use neutral pipeline styling until an authoritative pipeline assignment is evidenced. |
+
+Sources at the reviewed API SHA include [NetworkReadService](https://github.com/CHOUABBIA-AMINE/HyFloAPI/blob/8c7e5c903ecf1fcd30c7dd8f88de8478fee4a29e/src/main/java/dz/sh/hyflo/modules/engineering/topology/application/service/NetworkReadService.java), [NetworkReadResponse](https://github.com/CHOUABBIA-AMINE/HyFloAPI/blob/8c7e5c903ecf1fcd30c7dd8f88de8478fee4a29e/src/main/java/dz/sh/hyflo/modules/engineering/topology/api/response/NetworkReadResponse.java), [Location](https://github.com/CHOUABBIA-AMINE/HyFloAPI/blob/8c7e5c903ecf1fcd30c7dd8f88de8478fee4a29e/src/main/java/dz/sh/hyflo/modules/foundation/reference/domain/model/Location.java) and [PipelineSystem](https://github.com/CHOUABBIA-AMINE/HyFloAPI/blob/8c7e5c903ecf1fcd30c7dd8f88de8478fee4a29e/src/main/java/dz/sh/hyflo/modules/engineering/topology/domain/model/PipelineSystem.java).
+
+### Contract to assess and pin
+
+Reuse the session-protected `GET /hyflo/api/v1/network/assets?scopeId=…` and `GET /hyflo/api/v1/network/assets/{assetId}?scopeId=…`. Preserve the list search and cursor, stable IDs, response scope, revision context, authorization before existence checks and existing no-store policy. Reuse the current pipeline list and geometry contract for route identity.
+
+If recorded facility coordinates are needed, propose an additive nullable `location` projection on Network asset items, shared by list and detail. The proposed fields are `latitudeDeg`, `longitudeDeg` and nullable `horizontalReference`. A missing or unresolved link or invalid coordinate pair yields `location: null`. A valid recorded pair without a known CRS carries `horizontalReference: null`. Verify the exact JSON null representation against runtime serialization and OpenAPI. Keep internal location IDs and reference records out of the wire shape. Keep the published system revision as context for the current read. Use per-page deduplication and a bounded Reference lookup for returned, authorized rows. The existing asset list is the initial discovery surface. Measure its paging behavior with synthetic data before considering a separate map read.
+
+Keep `facilityTypeCode` as the classification field. The proposed initial projection contains no inferred pipeline product field. If an authoritative assignment is found, define its owner, effective-date and precedence rules, stable public code, unknown behavior, and protected lookup in a separately authorized contract change. If the assessment confirms that verified facility placement needs persisted provenance, record the smallest Reference-owned change and its acceptance cases for owner selection.
+
+### Execution scope and publication
+
+| Stage | Create | Update | Commit message |
+|---|---|---|---|
+| Registration | None | Append to `docs/ROADMAP.md` and `docs/API_Roadmap_Details.md` | `docs(roadmap): register R07.3.4 scoped GIS metadata assessment` |
+| Assessment evidence | `docs/R07_3_4_GIS_METADATA_CONTRACT.md` | None | `docs(topology): record R07.3.4 scoped GIS metadata assessment` |
+
+Both stages have zero deletions. The assessment uses pinned source, existing CI evidence and a disposable MySQL fixture. It records owner lineage, runtime OpenAPI and HTTP observations, the reuse or extension decision, remaining gaps and the accepted API pin or the exact changes needed before pinning. Execute after registration documentation CI passes and a subsequent owner selection.
+
+If the assessment confirms the additive recorded-location projection, the proposed implementation allowlist contains only the files below. Confirm the allowlist and exact implementation message in an owner-selected stage before editing code. Any authority or schema extension requires its own approved scope.
+
+| Exact proposed update path | Responsibility |
+|---|---|
+| `src/main/java/dz/sh/hyflo/modules/engineering/assets/infrastructure/persistence/repository/FacilityRepository.java` | Add the scalar location ID to the existing owner-filtered facility projection. |
+| `src/main/java/dz/sh/hyflo/modules/engineering/assets/application/service/FacilityNetworkReadService.java` | Carry the scalar ID in the published Assets read record. |
+| `src/main/java/dz/sh/hyflo/modules/foundation/reference/infrastructure/persistence/repository/LocationRepository.java` | Read coordinate pairs in one bounded ID batch. |
+| `src/main/java/dz/sh/hyflo/modules/foundation/reference/application/service/LocationService.java` | Publish the narrow Reference read contract and return valid coordinate pairs through a DTO or record. |
+| `src/main/java/dz/sh/hyflo/modules/engineering/topology/application/service/NetworkReadService.java` | Enrich only the authorized returned page and the eligible asset detail. Preserve existing eligibility, cursor and graph behavior. |
+| `src/main/java/dz/sh/hyflo/modules/engineering/topology/api/response/NetworkReadResponse.java` | Map the optional location DTO without exposing the internal ID. |
+| `src/test/java/dz/sh/hyflo/IdentityAuthorizationIT.java` | Extend the existing real-HTTP/MySQL Network scenario with location, authorization and response-shape cases. |
+
+Proposed implementation message `feat(topology): expose recorded locations for scoped Network assets`. The optional projection requires no new route, permission, table or WEB change.
+
+### Acceptance evidence
+
+| Case | Required evidence |
+|---|---|
+| Located station and terminal | A synthetic authorized station and terminal return their existing IDs and owner type codes. For a valid linked location, reconcile the returned coordinates against the Reference fixture if the extension is selected. Follow the exact list ID into the existing detail and compare the same classification and location. |
+| Missing and ambiguous data | Exercise an asset with no location, an unresolved location reference where the schema permits it, and an alternate facility type. Verify unknown placement and neutral classification. Check that a stored pair without CRS remains unverified. If an invalid stored pair can be provisioned safely, verify it yields no location projection. |
+| Facility access boundary | Verify anonymous denial, an authenticated user without `NETWORK_READ`, an unauthorized scope, and foreign, nonmember and retired or decommissioned facilities. Compare inaccessible and nonexistent protected detail responses. Confirm unauthorized IDs, locations, classifications and counts are absent from the list and error bodies. Check no-store behavior and the existing problem shape. |
+| Scope, bounds and regressions | Verify an authorized empty scope, deterministic cursor paging, stable identities and no duplicates. Confirm location resolution is bounded to the returned eligible rows and preserves the existing graph, search, inspector and geometry behavior. |
+| Product provenance | Use a selected pipeline whose parent system has a catalog product and whose terminal has a facility product. Confirm the pipeline remains unclassified in the GIS handoff unless an authoritative pipeline assignment is evidenced. Document the reason against the actual source and runtime contract. |
+| Runtime and publication | Use a fresh disposable MySQL schema and synthetic data. Capture authenticated response examples and generated OpenAPI with secret-free commands and exact source SHAs. For an API extension require exact implementation-SHA CI with successful unit/package, applicable MySQL integration shards and aggregate verification. A reuse decision can cite verified prior tests with a clear account of what was exercised in the fresh assessment. |
+
+Close R07.3.4 only after the evidence and contract disposition are recorded. The R07.3.5 handoff identifies which fixtures can exercise verified placement, which remain unlocated or unverified, and which pipelines must use neutral styling. The [shared roadmap](https://github.com/CHOUABBIA-AMINE/HyFloAPI/blob/8c7e5c903ecf1fcd30c7dd8f88de8478fee4a29e/docs/WEB_API_ROADMAP.md#r073--interactive-gis-network-registered-2026-12-06) retains the broader GIS acceptance gate.

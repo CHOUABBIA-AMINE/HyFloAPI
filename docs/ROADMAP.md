@@ -5925,3 +5925,7 @@ Status: IN PROGRESS for registration. Owner `Next` selected the [R07.3.2 assessm
 ### R07.3.2 — Coordinate provenance and scoped geometry acceptance - 2026-12-07
 
 Status: COMPLETED for development acceptance. [Build #206](https://github.com/CHOUABBIA-AMINE/HyFloAPI/actions/runs/47703137810) passed on assessment commit `57992fb539bb7912b32c6ea127412c7c9ae713da`. The [R07.3.2 acceptance record](API_Roadmap_Details.md#r0732-acceptance--2026-12-07) pins the existing scoped reads and records the reuse decision, MySQL evidence and the limitation on geographic placement with unspecified coordinate reference. After both acceptance documentation checks pass, the next owner `Next` selects R07.3.3 WEB envelope registration.
+
+### R07.3.4 — Geolocated facilities and classification registration - 2026-12-07
+
+Status: IN PROGRESS for registration. Owner `approved next` selected the [R07.3.4 assessment envelope](API_Roadmap_Details.md#r0734--assess-geolocated-facilities-and-classification) after [HyFloAPI Build #208](https://github.com/CHOUABBIA-AMINE/HyFloAPI/actions/runs/47780278941) and [HyFloWEB Build #45](https://github.com/CHOUABBIA-AMINE/HyFloWEB/actions/runs/47780274506) passed on the R07.3.3 closure heads. Assess protected facility coordinates, station and terminal classification, existing inspector IDs and pipeline product authority. Execute the assessment on a subsequent owner `Next` after registration CI succeeds.
