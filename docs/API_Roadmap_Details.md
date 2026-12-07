@@ -325,3 +325,50 @@ Proposed implementation message `feat(topology): expose recorded locations for s
 | Runtime and publication | Use a fresh disposable MySQL schema and synthetic data. Capture authenticated response examples and generated OpenAPI with secret-free commands and exact source SHAs. For an API extension require exact implementation-SHA CI with successful unit/package, applicable MySQL integration shards and aggregate verification. A reuse decision can cite verified prior tests with a clear account of what was exercised in the fresh assessment. |
 
 Close R07.3.4 only after the evidence and contract disposition are recorded. The R07.3.5 handoff identifies which fixtures can exercise verified placement, which remain unlocated or unverified, and which pipelines must use neutral styling. The [shared roadmap](https://github.com/CHOUABBIA-AMINE/HyFloAPI/blob/8c7e5c903ecf1fcd30c7dd8f88de8478fee4a29e/docs/WEB_API_ROADMAP.md#r073--interactive-gis-network-registered-2026-12-06) retains the broader GIS acceptance gate.
+
+## R07.3.4 — Implement protected facility location and reference
+
+**Contract disposition and selection.** Owner `Next`, 2026-12-07, selected this registration after [HyFloAPI Build #210](https://github.com/CHOUABBIA-AMINE/HyFloAPI/actions/runs/47783546948) passed on the [assessment](R07_3_4_GIS_METADATA_CONTRACT.md) at `0cf322dc285a104d20d8970103002353258e5d8c`, parent `0c4eed60690c9fe2e6a324d8ec30246d8932dc52`, tree `11c340291364221fe120fd8f5e828863e698edaf`. [HyFloWEB Build #45](https://github.com/CHOUABBIA-AMINE/HyFloWEB/actions/runs/47780274506) passed at `6862e295b2589b37e64d8a07634e2d03c3c0942a`. This records the decision and the complete proposed implementation scope under the existing task ID. Execution requires explicit owner approval of the Reference schema scope below and green documentation CI on this registration commit. A subsequent owner selection executes one implementation commit.
+
+### Scope and business authority
+
+Reuse scoped discovery, the `facility:<id>` inspector key and owner-managed `facilityTypeCode`. Use the existing paged Network asset list and detail for one additive `location` projection. Implement recorded coordinates and the minimum Reference-owned horizontal provenance together so the API can supply the verified-reference case required by R07.3.5. Assets owns the facility-to-location link and type, Reference owns the location and provenance, and Topology owns membership and orchestration under the existing Identity and Organization checks. Keep terminal direction in the accepted Overview rules and keep pipeline product unknown for this handoff. A system or facility product assignment provides no pipeline-level product authority. Runtime scope, type and location records determine the response.
+
+### Reference schema and placement rules
+
+- Add one optional `LocationHorizontalProvenance` row per existing Reference `Location`. Reserve `T_10_03_13` for this entity with `F_00` as the generated primary key, `F_01` as the required immutable horizontal reference code (up to 32 characters), `F_02` as the required immutable opaque source reference (up to 160 characters), and `F_03` as the required immutable one-to-one location join. Use `T_10_03_13_UK_01` for unique `F_03` and `T_10_03_13_FK_01` referencing `T_10_03_07.F_00`. Avoid cascading deletion or creation. Current Reference assignments end at `T_10_03_12`; searchable history and current code yielded no `T_10_03_13` match. Recheck the allocation at implementation entry and register it in the Architecture inventory.
+- Preserve every existing Location column identifier and its constructor. Make its existing latitude and longitude JPA columns insert-only so provenance remains tied to the same point. The separate row preserves the existing Location field order and optional Locality join. Any future correction to a referenced coordinate pair requires a new Location and its own source assignment through an approved owner workflow. This development increment uses trusted synthetic provisioning and introduces no location CRUD, integration feed, compatibility backfill or Flyway migration.
+- Accept `EPSG:4326` as the supported horizontal reference for this degree-pair contract. The Reference constructor requires this canonical code and a nonblank, bounded source reference that identifies the originating synthetic fixture or trusted engineering input. Neither field is inferred from labels or coordinate ranges. Unknown, incomplete or unsupported metadata yields a null horizontal reference in the read. A valid Reference code and source support a verified-reference synthetic marker on a projectable point. The source reference stays internal and conveys no survey-accuracy claim. Map projection limits and coordinate order remain explicit WEB responsibilities.
+
+### Read contract
+
+| Element | Registered behavior |
+|---|---|
+| Operations | Reuse `GET /hyflo/api/v1/network/assets?scopeId=…` and `GET /hyflo/api/v1/network/assets/{assetId}?scopeId=…`. Preserve scoped search, cursor, 50-item page, revision context, owner and lifecycle filters, response status/problem semantics and no-store. |
+| Valid pair | Add `location: {latitudeDeg, longitudeDeg, horizontalReference}` to the existing asset DTO. A complete finite pair inside geographic degree bounds is present. With admissible provenance return `horizontalReference: "EPSG:4326"`; otherwise return `horizontalReference: null`. |
+| No usable pair | Return `location: null` for an absent link, unresolved ID, or incomplete, nonfinite or out-of-range pair. Keep asset identity and classification usable. Use explicit JSON nulls. |
+| Authorization and lookup | Preserve the existing repeatable-read transaction, membership and effective `network.read` enforcement before location lookup. Topology collects distinct positive Location IDs only from the final authorized returned page or the eligible detail. Perform one bounded Reference projection of up to 50 IDs, skipping empty input. Keep graph and pipeline reads outside location enrichment. Never expose Location IDs, raw source references or protected nonmember counts. |
+
+### Exact implementation allowlist
+
+| Operation | Exact path | Responsibility |
+|---|---|---|
+| Create | `src/main/java/dz/sh/hyflo/modules/foundation/reference/domain/model/LocationHorizontalProvenance.java` | Own the provenance and its location binding. |
+| Update | `src/main/java/dz/sh/hyflo/modules/foundation/reference/domain/model/Location.java` | Bind evidence to a stable point with insert-only latitude and longitude. |
+| Update | `src/main/java/dz/sh/hyflo/modules/foundation/reference/infrastructure/persistence/repository/LocationRepository.java` | Return one bounded scalar location and provenance projection. |
+| Update | `src/main/java/dz/sh/hyflo/modules/foundation/reference/application/service/LocationService.java` | Publish the Reference owner read contract with bounded IDs and normalized eligibility. |
+| Update | `src/main/java/dz/sh/hyflo/modules/engineering/assets/infrastructure/persistence/repository/FacilityRepository.java` | Include the scalar location link in the authorized facility projection. |
+| Update | `src/main/java/dz/sh/hyflo/modules/engineering/assets/application/service/FacilityNetworkReadService.java` | Carry the scalar link in the Assets owner read record. |
+| Update | `src/main/java/dz/sh/hyflo/modules/engineering/topology/application/service/NetworkReadService.java` | Enrich the final authorized asset page and eligible detail. |
+| Update | `src/main/java/dz/sh/hyflo/modules/engineering/topology/api/response/NetworkReadResponse.java` | Return explicit location DTO and null states. |
+| Update | `src/test/java/dz/sh/hyflo/IdentityAuthorizationIT.java` | Exercise fresh MySQL constraints and the existing real HTTP Network journey with located and unknown fixtures. |
+| Update | `docs/ARCHITECTURE.md` | Register the physical table and the narrow Reference-to-Topology owner read. |
+
+Zero deletions. Implementation commit message `feat(topology): expose scoped facility locations with horizontal provenance`.
+
+### Acceptance and handoff
+
+1. Start with a fresh MySQL test schema. Verify the new table, nullability, unique location binding and named FK, and prove duplicate and dangling provenance are rejected. Round-trip a located station with explicit EPSG:4326 and source, a terminal with a valid pair and no provenance, and a facility with no usable pair. Preserve unknown behavior for dangling or invalid fixture coordinates where the schema permits those inputs. Verify incomplete or unsupported provenance cannot produce verified placement.
+2. Through authenticated Network HTTP, verify the list and detail use the same asset IDs, type codes and location shapes. Check the explicit CRS null for recorded-only placement, the explicit location null for unusable pairs, and absence of internal location ID and source reference. Exercise case-sensitive code handling where applicable and validate the response through the runtime mapper and generated OpenAPI, recording any generic success schema.
+3. Preserve anonymous denial, missing and revoked permission, protected existence equivalence, foreign owner/scope, nonmembership and lifecycle exclusions. Test empty scope, unchanged search and stable paging beyond 50 assets. Verify the Reference projection is limited to distinct IDs on the returned page or eligible detail. Preserve graph, Overview and pipeline geometry regressions, including the absence of an inferred product field.
+4. Require exact implementation-SHA HyFloAPI Build success for unit/package, the applicable fresh MySQL integration suite and aggregate verification. Pin the accepted API commit before selecting the WEB envelope. R07.3.5 can use the synthetic explicit-reference fixture for verified placement, the known inspector ID for navigation, no marker for missing placement, and neutral style for unknown pipeline product. Coordinate qualification for industrial use remains outside this development scope.
