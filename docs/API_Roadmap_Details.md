@@ -372,3 +372,34 @@ Zero deletions. Implementation commit message `feat(topology): expose scoped fac
 2. Through authenticated Network HTTP, verify the list and detail use the same asset IDs, type codes and location shapes. Check the explicit CRS null for recorded-only placement, the explicit location null for unusable pairs, and absence of internal location ID and source reference. Exercise case-sensitive code handling where applicable and validate the response through the runtime mapper and generated OpenAPI, recording any generic success schema.
 3. Preserve anonymous denial, missing and revoked permission, protected existence equivalence, foreign owner/scope, nonmembership and lifecycle exclusions. Test empty scope, unchanged search and stable paging beyond 50 assets. Verify the Reference projection is limited to distinct IDs on the returned page or eligible detail. Preserve graph, Overview and pipeline geometry regressions, including the absence of an inferred product field.
 4. Require exact implementation-SHA HyFloAPI Build success for unit/package, the applicable fresh MySQL integration suite and aggregate verification. Pin the accepted API commit before selecting the WEB envelope. R07.3.5 can use the synthetic explicit-reference fixture for verified placement, the known inspector ID for navigation, no marker for missing placement, and neutral style for unknown pipeline product. Coordinate qualification for industrial use remains outside this development scope.
+
+## R07.3.4 — Expose recorded facility coordinates for map display
+
+**Owner scope revision, 2026-12-07.** This envelope supersedes the previous R07.3.4 implementation envelope and its schema approval gate. The owner limited this increment to displaying pipelines and assets. The facility-location read uses existing records and requires zero schema changes. The location provenance table, source and per-location CRS fields, and proposed insert-only change are withdrawn from this increment. The [assessment](R07_3_4_GIS_METADATA_CONTRACT.md) remains evidence for the current reads. Its earlier provenance requirement for markers is superseded by this owner decision. [Build #211](https://github.com/CHOUABBIA-AMINE/HyFloAPI/actions/runs/47784642490) passed on the previous API registration `de8e94a048c2dd9b0dadfb8eef70095a0083eaf2`. [HyFloWEB Build #45](https://github.com/CHOUABBIA-AMINE/HyFloWEB/actions/runs/47780274506) passed at `6862e295b2589b37e64d8a07634e2d03c3c0942a`. A subsequent owner `Next` selects the API implementation after the documentation checks on both revised roadmap heads pass.
+
+### Contract and handoff
+
+- Reuse the existing session-protected `GET /hyflo/api/v1/network/assets?scopeId=…` and `GET /hyflo/api/v1/network/assets/{assetId}?scopeId=…`. Preserve their IDs, owner-issued facility classifications, search, cursor, 50-item page, lifecycle filters, revision context, no-store and protected denial semantics.
+- Add one nullable `location` object to the existing Network asset DTO. It contains only numeric `latitudeDeg` and `longitudeDeg` from the existing Reference Location linked by Assets. Return explicit `location: null` for a missing or unresolved link, an incomplete pair, a nonfinite value, or a latitude outside −90 to 90 or longitude outside −180 to 180 degrees. An asset without a usable pair remains available in the inspector and list.
+- Topology authorizes the read and resolves the final eligible page or asset before requesting coordinates. Reference supplies one bounded scalar projection for up to 50 distinct positive IDs. Skip an empty lookup. Keep internal Location IDs out of the wire response and leave graph and pipeline reads independent of the lookup. Preserve the current read-only, repeatable-read transaction.
+- Use WGS 84 degree pairs as the map display convention for this increment. R07.3.5 renders an authorized station or terminal marker when the recorded pair can be projected on the map. Marker selection opens the existing protected asset inspector. This convention supports display of recorded positions and makes no claim about their survey accuracy. Preserve the accepted pipeline-map preview behavior and neutral styling when product is unknown.
+
+### Exact implementation allowlist
+
+| Operation | Exact path | Responsibility |
+|---|---|---|
+| Update | `src/main/java/dz/sh/hyflo/modules/foundation/reference/infrastructure/persistence/repository/LocationRepository.java` | Read existing latitude and longitude through a bounded scalar projection. |
+| Update | `src/main/java/dz/sh/hyflo/modules/foundation/reference/application/service/LocationService.java` | Publish the Reference read contract and filter unusable pairs. |
+| Update | `src/main/java/dz/sh/hyflo/modules/engineering/assets/infrastructure/persistence/repository/FacilityRepository.java` | Carry the scalar location link in the existing eligible facility projection. |
+| Update | `src/main/java/dz/sh/hyflo/modules/engineering/assets/application/service/FacilityNetworkReadService.java` | Pass the location link through the Assets owner read record. |
+| Update | `src/main/java/dz/sh/hyflo/modules/engineering/topology/application/service/NetworkReadService.java` | Enrich the final page and authorized detail. |
+| Update | `src/main/java/dz/sh/hyflo/modules/engineering/topology/api/response/NetworkReadResponse.java` | Map the nullable degree pair into the existing asset DTO. |
+| Update | `src/test/java/dz/sh/hyflo/IdentityAuthorizationIT.java` | Exercise located and unknown facilities through the existing real HTTP and fresh MySQL Network scenario. |
+
+Zero creates and deletes. Implementation commit message `feat(topology): expose recorded locations for scoped Network assets`.
+
+### Acceptance
+
+1. On fresh disposable MySQL, a synthetic station and terminal with valid recorded pairs return the same existing IDs, type codes and locations in the list and matching detail. Exercise absent and unresolved location links and invalid coordinates with synthetic fixtures where supported. Unknown coordinates remain null and the asset remains inspectable. Confirm the wire shape carries a coordinate pair only.
+2. Verify anonymous denial, missing permission, protected nonexistence equivalence, foreign owner or scope, and existing lifecycle and membership exclusions. Preserve no-store and empty scope, stable paging and search behavior. Verify location lookups are bounded to the authorized returned page or detail. Preserve graph and existing pipeline geometry behavior.
+3. Require exact implementation-SHA `HyFloAPI Build` success with unit/package, applicable MySQL integration and aggregate verification. Pin the accepted API SHA for the R07.3.5 browser work, which exercises a station and terminal marker, inspector selection, absence of a marker for missing or unprojectable coordinates, and clearing on scope change.

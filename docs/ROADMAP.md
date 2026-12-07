@@ -5933,3 +5933,7 @@ Status: IN PROGRESS for registration. Owner `approved next` selected the [R07.3.
 ### R07.3.4 — GIS metadata contract disposition and implementation envelope - 2026-12-07
 
 Status: IN PROGRESS. Owner `Next` selected the contract disposition after [Build #210](https://github.com/CHOUABBIA-AMINE/HyFloAPI/actions/runs/47783546948) passed on [the assessment](R07_3_4_GIS_METADATA_CONTRACT.md). Reuse protected inspector IDs and classification and retain unknown pipeline product. The [implementation envelope](API_Roadmap_Details.md#r0734--implement-protected-facility-location-and-reference) registers one additive facility-location read with Reference-owned horizontal provenance. Execute only after this documentation check passes and the owner explicitly approves the registered Reference schema scope. R07.3.4 stays open pending implementation evidence and acceptance.
+
+### R07.3.4 — Simplified facility map display scope - 2026-12-07
+
+Status: IN PROGRESS. The owner narrowed this increment to displaying pipelines and assets. The [revised implementation envelope](API_Roadmap_Details.md#r0734--expose-recorded-facility-coordinates-for-map-display) supersedes the proposed provenance schema and approval gate. Expose existing recorded facility coordinates as a nullable pair using the existing protected asset reads. Use WGS 84 as the map display convention. The existing schema and Location write semantics remain unchanged. A subsequent owner `Next` selects the implementation after both revised roadmap documentation checks pass.
