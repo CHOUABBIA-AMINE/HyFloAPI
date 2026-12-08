@@ -6062,3 +6062,8 @@ The owner approved publication of the rewritten [Phase 1 Geographic Network Map]
 ### P1-01 — Full-area company map contract review — 2026-12-08
 
 Owner Next selected the [P1-01 scope and contract review](API_Roadmap_Details.md#p1-01--full-area-company-map-contract-review). The existing company Network reads require global detail authority and carry fields beyond the shared map. The direction is a narrow own-company projection with live authorization and a server-enforced shared field allowlist. After documentation CI, a separate owner selection registers the exact API implementation envelope.
+
+
+### P1-01 — API company map envelope — 2026-12-08
+
+Owner Next selected the [exact API implementation envelope](API_Roadmap_Details.md#p1-01--api-implementation-envelope--2026-12-08) after [HyFloAPI #247](https://github.com/CHOUABBIA-AMINE/HyFloAPI/actions/runs/48156160773) and [HyFloWEB #109](https://github.com/CHOUABBIA-AMINE/HyFloWEB/actions/runs/48156155569) passed. It defines own-company session resolution, an explicit feature publication policy, three no-store reads, and the shared field allowlist. P1-01 remains planned at delivery level. After documentation CI, the next owner Next selects the bounded API implementation. The WEB implementation envelope follows API development acceptance and pinning.
