@@ -191,25 +191,28 @@ public class UserAdministrationController {
     @GetMapping("/{userId}/role-grants")
     public ResponseEntity<?> listRoleGrants(@AuthenticationPrincipal CurrentIdentity principal,
             @RequestParam(name = "companyId", required = false) String company, @PathVariable("userId") String userId,
+            @RequestParam(name = "pipelineSystemId", required = false) String systemId,
             @RequestParam(name = "afterId", defaultValue = "0") String afterId) {
         return execute(HttpStatus.OK, correlation -> accounts.listRoleGrants(principal, positive(company),
-                positive(userId), identifier(afterId)).stream().map(UserAdministrationController::grantResponse).toList(), false);
+                positive(userId), identifier(afterId), systemId == null ? null : positive(systemId)).stream().map(UserAdministrationController::grantResponse).toList(), false);
     }
 
     @PostMapping(path = "/{userId}/role-grants", consumes = MediaType.APPLICATION_JSON_VALUE)
     public ResponseEntity<?> assignRoleGrant(@AuthenticationPrincipal CurrentIdentity principal,
             @RequestParam(name = "companyId", required = false) String company, @PathVariable("userId") String userId,
+            @RequestParam(name = "pipelineSystemId", required = false) String systemId,
             @Valid @RequestBody AssignUserRoleGrantRequest request) {
         return execute(HttpStatus.CREATED, correlation -> grantResponse(accounts.assignRoleGrant(principal,
-                positive(company), positive(userId), request.roleId(), request.validTo(), request.reason())), false);
+                positive(company), positive(userId), request.roleId(), request.validTo(), request.reason(), systemId == null ? null : positive(systemId))), false);
     }
 
     @PostMapping("/{userId}/role-grants/{grantId}/revoke")
     public ResponseEntity<?> revokeRoleGrant(@AuthenticationPrincipal CurrentIdentity principal,
             @RequestParam(name = "companyId", required = false) String company, @PathVariable("userId") String userId,
+            @RequestParam(name = "pipelineSystemId", required = false) String systemId,
             @PathVariable("grantId") String grantId) {
         return execute(HttpStatus.NO_CONTENT, correlation -> {
-            accounts.revokeRoleGrant(principal, positive(company), positive(userId), positive(grantId));
+            accounts.revokeRoleGrant(principal, positive(company), positive(userId), positive(grantId), systemId == null ? null : positive(systemId));
             return null;
         }, false);
     }
@@ -291,7 +294,7 @@ public class UserAdministrationController {
     private static UserRoleGrantResponse grantResponse(UserAdministrationService.Grant grant) {
         return new UserRoleGrantResponse(grant.id(), grant.userId(), grant.roleId(), grant.roleCode(),
                 grant.companyId(), grant.scopeType(), grant.validFrom(), grant.validTo(), grant.revokedAt(),
-                grant.reason(), grant.grantedBy(), grant.revokedBy());
+                grant.reason(), grant.grantedBy(), grant.revokedBy(), grant.pipelineSystemId());
     }
 
     private ResponseEntity<?> transition(CurrentIdentity principal, String company, String userId, String operation,

@@ -669,11 +669,12 @@ class IdentityBootstrapIT {
         assertSafe(send(port, endpoint + "/unregistered", requestBody, access), 403);
         assertThat(count("T_10_01_22")).isZero();
 
+        assertGlobalReadDefinitionsUnassigned();
         var initial = send(port, endpoint, requestBody, access);
         assertSafe(initial, 200);
         String manifestId = JsonPath.read(initial.body(), "$.manifestId");
         String digest = JsonPath.read(initial.body(), "$.manifestDigest");
-        assertThat(manifestId).isEqualTo("hyflo-identity-capabilities-v11");
+        assertThat(manifestId).isEqualTo("hyflo-identity-capabilities-v12");
         assertThat(digest).matches("[0-9a-f]{64}");
         assertInserted(initial, List.of(), List.of(), List.of());
         var repeat = send(port, endpoint, requestBody, access);
@@ -693,6 +694,8 @@ class IdentityBootstrapIT {
         removeDefinition("credential.initialize");
         removeDefinition("identity-catalog.read");
         removeDefinition("user.read");
+        removeDefinition("network.global-read");
+        removeDefinition("overview-inventory.global-read");
         jdbc.update("DELETE FROM T_10_01_05 WHERE F_01='initialize'");
         jdbc.update("DELETE FROM T_10_01_06 WHERE F_01='identity-catalog'");
         long linksBefore = count("T_10_01_14");
@@ -701,7 +704,8 @@ class IdentityBootstrapIT {
         var repaired = send(port, endpoint, requestBody, access);
         assertSafe(repaired, 200);
         assertInserted(repaired, List.of("initialize"), List.of("identity-catalog"),
-                List.of("credential.initialize", "identity-catalog.read", "user.read"));
+                List.of("credential.initialize", "identity-catalog.read", "network.global-read", "overview-inventory.global-read", "user.read"));
+        assertGlobalReadDefinitionsUnassigned();
         assertThat((String) JsonPath.read(repaired.body(), "$.manifestDigest")).isEqualTo(digest);
         assertThat(jdbc.queryForObject("SELECT F_03 FROM T_10_01_09 WHERE F_01='user.read'", Long.class)).isEqualTo(readAction);
         assertThat(jdbc.queryForObject("SELECT F_04 FROM T_10_01_09 WHERE F_01='user.read'", Long.class)).isEqualTo(userResource);
@@ -827,12 +831,19 @@ class IdentityBootstrapIT {
             assertThat(events.getFirst().getInsertedPermissionCodes()).isEmpty();
             assertThat(events.get(2).getInsertedActionCodes()).isEqualTo("initialize");
             assertThat(events.get(2).getInsertedResourceTypeCodes()).isEqualTo("identity-catalog");
-            assertThat(events.get(2).getInsertedPermissionCodes()).isEqualTo("credential.initialize\nidentity-catalog.read\nuser.read");
+            assertThat(events.get(2).getInsertedPermissionCodes()).isEqualTo("credential.initialize\nidentity-catalog.read\nnetwork.global-read\noverview-inventory.global-read\nuser.read");
             assertThat(events.stream().map(CapabilityReconciliationEvent::getCorrelationId).distinct().count()).isEqualTo(6L);
         });
-        assertThat(count("T_10_01_09")).isEqualTo(49L); // forty-eight supported, one unrelated synthetic definition
+        assertThat(count("T_10_01_09")).isEqualTo(51L); // fifty supported, one unrelated synthetic definition
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM T_10_01_09", Long.class)).isEqualTo(
                 jdbc.queryForObject("SELECT COUNT(DISTINCT F_03,F_04) FROM T_10_01_09", Long.class));
+    }
+
+    private void assertGlobalReadDefinitionsUnassigned() {
+        assertThat(jdbc.queryForList("SELECT F_01 FROM T_10_01_09 WHERE F_01 IN ('network.global-read','overview-inventory.global-read') ORDER BY F_01", String.class))
+                .containsExactly("network.global-read", "overview-inventory.global-read");
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM T_10_01_14 rp JOIN T_10_01_09 p ON p.F_00=rp.F_02 "
+                + "WHERE p.F_01 IN ('network.global-read','overview-inventory.global-read')", Long.class)).isZero();
     }
 
     private long permissionId(String code) {
@@ -916,7 +927,14 @@ class IdentityBootstrapIT {
             assertThat(entry.get("supported")).isEqualTo(true);
             assertThat(entry.get("platformPermission")).isEqualTo(false);
         });
-        assertThat(definitions).hasSize(48).allSatisfy(entry -> {
+        for (String code : List.of("network.global-read", "overview-inventory.global-read")) {
+            assertThat(definitions).anySatisfy(entry -> {
+                assertThat(entry.get("code")).isEqualTo(code);
+                assertThat(entry.get("supported")).isEqualTo(true);
+                assertThat(entry.get("platformPermission")).isEqualTo(false);
+            });
+        }
+        assertThat(definitions).hasSize(50).allSatisfy(entry -> {
             assertThat(entry).containsOnlyKeys("id", "code", "displayName", "actionCode", "resourceTypeCode",
                     "platformPermission", "supported");
             assertThat(entry.get("supported")).isEqualTo(true);
@@ -956,7 +974,7 @@ class IdentityBootstrapIT {
         var tail = send(port, catalog + "?afterId=" + ids.getLast(), null, access);
         assertSafe(tail, 200);
         List<Number> tailIds = JsonPath.read(tail.body(), "$[*].id");
-        assertThat(tailIds).hasSize(51);
+        assertThat(tailIds).hasSize(53);
         assertThat(tailIds.stream().map(Number::longValue).toList()).isSorted()
                 .allSatisfy(id -> assertThat(id).isGreaterThan(ids.getLast().longValue()));
         assertThat(send(port, catalog + "?afterId=" + tailIds.getLast(), null, access).body()).isEqualTo("[]");

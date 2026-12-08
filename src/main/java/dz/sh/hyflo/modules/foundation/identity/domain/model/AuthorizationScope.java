@@ -36,6 +36,7 @@ public class AuthorizationScope {
     public static final String GLOBAL = "GLOBAL";
     public static final String REGION = "REGION";
     public static final String PIPELINE = "PIPELINE";
+    public static final String PIPELINE_SYSTEM = "PIPELINE_SYSTEM";
     public static final String INFRASTRUCTURE = "INFRASTRUCTURE";
 
     @Column(name = "F_05", length = 16, nullable = false, updatable = false)
@@ -68,6 +69,10 @@ public class AuthorizationScope {
 
     public static AuthorizationScope pipeline(long organizationUnitId, long pipelineId) {
         return new AuthorizationScope(PIPELINE, organizationUnitId, pipelineId);
+    }
+
+    public static AuthorizationScope pipelineSystem(long organizationUnitId, long systemId) {
+        return new AuthorizationScope(PIPELINE_SYSTEM, organizationUnitId, systemId);
     }
 
     public static AuthorizationScope infrastructure(long organizationUnitId, long infrastructureId) {

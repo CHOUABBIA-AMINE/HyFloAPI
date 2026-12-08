@@ -38,6 +38,11 @@ public interface PipelineSystemRepository extends Repository<PipelineSystem, Lon
     List<PipelineSystem> findOperatingScopes(@Param("ownerIds") Set<Long> ownerIds,
             @Param("date") LocalDate date, @Param("afterId") long afterId, Pageable page);
 
+    @Query("select s from PipelineSystem s where s.ownerOrganizationUnitId in :ownerIds and s.id in :systemIds "
+            + "and (s.retirementDate is null or s.retirementDate > :date) and s.id > :afterId order by s.id")
+    List<PipelineSystem> findRestrictedOperatingScopes(@Param("ownerIds") Set<Long> ownerIds,
+            @Param("systemIds") Set<Long> systemIds, @Param("date") LocalDate date, @Param("afterId") long afterId, Pageable page);
+
     @Query("select s from PipelineSystem s where s.ownerOrganizationUnitId in :ownerIds "
             + "and (s.retirementDate is null or s.retirementDate > :date) and s.id = :systemId")
     Optional<PipelineSystem> findOperatingScope(@Param("ownerIds") Set<Long> ownerIds,

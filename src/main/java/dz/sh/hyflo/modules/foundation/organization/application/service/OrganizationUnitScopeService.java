@@ -81,6 +81,15 @@ public class OrganizationUnitScopeService {
                         && (unit.getValidTo() == null || effectiveDate.isBefore(unit.getValidTo())))
                 .isPresent();
     }
+    /** Called only after Identity grants company discovery. */
+    @Transactional(readOnly = true, propagation = Propagation.MANDATORY)
+    public java.util.Optional<String> eligibleCompanyLabel(long companyId, LocalDate date) {
+        if (!isEligibleCompanyUnit(companyId, date)) return java.util.Optional.empty();
+        return organizationUnits.findForEligibility(companyId).map(unit ->
+                java.util.stream.Stream.of(unit.getNameEn(), unit.getNameFr(), unit.getNameAr())
+                        .filter(name -> name != null && !name.isBlank()).findFirst().orElse(unit.getCode()));
+    }
+
     /** Company boundary already authorized by Identity. Invalid unit branches contribute no owner IDs. */
     @Transactional(readOnly = true, propagation = Propagation.MANDATORY)
     public Set<Long> eligibleOperatingOwnerIds(long companyId, LocalDate date) {

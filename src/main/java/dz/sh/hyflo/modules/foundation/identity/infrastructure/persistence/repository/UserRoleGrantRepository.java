@@ -36,6 +36,18 @@ public interface UserRoleGrantRepository extends Repository<UserRoleGrant, Long>
             + "and (g.validTo is null or g.validTo > :now) and (g.revokedAt is null or g.revokedAt > :now)")
     List<Long> findCompanyScopeIds(@Param("userId") long userId, @Param("now") java.time.Instant now);
 
+    @Query("select g from UserRoleGrant g join fetch g.role join fetch g.user where g.user.id = :userId "
+            + "and g.authorizationScope.scopeType = 'PIPELINE_SYSTEM' and g.validFrom <= :now "
+            + "and g.validTo > :now and (g.revokedAt is null or g.revokedAt > :now)")
+    List<UserRoleGrant> findSystemCandidates(@Param("userId") long userId, @Param("now") java.time.Instant now);
+
+    @Query("select g from UserRoleGrant g join fetch g.role join fetch g.user "
+            + "where g.user.id = :userId and g.authorizationScope.organizationUnitId = :companyId "
+            + "and g.authorizationScope.scopeType = 'PIPELINE_SYSTEM' and g.authorizationScope.scopeReferenceId = :systemId "
+            + "and g.user.owningOrganizationUnitId = :companyId and g.id > :afterId order by g.id")
+    List<UserRoleGrant> findSystemPage(@Param("userId") long userId, @Param("companyId") long companyId,
+            @Param("systemId") long systemId, @Param("afterId") long afterId, org.springframework.data.domain.Pageable page);
+
     @Query("select g from UserRoleGrant g join fetch g.role where g.user.id = :userId "
             + "and (g.validTo is null or g.validTo > :now) and (g.revokedAt is null or g.revokedAt > :now) order by g.id")
     List<UserRoleGrant> findNonEndedForAccount(@Param("userId") long userId, @Param("now") java.time.Instant now,

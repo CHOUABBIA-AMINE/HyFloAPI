@@ -64,8 +64,7 @@ public class OverviewInventoryService {
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public Inventory inventory(CurrentIdentity principal, String scopeId) {
         LocalDate date = LocalDate.now(ZoneOffset.UTC);
-        var scope = scopes.requireScope(principal, scopeId);
-        authorization.requireCompanyPermission(principal, scope.companyId(), CapabilityManifest.OVERVIEW_INVENTORY_READ);
+        var scope = scopes.requireScope(principal, scopeId, CapabilityManifest.OVERVIEW_INVENTORY_READ);
         Set<Long> owners = organization.eligibleOperatingOwnerIds(scope.companyId(), date);
         if (owners.isEmpty()) {
             throw new AccessDeniedException("Access denied");

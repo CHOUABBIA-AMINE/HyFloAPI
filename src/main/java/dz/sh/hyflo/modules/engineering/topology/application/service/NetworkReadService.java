@@ -216,8 +216,7 @@ public class NetworkReadService {
     }
 
     private ScopeRead authorize(CurrentIdentity principal, String scopeId) {
-        var scope = scopes.requireScope(principal, scopeId);
-        authorization.requireCompanyPermission(principal, scope.companyId(), CapabilityManifest.NETWORK_READ);
+        var scope = scopes.requireScope(principal, scopeId, CapabilityManifest.NETWORK_READ);
         Instant now = Instant.now();
         LocalDate date = LocalDate.ofInstant(now, ZoneOffset.UTC);
         var owners = organization.eligibleOperatingOwnerIds(scope.companyId(), date);

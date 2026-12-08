@@ -46,6 +46,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class UserAdministrationService {
     private final EffectiveAuthorizationService authorization;
+    private final OperatingScopeQueryService operatingScopes;
     private final UserRepository users;
     private final LoginSessionRepository sessions;
     private final IdentityProviderRepository providers;
@@ -69,8 +70,10 @@ public class UserAdministrationService {
             UserTypeRepository types, LocalCredentialRepository credentials, UserLifecycleEventService events,
             IdentityPasswordEncoder encoder, EmployeeAssignmentService employeeAssignments,
             UserEmployeeAssociationEventService employeeEvents, PlatformRoleGrantRepository platformGrants,
-            PlatformAuthorizationService platformAuthorization, PlatformRoleGrantService platformGrantService) {
+            PlatformAuthorizationService platformAuthorization, PlatformRoleGrantService platformGrantService,
+            OperatingScopeQueryService operatingScopes) {
         this.authorization = authorization;
+        this.operatingScopes = operatingScopes;
         this.users = users;
         this.sessions = sessions;
         this.providers = providers;
@@ -514,9 +517,21 @@ public class UserAdministrationService {
 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public List<Grant> listRoleGrants(CurrentIdentity principal, long companyId, long userId, long afterId) {
+        return listRoleGrants(principal, companyId, userId, afterId, null);
+    }
+
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    public List<Grant> listRoleGrants(CurrentIdentity principal, long companyId, long userId, long afterId, Long systemId) {
         authorization.requireCompanyPermission(principal, companyId, "user-role-grant.read");
-        return grants.findGlobalPage(userId, companyId, afterId, PageRequest.of(0, 100)).stream()
-                .filter(grant -> globalCompany(grant, companyId) && grant.getUser().getId() == userId
+        if (systemId != null) {
+            requireRestrictedTarget(users.findOwned(userId, companyId).orElseThrow(UserAdministrationService::denied),
+                    companyId, systemId);
+        }
+        var page = PageRequest.of(0, 100);
+        var rows = systemId == null ? grants.findGlobalPage(userId, companyId, afterId, page)
+                : grants.findSystemPage(userId, companyId, systemId, afterId, page);
+        return rows.stream()
+                .filter(grant -> selectedCompany(grant, companyId, systemId) && grant.getUser().getId() == userId
                         && !"hyflo-bootstrap".equals(grant.getUser().getUsername()))
                 .map(UserAdministrationService::grantProjection).toList();
     }
@@ -524,9 +539,16 @@ public class UserAdministrationService {
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public Grant assignRoleGrant(CurrentIdentity principal, long companyId, long userId, long roleId,
             String validTo, String reason) {
+        return assignRoleGrant(principal, companyId, userId, roleId, validTo, reason, null);
+    }
+
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    public Grant assignRoleGrant(CurrentIdentity principal, long companyId, long userId, long roleId,
+            String validTo, String reason, Long systemId) {
         String permission = "user-role-grant.assign";
         User actor = lockAuthority(principal, companyId, permission);
         User target = lockGrantTarget(actor, userId);
+        if (systemId != null) requireRestrictedTarget(target, companyId, systemId);
         if (!IdentityProvider.LOCAL_CODE.equals(target.getIdentityProvider().getCode())
                 || !target.getIdentityProvider().isEnabled()) throw denied();
         String targetStatus = target.getUserStatus().getCode();
@@ -537,7 +559,7 @@ public class UserAdministrationService {
             throw new IllegalArgumentException("Invalid grant input");
         }
 
-        // The actor's existing exact-role authority supplies the role; no unscoped catalog lookup.
+        // Preserve exact-role delegation: only the actor's own current GLOBAL grant supplies authority.
         var sourceGrants = grants.findCompanyCandidatesForWrite(actor.getId(), companyId);
         var source = sourceGrants.stream()
                 .filter(g -> g.getUser().getId() == principal.userId())
@@ -547,13 +569,15 @@ public class UserAdministrationService {
         Role role = source.getRole();
         var links = permissions.findForRolesForWrite(Set.of(roleId));
         if (links.isEmpty() || links.stream().anyMatch(link -> link.getRole().getId() != roleId
-                || !EffectiveAuthorizationService.validCompanyPermission(link.getPermission()))) throw denied();
+                || !EffectiveAuthorizationService.validCompanyPermission(link.getPermission())
+                || (systemId != null && !EffectiveAuthorizationService.systemPermission(link.getPermission().getCode())))) throw denied();
         if (target.getOwningOrganizationUnitId() != companyId && links.stream()
                 .anyMatch(link -> !FOREIGN_DELEGABLE.contains(link.getPermission().getCode()))) throw denied();
 
         // Every writer serializes on the recipient User before checking for interval overlap.
         var targetGrants = grants.findCompanyCandidatesForWrite(userId, companyId);
         actor = lockAuthority(principal, companyId, permission);
+        if (systemId != null) requireRestrictedTarget(target, companyId, systemId);
         Instant now = Instant.now().truncatedTo(ChronoUnit.MICROS);
         if (!end.isAfter(now)) throw new IllegalArgumentException("Grant expiry must be in the future");
         long actorId = actor.getId();
@@ -561,27 +585,39 @@ public class UserAdministrationService {
                 && g.getRole().getId() == roleId && EffectiveAuthorizationService.matchesCompany(g, companyId, now)
                 && g.coversInterval(now, end))) throw denied();
         if (targetGrants.stream().anyMatch(g -> g.getUser().getId() == userId && g.getRole().getId() == roleId
-                && globalCompany(g, companyId) && g.overlapsInterval(now, end))) throw rejected();
+                && selectedCompany(g, companyId, systemId) && g.overlapsInterval(now, end))) throw rejected();
 
-        return grantProjection(grants.save(new UserRoleGrant(target, role, AuthorizationScope.global(companyId),
-                reason, now, end, actor)));
+        var scope = systemId == null ? AuthorizationScope.global(companyId) : AuthorizationScope.pipelineSystem(companyId, systemId);
+        return grantProjection(grants.save(new UserRoleGrant(target, role, scope, reason, now, end, actor)));
     }
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public void revokeRoleGrant(CurrentIdentity principal, long companyId, long userId, long grantId) {
+        revokeRoleGrant(principal, companyId, userId, grantId, null);
+    }
+
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    public void revokeRoleGrant(CurrentIdentity principal, long companyId, long userId, long grantId, Long systemId) {
         String permission = "user-role-grant.revoke";
         User actor = lockAuthority(principal, companyId, permission);
-        lockGrantTarget(actor, userId);
+        User target = lockGrantTarget(actor, userId);
+        if (systemId != null) requireRestrictedTarget(target, companyId, systemId);
         UserRoleGrant grant = grants.findSelectedForUpdate(grantId, userId, companyId)
                 .orElseThrow(UserAdministrationService::denied);
-        if (grant.getUser().getId() != userId || !globalCompany(grant, companyId)
+        if (grant.getUser().getId() != userId || !selectedCompany(grant, companyId, systemId)
                 || "hyflo-bootstrap".equals(grant.getGrantedBy().getUsername())) throw denied();
         actor = lockAuthority(principal, companyId, permission);
+        if (systemId != null) requireRestrictedTarget(target, companyId, systemId);
         Instant now = Instant.now().truncatedTo(ChronoUnit.MICROS);
         if (grant.getRevokedAt() != null || (grant.getValidTo() != null && !now.isBefore(grant.getValidTo()))) {
             throw rejected();
         }
         grant.revoke(now, actor);
+    }
+
+    private void requireRestrictedTarget(User target, long companyId, long systemId) {
+        if (target.getOwningOrganizationUnitId() != companyId) throw denied();
+        operatingScopes.requireGrantSystem(companyId, systemId);
     }
 
     private User lockGrantTarget(User actor, long userId) {
@@ -611,10 +647,10 @@ public class UserAdministrationService {
         }
     }
 
-    private static boolean globalCompany(UserRoleGrant grant, long companyId) {
+    private static boolean selectedCompany(UserRoleGrant grant, long companyId, Long systemId) {
         AuthorizationScope scope = grant.getAuthorizationScope();
-        return scope != null && AuthorizationScope.GLOBAL.equals(scope.getScopeType())
-                && scope.getOrganizationUnitId() == companyId && scope.getScopeReferenceId() == null
+        return scope != null && (systemId == null ? AuthorizationScope.GLOBAL : AuthorizationScope.PIPELINE_SYSTEM).equals(scope.getScopeType())
+                && scope.getOrganizationUnitId() == companyId && java.util.Objects.equals(scope.getScopeReferenceId(), systemId)
                 && !grant.getRole().isPlatformRole();
     }
 
@@ -622,11 +658,12 @@ public class UserAdministrationService {
         return new Grant(grant.getId(), grant.getUser().getId(), grant.getRole().getId(), grant.getRole().getCode(),
                 grant.getAuthorizationScope().getOrganizationUnitId(), grant.getAuthorizationScope().getScopeType(),
                 grant.getValidFrom(), grant.getValidTo(), grant.getRevokedAt(), grant.getReason(),
-                grant.getGrantedBy().getId(), grant.getRevokedBy() == null ? null : grant.getRevokedBy().getId());
+                grant.getGrantedBy().getId(), grant.getRevokedBy() == null ? null : grant.getRevokedBy().getId(),
+                grant.getAuthorizationScope().getScopeReferenceId() == null ? null : grant.getAuthorizationScope().getScopeReferenceId().toString());
     }
 
     public record Grant(long id, long userId, long roleId, String roleCode, long companyId, String scopeType,
-            Instant validFrom, Instant validTo, Instant revokedAt, String reason, long grantedBy, Long revokedBy) {}
+            Instant validFrom, Instant validTo, Instant revokedAt, String reason, long grantedBy, Long revokedBy, String pipelineSystemId) {}
 
     private void revokeSessions(long userId, Instant now) {
         for (LoginSession session : sessions.findUnrevokedForUpdate(userId)) {

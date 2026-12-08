@@ -56,22 +56,90 @@ public class OperatingScopeQueryService {
     public Page list(CurrentIdentity principal, long afterId) {
         Instant now = Instant.now();
         var owners = authorizedOwners(principal, now);
-        var systems = topology.listForOwners(owners.keySet(), date(now), afterId, PAGE_SIZE + 1);
-        var items = systems.stream().limit(PAGE_SIZE)
-                .map(system -> new Item(PREFIX + system.id(), system.label()))
-                .toList();
-        String next = systems.size() > PAGE_SIZE ? Long.toString(systems.get(PAGE_SIZE - 1).id()) : null;
+        var systems = new java.util.TreeMap<Long, SystemScope>();
+        topology.listForOwners(owners.keySet(), date(now), afterId, PAGE_SIZE + 1)
+                .forEach(system -> systems.put(system.id(), system));
+        var restricted = new HashMap<Long, Set<Long>>();
+        for (var scope : authorization.restrictedSystems(principal, now)) {
+            if (scope.systemId() > afterId)
+                restricted.computeIfAbsent(scope.companyId(), key -> new java.util.HashSet<>()).add(scope.systemId());
+        }
+        for (var entry : restricted.entrySet()) {
+            var eligible = organization.eligibleOperatingOwnerIds(entry.getKey(), date(now));
+            topology.listRestricted(eligible, entry.getValue(), date(now), afterId, PAGE_SIZE + 1)
+                    .forEach(system -> systems.put(system.id(), system));
+        }
+        var ordered = systems.values().stream().limit(PAGE_SIZE + 1).toList();
+        var items = ordered.stream().limit(PAGE_SIZE)
+                .map(system -> new Item(PREFIX + system.id(), system.label())).toList();
+        String next = ordered.size() > PAGE_SIZE ? Long.toString(ordered.get(PAGE_SIZE - 1).id()) : null;
         return new Page(items, next);
     }
 
-    /** Resolves a selection within the same authority model. Consumers also check their operation permission. */
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    public CompanyPage listCompanies(CurrentIdentity principal, long afterId) {
+        Instant now = Instant.now();
+        var items = new java.util.ArrayList<CompanyItem>();
+        for (long company : authorization.companiesWithPermission(principal, READ, now).stream().sorted().toList()) {
+            if (company <= afterId) continue;
+            var capabilities = authorization.companyCapabilities(principal, company, now);
+            if (!capabilities.any()) continue;
+            organization.eligibleCompanyLabel(company, date(now)).ifPresent(label ->
+                    items.add(new CompanyItem("company:" + company, label, capabilities.network(), capabilities.overviewInventory())));
+            if (items.size() > PAGE_SIZE) break;
+        }
+        String next = items.size() > PAGE_SIZE ? items.get(PAGE_SIZE - 1).scopeId().substring("company:".length()) : null;
+        return new CompanyPage(items.stream().limit(PAGE_SIZE).toList(), next);
+    }
+
+    /** Company read guard for the later aggregation stages. No system selector is accepted here. */
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    public long requireCompanyScope(CurrentIdentity principal, String scopeId, String permission) {
+        long company = selectorId(scopeId, "company:");
+        var capabilities = authorization.companyCapabilities(principal, company, Instant.now());
+        if (!(CapabilityManifest.NETWORK_READ.equals(permission) && capabilities.network()
+                || CapabilityManifest.OVERVIEW_INVENTORY_READ.equals(permission) && capabilities.overviewInventory()))
+            throw denied();
+        return company;
+    }
+
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public AuthorizedScope requireScope(CurrentIdentity principal, String scopeId) {
+        return resolveSystem(principal, scopeId, READ);
+    }
+
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    public AuthorizedScope requireScope(CurrentIdentity principal, String scopeId, String permission) {
+        if (!EffectiveAuthorizationService.systemPermission(permission)) throw denied();
+        return resolveSystem(principal, scopeId, permission);
+    }
+
+    private AuthorizedScope resolveSystem(CurrentIdentity principal, String scopeId, String permission) {
         Instant now = Instant.now();
-        var owners = authorizedOwners(principal, now);
-        long id = systemId(scopeId);
-        var system = topology.findForOwners(owners.keySet(), date(now), id).orElseThrow(OperatingScopeQueryService::denied);
-        return new AuthorizedScope(owners.get(system.ownerId()), system.id());
+        long id = selectorId(scopeId, PREFIX);
+        Set<Long> candidates = new java.util.TreeSet<>(authorization.companiesWithPermission(principal, READ, now));
+        authorization.restrictedSystems(principal, now).stream().filter(s -> s.systemId() == id)
+                .map(EffectiveAuthorizationService.RestrictedSystem::companyId).forEach(candidates::add);
+        AuthorizedScope result = null;
+        for (long company : candidates) {
+            var codes = authorization.systemCodes(principal, company, id, now);
+            if (!codes.contains(READ) || !codes.contains(permission)) continue;
+            var owners = organization.eligibleOperatingOwnerIds(company, date(now));
+            if (topology.findForOwners(owners, date(now), id).isPresent()) {
+                if (result != null) throw denied();
+                result = new AuthorizedScope(company, id);
+            }
+        }
+        if (result == null) throw denied();
+        return result;
+    }
+
+    /** Called after grant-administration actor authorization; rechecks owner and system eligibility. */
+    @Transactional(readOnly = true, propagation = org.springframework.transaction.annotation.Propagation.MANDATORY)
+    public void requireGrantSystem(long companyId, long systemId) {
+        LocalDate today = date(Instant.now());
+        if (topology.findForOwners(organization.eligibleOperatingOwnerIds(companyId, today), today, systemId).isEmpty())
+            throw denied();
     }
 
     private Map<Long, Long> authorizedOwners(CurrentIdentity principal, Instant now) {
@@ -89,9 +157,9 @@ public class OperatingScopeQueryService {
         return LocalDate.ofInstant(now, ZoneOffset.UTC);
     }
 
-    private static long systemId(String scopeId) {
-        if (scopeId == null || !scopeId.startsWith(PREFIX)) throw denied();
-        String id = scopeId.substring(PREFIX.length());
+    private static long selectorId(String scopeId, String prefix) {
+        if (scopeId == null || !scopeId.startsWith(prefix)) throw denied();
+        String id = scopeId.substring(prefix.length());
         if (!id.matches("[1-9][0-9]{0,18}")) throw denied();
         try {
             return Long.parseLong(id);
@@ -107,11 +175,14 @@ public class OperatingScopeQueryService {
     /** Topology owns the owner-filtered implementation of this read contract. */
     public interface ScopeDirectory {
         List<SystemScope> listForOwners(Set<Long> ownerIds, LocalDate date, long afterId, int limit);
+        List<SystemScope> listRestricted(Set<Long> ownerIds, Set<Long> systemIds, LocalDate date, long afterId, int limit);
         Optional<SystemScope> findForOwners(Set<Long> ownerIds, LocalDate date, long systemId);
     }
 
     public record SystemScope(long id, long ownerId, String label) {}
     public record Item(String scopeId, String label) {}
     public record Page(List<Item> items, String nextAfterId) {}
+    public record CompanyItem(String scopeId, String label, boolean network, boolean overviewInventory) {}
+    public record CompanyPage(List<CompanyItem> items, String nextAfterId) {}
     public record AuthorizedScope(long companyId, long pipelineSystemId) {}
 }

@@ -77,6 +77,26 @@ public class AuthorizationController {
         });
     }
 
+    @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "200",
+            content = @io.swagger.v3.oas.annotations.media.Content(schema = @io.swagger.v3.oas.annotations.media.Schema(
+                    implementation = OperatingScopePageResponse.CompanyPage.class)))
+    @GetMapping("/me/company-operating-scopes")
+    public ResponseEntity<?> ownCompanyOperatingScopes(@AuthenticationPrincipal CurrentIdentity principal,
+            @RequestParam(name = "afterId", required = false) String afterId) {
+        final long cursor;
+        try {
+            cursor = afterId == null ? 0 : parseCompany(afterId);
+        } catch (IllegalArgumentException invalid) {
+            return problem(HttpStatus.BAD_REQUEST);
+        }
+        return respond(() -> {
+            var page = operatingScopes.listCompanies(principal, cursor);
+            return new OperatingScopePageResponse.CompanyPage(page.items().stream().map(item ->
+                    new OperatingScopePageResponse.CompanyItem(item.scopeId(), item.label(), item.network(), item.overviewInventory()))
+                    .toList(), page.nextAfterId());
+        });
+    }
+
     @GetMapping("/me/permissions")
     public ResponseEntity<?> ownPermissions(@AuthenticationPrincipal CurrentIdentity principal,
             @RequestParam(name = "companyId", required = false) String companyId) {

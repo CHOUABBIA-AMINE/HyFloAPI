@@ -51,6 +51,13 @@ public class TopologyOperatingScopeService implements ScopeDirectory {
     }
 
     @Override
+    public List<SystemScope> listRestricted(Set<Long> ownerIds, Set<Long> systemIds, LocalDate date, long afterId, int limit) {
+        if (ownerIds.isEmpty() || systemIds.isEmpty()) return List.of();
+        return systems.findRestrictedOperatingScopes(ownerIds, systemIds, date, afterId, PageRequest.of(0, limit))
+                .stream().map(TopologyOperatingScopeService::scope).toList();
+    }
+
+    @Override
     public Optional<SystemScope> findForOwners(Set<Long> ownerIds, LocalDate date, long systemId) {
         if (ownerIds.isEmpty()) return Optional.empty();
         return systems.findOperatingScope(ownerIds, date, systemId).map(TopologyOperatingScopeService::scope);

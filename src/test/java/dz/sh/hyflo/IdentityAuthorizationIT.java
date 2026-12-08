@@ -336,6 +336,219 @@ class IdentityAuthorizationIT {
     }
 
     @Test
+    void discoversIndependentCompanyCapabilitiesAndEnforcesExactSystemGrants() throws Exception {
+        Companies c = createCompanies();
+        long adminId = bootstrap.initializeWithPlatform(c.first(), "authz-admin", "authz-admin@example.invalid",
+                PASSWORD, "synthetic-operator", "R074_PLATFORM", "Synthetic platform");
+        long observerId = createAccount(c.first());
+        long betaId = createAccount(c.second(), "authz-beta");
+        long platformId = createAccount(c.first(), "authz-platform");
+        Instant now = Instant.now().truncatedTo(java.time.temporal.ChronoUnit.SECONDS);
+        long[] fixture = new TransactionTemplate(transactions).execute(tx -> {
+            User admin = entityManager.find(User.class, adminId);
+            User observer = entityManager.find(User.class, observerId);
+            User beta = entityManager.find(User.class, betaId);
+            User platform = entityManager.find(User.class, platformId);
+            var scope = permission("operating-scope.read");
+            var net = permission("network.read");
+            var inventory = permission("overview-inventory.read");
+            var networkGlobal = permission("network.global-read");
+            var overviewGlobal = permission("overview-inventory.global-read");
+            Role ordinary = role("R074_ORDINARY", scope);
+            entityManager.persist(new RolePermission(ordinary, net));
+            entityManager.persist(new RolePermission(ordinary, inventory));
+            Role restricted = role("R074_RESTRICTED", scope);
+            entityManager.persist(new RolePermission(restricted, net));
+            Role netGlobal = role("R074_NETWORK_GLOBAL", networkGlobal);
+            Role invGlobal = role("R074_OVERVIEW_GLOBAL", overviewGlobal);
+            grant(admin, ordinary, AuthorizationScope.global(c.first()), now.minusSeconds(60), null, admin);
+            grant(admin, restricted, AuthorizationScope.global(c.first()), now.minusSeconds(60), null, admin);
+            grant(beta, ordinary, AuthorizationScope.global(c.second()), now.minusSeconds(60), null, admin);
+            grant(beta, netGlobal, AuthorizationScope.global(c.second()), now.minusSeconds(60), null, admin);
+            grant(beta, invGlobal, AuthorizationScope.global(c.second()), now.minusSeconds(60), null, admin);
+            var expired = grant(admin, netGlobal, AuthorizationScope.global(c.first()), now.minusSeconds(120), now.minusSeconds(60), admin);
+            var revoked = grant(admin, invGlobal, AuthorizationScope.global(c.first()), now.minusSeconds(120), null, admin);
+            revoked.revoke(now.minusSeconds(60), admin);
+            var type = new PipelineSystemType("R074_TYPE", null, null, "Systems", true);
+            var state = new OperationalStatus("R074_ACTIVE", null, null, "Active", true);
+            entityManager.persist(type);
+            entityManager.persist(state);
+            var selected = new PipelineSystem("R074_SELECTED", null, null, "Selected", null, null, null, c.first(), type, state);
+            var sibling = new PipelineSystem("R074_SIBLING", null, null, "Sibling", null, null, null, c.first(), type, state);
+            var foreign = new PipelineSystem("R074_FOREIGN", null, null, "Foreign", null, null, null, c.second(), type, state);
+            var retired = new PipelineSystem("R074_RETIRED", null, null, "Retired", LocalDate.now(ZoneOffset.UTC).minusDays(1),
+                    LocalDate.now(ZoneOffset.UTC), null, c.first(), type, state);
+            for (var system : List.of(selected, sibling, foreign, retired)) entityManager.persist(system);
+            entityManager.flush();
+            // Legacy pipeline reference intentionally equals a system ID: it must not grant system access.
+            grant(observer, ordinary, AuthorizationScope.pipeline(c.first(), sibling.getId()), now.minusSeconds(60), null, admin);
+            var platformRole = entityManager.createQuery("select r from Role r where r.code='R074_PLATFORM'", Role.class).getSingleResult();
+            entityManager.persist(new dz.sh.hyflo.modules.foundation.identity.domain.model.PlatformRoleGrant(platform,
+                    platformRole, now.minusSeconds(60), null, "synthetic platform-only", java.util.UUID.randomUUID().toString(), admin));
+            var group = new Group("R074_GROUP", "Synthetic group");
+            entityManager.persist(group);
+            entityManager.persist(new GroupMembership(platform, group, now.minusSeconds(60), now.plusSeconds(3600), admin));
+            for (Role r : List.of(ordinary, netGlobal, invGlobal)) entityManager.persist(new GroupRoleGrant(group, r,
+                    AuthorizationScope.global(c.first()), "synthetic group", now.minusSeconds(60), now.plusSeconds(3600), admin));
+            entityManager.flush();
+            return new long[]{selected.getId(), sibling.getId(), foreign.getId(), retired.getId(),
+                    restricted.getId(), netGlobal.getId(), invGlobal.getId(), ordinary.getId()};
+        });
+        String admin = login("authz-admin");
+        String observer = login("authz-user");
+        String beta = login("authz-beta");
+        String platform = login("authz-platform");
+        String companies = "/v1/me/company-operating-scopes";
+        String systems = "/v1/me/operating-scopes";
+        String graph = "/v1/network/graph";
+        String inventory = "/v1/overview/inventory";
+        assertProblem(get(companies, null), 401, "AUTHENTICATION_REQUIRED");
+        for (String invalid : List.of("", "0", "-1", "x", "9223372036854775808"))
+            assertProblem(get(companies + "?afterId=" + invalid, admin), 400, "INVALID_REQUEST");
+        assertCompanyItems(get(companies, admin), List.of());
+        assertCompanyItems(get(companies, observer), List.of());
+        assertCompanyItems(get(companies, platform), List.of());
+        assertOperatingItems(get(systems, platform), List.of());
+        assertOperatingItems(get(systems, admin), List.of(fixture[0], fixture[1]));
+        assertOperatingItems(get(systems, observer), List.of());
+        assertCompanyItems(get(companies, beta), List.of(companyItem(c.second(), "AUTHZ_SECOND", true, true)));
+        assertOperatingItems(get(systems, beta), List.of(fixture[2]));
+        assertNetworkDenied(get(graph + networkScope(fixture[0]), beta));
+        assertNetworkDenied(get(graph + "?scopeId=company:" + c.second(), beta));
+
+        long[] globals = new TransactionTemplate(transactions).execute(tx -> {
+            User actor = entityManager.find(User.class, adminId);
+            var network = grant(actor, entityManager.find(Role.class, fixture[5]), AuthorizationScope.global(c.first()),
+                    now.minusSeconds(10), now.plusSeconds(3600), actor);
+            var overview = grant(actor, entityManager.find(Role.class, fixture[6]), AuthorizationScope.global(c.first()),
+                    now.minusSeconds(10), now.plusSeconds(3600), actor);
+            entityManager.flush();
+            return new long[]{network.getId(), overview.getId()};
+        });
+        assertCompanyItems(get(companies, admin), List.of(companyItem(c.first(), "AUTHZ_FIRST", true, true)));
+        assertCompanyItems(get(companies + "?afterId=" + c.first(), admin), List.of());
+        var token = tokens.verify(admin, Instant.now());
+        var principal = new CurrentIdentity(token.userId(), "authz-admin", token.sessionId());
+        var previous = SecurityContextHolder.getContext();
+        var context = SecurityContextHolder.createEmptyContext();
+        context.setAuthentication(UsernamePasswordAuthenticationToken.authenticated(principal, null, List.of()));
+        SecurityContextHolder.setContext(context);
+        try {
+            assertThat(operatingScopes.requireCompanyScope(principal, "company:" + c.first(), "network.read")).isEqualTo(c.first());
+            assertThat(operatingScopes.requireCompanyScope(principal, "company:" + c.first(), "overview-inventory.read")).isEqualTo(c.first());
+            assertThatThrownBy(() -> operatingScopes.requireCompanyScope(principal, "company:" + c.second(), "network.read"))
+                    .isInstanceOf(AccessDeniedException.class);
+        } finally {
+            SecurityContextHolder.setContext(previous);
+        }
+        jdbc.update("UPDATE T_10_01_15 SET F_03=?, F_11=? WHERE F_00=?", Timestamp.from(Instant.now()), adminId, globals[1]);
+        assertCompanyItems(get(companies, admin), List.of(companyItem(c.first(), "AUTHZ_FIRST", true, false)));
+        long overviewGrant = new TransactionTemplate(transactions).execute(tx -> {
+            User actor = entityManager.find(User.class, adminId);
+            return grant(actor, entityManager.find(Role.class, fixture[6]), AuthorizationScope.global(c.first()),
+                    now.minusSeconds(10), now.plusSeconds(3600), actor).getId();
+        });
+        jdbc.update("UPDATE T_10_01_15 SET F_03=?, F_11=? WHERE F_00=?", Timestamp.from(Instant.now()), adminId, globals[0]);
+        assertCompanyItems(get(companies, admin), List.of(companyItem(c.first(), "AUTHZ_FIRST", false, true)));
+        jdbc.update("UPDATE T_10_01_15 SET F_03=?, F_11=? WHERE F_00=?", Timestamp.from(Instant.now()), adminId, overviewGrant);
+        assertCompanyItems(get(companies, admin), List.of());
+
+        String root = "/v1/identity/users/" + observerId + "/role-grants";
+        String company = "?companyId=" + c.first();
+        String exact = company + "&pipelineSystemId=" + fixture[0];
+        String other = company + "&pipelineSystemId=" + fixture[1];
+        String request = grantBody(fixture[4], now.plusSeconds(1800));
+        assertThat(get(root + company, admin).body()).isEqualTo("[]");
+        assertThat(get(root + exact, admin).body()).isEqualTo("[]");
+        assertProblem(get(root + exact, observer), 403, "ACCESS_DENIED");
+        assertProblem(post(root + exact, request, observer), 403, "ACCESS_DENIED");
+        for (long denied : List.of(fixture[2], fixture[3], Long.MAX_VALUE)) {
+            String bad = company + "&pipelineSystemId=" + denied;
+            assertProblem(get(root + bad, admin), 403, "ACCESS_DENIED");
+            assertProblem(post(root + bad, request, admin), 403, "ACCESS_DENIED");
+        }
+        assertProblem(post("/v1/identity/users/" + betaId + "/role-grants" + exact, request, admin), 403, "ACCESS_DENIED");
+        assertProblem(post(root + exact, grantBody(fixture[5], now.plusSeconds(1800)), admin), 403, "ACCESS_DENIED");
+        var assigned = post(root + exact, request, admin);
+        assertThat(assigned.statusCode()).isEqualTo(201);
+        assertThat(JsonPath.<String>read(assigned.body(), "$.scopeType")).isEqualTo("PIPELINE_SYSTEM");
+        assertThat(JsonPath.<String>read(assigned.body(), "$.pipelineSystemId")).isEqualTo(Long.toString(fixture[0]));
+        long grantId = JsonPath.<Number>read(assigned.body(), "$.id").longValue();
+        assertThat(JsonPath.<Number>read(assigned.body(), "$.grantedBy").longValue()).isEqualTo(adminId);
+        assertThat(JsonPath.<String>read(get(root + exact, admin).body(), "$[0].pipelineSystemId")).isEqualTo(Long.toString(fixture[0]));
+        assertThat(get(root + exact + "&afterId=" + grantId, admin).body()).isEqualTo("[]");
+        assertThat(get(root + company, admin).body()).isEqualTo("[]");
+        assertThat(get(root + other, admin).body()).isEqualTo("[]");
+        assertProblem(post(root + exact, request, admin), 409, "ACCOUNT_OPERATION_REJECTED");
+        assertOperatingItems(get(systems, observer), List.of(fixture[0]));
+        assertThat(get(graph + networkScope(fixture[0]), observer).statusCode()).isEqualTo(200);
+        assertInventoryDenied(get(inventory + networkScope(fixture[0]), observer));
+        for (long denied : List.of(fixture[1], fixture[2], fixture[3], Long.MAX_VALUE))
+            assertNetworkDenied(get(graph + networkScope(denied), observer));
+        assertCompanyItems(get(companies, observer), List.of());
+
+        // The same role may be granted in a separate system; exact membership is deduplicated.
+        var second = post(root + other, request, admin);
+        assertThat(second.statusCode()).isEqualTo(201);
+        long secondGrant = JsonPath.<Number>read(second.body(), "$.id").longValue();
+        assertOperatingItems(get(systems, observer), List.of(fixture[0], fixture[1]));
+        assertThat(get(graph + networkScope(fixture[1]), observer).statusCode()).isEqualTo(200);
+        assertThat(post(root + "/" + secondGrant + "/revoke" + other, "", admin).statusCode()).isEqualTo(204);
+        assertOperatingItems(get(systems, observer), List.of(fixture[0]));
+        assertNetworkDenied(get(graph + networkScope(fixture[1]), observer));
+        var legacy = post(root + company, request, admin);
+        assertThat(legacy.statusCode()).isEqualTo(201);
+        assertThat(JsonPath.<Map<String,Object>>read(legacy.body(), "$")).doesNotContainKey("pipelineSystemId")
+                .containsEntry("scopeType", "GLOBAL");
+        long legacyId = JsonPath.<Number>read(legacy.body(), "$.id").longValue();
+        assertOperatingItems(get(systems, observer), List.of(fixture[0], fixture[1]));
+        assertThat(post(root + "/" + legacyId + "/revoke" + company, "", admin).statusCode()).isEqualTo(204);
+        assertOperatingItems(get(systems, observer), List.of(fixture[0]));
+
+        // Edit the role after grant creation; administrative and global permissions remain unusable.
+        new TransactionTemplate(transactions).executeWithoutResult(tx -> {
+            Role role = entityManager.find(Role.class, fixture[4]);
+            for (String code : List.of("network.global-read", "user.read"))
+                entityManager.persist(new RolePermission(role, permission(code)));
+        });
+        assertCompanyItems(get(companies, observer), List.of());
+        assertProblem(get(permissions(c.first()), observer), 403, "ACCESS_DENIED");
+        assertProblem(get("/v1/identity/users?companyId=" + c.first(), observer), 403, "ACCESS_DENIED");
+        assertThat(get(graph + networkScope(fixture[0]), observer).statusCode()).isEqualTo(200);
+        assertProblem(post(root + "/" + grantId + "/revoke" + company, "", admin), 403, "ACCESS_DENIED");
+        assertProblem(post(root + "/" + grantId + "/revoke" + other, "", admin), 403, "ACCESS_DENIED");
+        assertThat(post(root + "/" + grantId + "/revoke" + exact, "", admin).statusCode()).isEqualTo(204);
+        assertThat(JsonPath.<Number>read(get(root + exact, admin).body(), "$[0].revokedBy").longValue()).isEqualTo(adminId);
+        assertOperatingItems(get(systems, observer), List.of());
+        assertNetworkDenied(get(graph + networkScope(fixture[0]), observer));
+        // An expired restricted grant and a forged foreign system membership remain invisible.
+        new TransactionTemplate(transactions).executeWithoutResult(tx -> {
+            var recipient = entityManager.find(User.class, observerId);
+            var actor = entityManager.find(User.class, adminId);
+            var role = entityManager.find(Role.class, fixture[4]);
+            grant(recipient, role, AuthorizationScope.pipelineSystem(c.first(), fixture[1]),
+                    now.minusSeconds(120), now.minusSeconds(60), actor);
+            grant(recipient, role, AuthorizationScope.pipelineSystem(c.first(), fixture[2]),
+                    now.minusSeconds(10), now.plusSeconds(3600), actor);
+        });
+        assertOperatingItems(get(systems, observer), List.of());
+        assertNetworkDenied(get(graph + networkScope(fixture[2]), observer));
+        assertThat(get("/api-docs", admin).body()).contains("/v1/me/company-operating-scopes", "pipelineSystemId");
+    }
+
+    private static Map<String, Object> companyItem(long id, String label, boolean network, boolean overview) {
+        return Map.of("scopeId", "company:" + id, "label", label, "network", network, "overviewInventory", overview);
+    }
+
+    private static void assertCompanyItems(HttpResponse<String> response, List<Map<String, Object>> expected) {
+        assertThat(response.statusCode()).isEqualTo(200);
+        assertThat(response.headers().firstValue("Cache-Control")).contains("no-store");
+        assertThat(JsonPath.<Map<String, Object>>read(response.body(), "$")).containsOnlyKeys("items", "nextAfterId");
+        assertThat(JsonPath.<List<Map<String, Object>>>read(response.body(), "$.items")).containsExactlyElementsOf(expected);
+        assertThat(JsonPath.<Object>read(response.body(), "$.nextAfterId")).isNull();
+    }
+
+    @Test
     void countsAuthorizedOverviewInventoryFromOwnerRecords() throws Exception {
         Companies companies = createCompanies();
         long adminId = bootstrap.initialize(companies.first(), "authz-admin", "authz-admin@example.invalid",
@@ -2113,13 +2326,17 @@ class IdentityAuthorizationIT {
     }
 
     private long createAccount(long companyId) {
+        return createAccount(companyId, "authz-user");
+    }
+
+    private long createAccount(long companyId, String username) {
         return new TransactionTemplate(transactions).execute(tx -> {
             var provider = entityManager.createQuery("select p from IdentityProvider p where p.code='LOCAL'", IdentityProvider.class)
                     .getSingleResult();
             var type = entityManager.createQuery("select t from UserType t where t.code='HUMAN'", UserType.class)
                     .getSingleResult();
             var pending = status("PENDING");
-            var user = new User(provider, "authz-user", "authz-user@example.invalid", null, companyId, pending, type);
+            var user = new User(provider, username, username + "@example.invalid", null, companyId, pending, type);
             entityManager.persist(user);
             var credential = new LocalCredential(user, encoder.encode(PASSWORD), Instant.now());
             entityManager.persist(credential);

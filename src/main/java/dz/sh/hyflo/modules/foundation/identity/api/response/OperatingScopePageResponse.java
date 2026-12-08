@@ -23,4 +23,6 @@ import java.util.List;
 
 public record OperatingScopePageResponse(List<Item> items, String nextAfterId) {
     public record Item(String scopeId, String label) {}
+    public record CompanyItem(String scopeId, String label, boolean network, boolean overviewInventory) {}
+    public record CompanyPage(List<CompanyItem> items, String nextAfterId) {}
 }

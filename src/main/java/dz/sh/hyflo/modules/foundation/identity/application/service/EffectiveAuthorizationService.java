@@ -106,6 +106,65 @@ public class EffectiveAuthorizationService {
                 .collect(Collectors.toUnmodifiableSet());
     }
 
+    static boolean systemPermission(String code) {
+        return OperatingScopeQueryService.READ.equals(code) || CapabilityManifest.NETWORK_READ.equals(code)
+                || CapabilityManifest.OVERVIEW_INVENTORY_READ.equals(code);
+    }
+
+    static boolean matchesSystem(UserRoleGrant grant, long companyId, long systemId, Instant now) {
+        AuthorizationScope scope = grant.getAuthorizationScope();
+        return scope != null && AuthorizationScope.PIPELINE_SYSTEM.equals(scope.getScopeType())
+                && scope.getOrganizationUnitId() == companyId && java.util.Objects.equals(scope.getScopeReferenceId(), systemId)
+                && grant.getUser().getOwningOrganizationUnitId() == companyId && grant.getValidTo() != null
+                && grant.isActiveAt(now) && grant.getRole().isEnabled() && !grant.getRole().isPlatformRole();
+    }
+
+    Set<String> systemCodes(CurrentIdentity principal, long companyId, long systemId, Instant now) {
+        requireLivePrincipal(principal, now);
+        Set<Long> roles = grants.findCompanyCandidates(principal.userId(), companyId).stream()
+                .filter(g -> g.getUser().getId() == principal.userId() && matchesSystem(g, companyId, systemId, now))
+                .map(g -> g.getRole().getId()).collect(Collectors.toSet());
+        Set<String> codes = new HashSet<>(companyCodes(principal, companyId, now));
+        if (!roles.isEmpty()) rolePermissions.findForRoles(roles).stream()
+                .filter(link -> permitsLink(roles, Set.of(), link))
+                .map(link -> link.getPermission().getCode()).filter(EffectiveAuthorizationService::systemPermission)
+                .forEach(codes::add);
+        return Set.copyOf(codes);
+    }
+
+    List<RestrictedSystem> restrictedSystems(CurrentIdentity principal, Instant now) {
+        requireLivePrincipal(principal, now);
+        return grants.findSystemCandidates(principal.userId(), now).stream()
+                .filter(g -> g.getUser().getId() == principal.userId())
+                .filter(g -> g.getAuthorizationScope().getScopeReferenceId() != null)
+                .filter(g -> matchesSystem(g, g.getAuthorizationScope().getOrganizationUnitId(),
+                        g.getAuthorizationScope().getScopeReferenceId(), now))
+                .map(g -> new RestrictedSystem(g.getAuthorizationScope().getOrganizationUnitId(),
+                        g.getAuthorizationScope().getScopeReferenceId()))
+                .distinct().filter(scope -> systemCodes(principal, scope.companyId(), scope.systemId(), now)
+                        .contains(OperatingScopeQueryService.READ))
+                .filter(scope -> eligibleCompany(scope.companyId(), now)).toList();
+    }
+
+    public record RestrictedSystem(long companyId, long systemId) {}
+
+    public record CompanyCapabilities(boolean network, boolean overviewInventory) {
+        public boolean any() { return network || overviewInventory; }
+    }
+
+    static CompanyCapabilities capabilities(Set<String> codes) {
+        boolean scope = codes.contains(OperatingScopeQueryService.READ);
+        return new CompanyCapabilities(scope && codes.contains(CapabilityManifest.NETWORK_READ)
+                && codes.contains(CapabilityManifest.NETWORK_GLOBAL_READ),
+                scope && codes.contains(CapabilityManifest.OVERVIEW_INVENTORY_READ)
+                && codes.contains(CapabilityManifest.OVERVIEW_INVENTORY_GLOBAL_READ));
+    }
+
+    CompanyCapabilities companyCapabilities(CurrentIdentity principal, long companyId, Instant now) {
+        var capabilities = capabilities(resolveCandidates(principal, companyId, now));
+        return capabilities.any() && eligibleCompany(companyId, now) ? capabilities : new CompanyCapabilities(false, false);
+    }
+
     private void requireLivePrincipal(CurrentIdentity principal, Instant now) {
         var authentication = SecurityContextHolder.getContext().getAuthentication();
         if (principal == null || authentication == null || !authentication.isAuthenticated()

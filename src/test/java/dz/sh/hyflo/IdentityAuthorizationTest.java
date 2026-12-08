@@ -29,6 +29,7 @@ import java.util.concurrent.atomic.AtomicReference;
 
 import dz.sh.hyflo.modules.foundation.identity.application.service.EffectiveAuthorizationService;
 import dz.sh.hyflo.modules.foundation.identity.application.service.IdentityCatalogService;
+import dz.sh.hyflo.modules.foundation.identity.application.service.OperatingScopeQueryService;
 import dz.sh.hyflo.modules.foundation.identity.application.service.SessionAuthenticationService;
 import dz.sh.hyflo.modules.foundation.identity.application.service.SessionAuthenticationService.CurrentIdentity;
 import dz.sh.hyflo.modules.foundation.identity.domain.model.Action;
@@ -203,6 +204,109 @@ class IdentityAuthorizationTest {
         when(companies.isEligibleCompanyUnit(eq(1L), any(LocalDate.class))).thenReturn(true);
         assertThat(authorization.ownPermissions(principal, 1L).permissionCodes()).containsExactly("user.read");
         assertThatThrownBy(() -> authorization.requireCompanyPermission(principal, 1L, "platform-role.read"))
+                .isInstanceOf(AccessDeniedException.class);
+    }
+
+    @Test
+    void requiresIndependentCompleteGlobalPermissionPairs() {
+        var directory = mock(OperatingScopeQueryService.ScopeDirectory.class);
+        var scopes = new OperatingScopeQueryService(authorization, companies, directory);
+        when(grants.findCompanyScopeIds(eq(10L), any(Instant.class))).thenReturn(List.of(1L, 2L));
+        when(grants.findCompanyCandidates(10L, 1L)).thenAnswer(invocation ->
+                List.of(grant(AuthorizationScope.global(1L), decisionTime.get().minusSeconds(1), null)));
+        when(companies.isEligibleCompanyUnit(eq(1L), any(LocalDate.class))).thenReturn(true);
+        when(companies.eligibleCompanyLabel(eq(1L), any(LocalDate.class))).thenReturn(Optional.of("Alpha"));
+        var scope = link("operating-scope.read", "operating-scope", "read");
+        var network = link("network.read", "network", "read");
+        var overview = link("overview-inventory.read", "overview-inventory", "read");
+        var networkGlobal = link("network.global-read", "network", "global-read");
+        var overviewGlobal = link("overview-inventory.global-read", "overview-inventory", "global-read");
+        for (var incomplete : List.of(List.of(scope, network, overview), List.of(scope, networkGlobal, overviewGlobal),
+                List.of(network, networkGlobal, overview, overviewGlobal))) {
+            when(links.findForRoles(Set.of(30L))).thenReturn(incomplete);
+            assertThat(scopes.listCompanies(principal, 0).items()).isEmpty();
+            assertThatThrownBy(() -> scopes.requireCompanyScope(principal, "company:1", "network.read"))
+                    .isInstanceOf(AccessDeniedException.class);
+        }
+        when(links.findForRoles(Set.of(30L))).thenReturn(List.of(scope, network, networkGlobal, overview));
+        assertThat(scopes.listCompanies(principal, 0).items())
+                .containsExactly(new OperatingScopeQueryService.CompanyItem("company:1", "Alpha", true, false));
+        assertThat(scopes.requireCompanyScope(principal, "company:1", "network.read")).isEqualTo(1L);
+        assertThatThrownBy(() -> scopes.requireCompanyScope(principal, "company:1", "overview-inventory.read"))
+                .isInstanceOf(AccessDeniedException.class);
+        when(links.findForRoles(Set.of(30L))).thenReturn(List.of(scope, overview, overviewGlobal, network));
+        assertThat(scopes.listCompanies(principal, 0).items())
+                .containsExactly(new OperatingScopeQueryService.CompanyItem("company:1", "Alpha", false, true));
+        when(links.findForRoles(Set.of(30L))).thenReturn(List.of(scope, overview, overviewGlobal, network, networkGlobal));
+        assertThat(scopes.listCompanies(principal, 0).items())
+                .containsExactly(new OperatingScopeQueryService.CompanyItem("company:1", "Alpha", true, true));
+        assertThat(scopes.listCompanies(principal, 1).items()).isEmpty();
+        assertThatThrownBy(() -> scopes.requireCompanyScope(principal, "company:2", "network.read"))
+                .isInstanceOf(AccessDeniedException.class);
+        assertThatThrownBy(() -> scopes.requireCompanyScope(principal, "pipeline-system:1", "network.read"))
+                .isInstanceOf(AccessDeniedException.class);
+    }
+
+    @Test
+    void companyCursorIsOrderedAfterAuthorizationAndHasIndependentBoundary() {
+        var scopes = new OperatingScopeQueryService(authorization, companies,
+                mock(OperatingScopeQueryService.ScopeDirectory.class));
+        var ids = java.util.stream.LongStream.rangeClosed(1, 103).boxed().toList();
+        when(grants.findCompanyScopeIds(eq(10L), any(Instant.class))).thenReturn(ids);
+        when(grants.findCompanyCandidates(eq(10L), anyLong())).thenAnswer(invocation ->
+                List.of(grant(AuthorizationScope.global(invocation.<Long>getArgument(1)), decisionTime.get().minusSeconds(1), null)));
+        when(links.findForRoles(Set.of(30L))).thenReturn(List.of(
+                link("operating-scope.read", "operating-scope", "read"), link("network.read", "network", "read"),
+                link("network.global-read", "network", "global-read")));
+        when(companies.isEligibleCompanyUnit(anyLong(), any(LocalDate.class))).thenAnswer(invocation ->
+                invocation.<Long>getArgument(0) != 2L);
+        when(companies.eligibleCompanyLabel(anyLong(), any(LocalDate.class))).thenAnswer(invocation ->
+                Optional.of("Company " + invocation.<Long>getArgument(0)));
+        var first = scopes.listCompanies(principal, 0);
+        assertThat(first.items()).hasSize(100);
+        assertThat(first.items().getFirst().scopeId()).isEqualTo("company:1");
+        assertThat(first.items()).noneMatch(item -> item.scopeId().equals("company:2"));
+        assertThat(first.nextAfterId()).isEqualTo("101");
+        var tail = scopes.listCompanies(principal, 101);
+        assertThat(tail.items()).extracting(OperatingScopeQueryService.CompanyItem::scopeId)
+                .containsExactly("company:102", "company:103");
+        assertThat(tail.nextAfterId()).isNull();
+    }
+
+    @Test
+    void exactSystemGrantCannotEscalateToGlobalOrOtherOperationsAfterRoleEdit() {
+        var directory = mock(OperatingScopeQueryService.ScopeDirectory.class);
+        var scopes = new OperatingScopeQueryService(authorization, companies, directory);
+        when(user.getOwningOrganizationUnitId()).thenReturn(1L);
+        var grant = grant(AuthorizationScope.pipelineSystem(1L, 42L),
+                Instant.now().minusSeconds(10), Instant.now().plusSeconds(3600));
+        when(grants.findSystemCandidates(eq(10L), any(Instant.class))).thenReturn(List.of(grant));
+        when(grants.findCompanyCandidates(10L, 1L)).thenReturn(List.of(grant));
+        when(companies.isEligibleCompanyUnit(eq(1L), any(LocalDate.class))).thenReturn(true);
+        when(companies.eligibleOperatingOwnerIds(eq(1L), any(LocalDate.class))).thenReturn(Set.of(1L));
+        var system = new OperatingScopeQueryService.SystemScope(42L, 1L, "Selected");
+        when(directory.listRestricted(eq(Set.of(1L)), eq(Set.of(42L)), any(LocalDate.class), eq(0L), eq(101)))
+                .thenReturn(List.of(system));
+        when(directory.findForOwners(eq(Set.of(1L)), any(LocalDate.class), eq(42L))).thenReturn(Optional.of(system));
+        when(links.findForRoles(Set.of(30L))).thenReturn(List.of(
+                link("operating-scope.read", "operating-scope", "read"), link("network.read", "network", "read"),
+                link("network.global-read", "network", "global-read"), link("user.read", "user", "read")));
+        assertThat(scopes.list(principal, 0).items())
+                .containsExactly(new OperatingScopeQueryService.Item("pipeline-system:42", "Selected"));
+        assertThat(scopes.requireScope(principal, "pipeline-system:42", "network.read"))
+                .isEqualTo(new OperatingScopeQueryService.AuthorizedScope(1L, 42L));
+        assertThat(scopes.listCompanies(principal, 0).items()).isEmpty();
+        assertThatThrownBy(() -> authorization.requireCompanyPermission(principal, 1L, "user.read"))
+                .isInstanceOf(AccessDeniedException.class);
+        assertThatThrownBy(() -> scopes.requireCompanyScope(principal, "company:1", "network.read"))
+                .isInstanceOf(AccessDeniedException.class);
+        assertThatThrownBy(() -> scopes.requireScope(principal, "pipeline-system:43", "network.read"))
+                .isInstanceOf(AccessDeniedException.class);
+        assertThatThrownBy(() -> scopes.requireScope(principal, "pipeline-system:42", "overview-inventory.read"))
+                .isInstanceOf(AccessDeniedException.class);
+        grant.revoke(Instant.now().minusMillis(1), user);
+        assertThat(scopes.list(principal, 0).items()).isEmpty();
+        assertThatThrownBy(() -> scopes.requireScope(principal, "pipeline-system:42", "network.read"))
                 .isInstanceOf(AccessDeniedException.class);
     }
 
