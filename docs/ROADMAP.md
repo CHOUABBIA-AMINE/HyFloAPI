@@ -6022,3 +6022,14 @@ Status: COMPLETED for API development acceptance. [HyFloAPI Build #225](https://
 **Owner sequencing decision.** This entry supersedes the prior R07.4.5-only sequencing limit and the R07.5 admission order. R07.3.7 stays open and R07.4.6 stays gated. Execute both under [R07.5.6](WEB_API_ROADMAP.md#r075--network-representation-extensions-owner-requested-2026-12-08) after R07.5.1–R07.5.5, retaining their original IDs, requirements and separate acceptance dispositions. Run and accept the remaining system GIS verification and close R07.3 before the company integration gate. R07.5.6 also covers the combined regression for the R07.5 network representations. R08 follows that verification and keeps its technical prerequisites. This is a documentation and sequencing stage. R07.5.1 is the next candidate after both documentation checks and separate selection.
 
 **Publication.** Append this entry and synchronize `docs/WEB_API_ROADMAP.md` across API and WEB. WEB also appends the development acceptance evidence to `docs/WEB_Roadmap_Details.md`. Use `docs(roadmap): close R07.4.5 and schedule integrated verification` in both repositories.
+
+
+### R07.5.6 — GIS gap plan and acceptance sequencing — 2026-12-08
+
+**Status: PLANNED.** The owner directs that uncovered company Network, facility display and map usability gaps be scheduled under R07.5.6 and acceptance run last. R07.5.3–R07.5.5 remain the preceding delivery sequence. The shared roadmap and WEB task details record the coverage review and planned work.
+
+**API preflight at selection.** Verify the deployed development capability catalog and effective company scope using synthetic fixtures. Company Network requires `operating-scope.read`, `network.read` and `network.global-read` through eligible same-company grants. Reconcile catalog entries through the governed capability flow and authorize any minimum grant separately. Verify the existing company inventory and geometry contracts, recorded facility type, membership and coordinates, and the provenance of any product and engineering fields required for inspection. Register bounded API contract work only for confirmed gaps.
+
+**Acceptance order.** Complete gap remediation before running R07.3.7, R07.4.6 and combined R07.5 verification on exact API and WEB pins. Preserve the R07.3.7 and R07.3 acceptance prerequisite to R07.4.6 and record their separate dispositions. R08 follows the final integrated acceptance and retains its technical prerequisites. This registration selects no implementation or access changes.
+
+**Publication.** Update only `docs/WEB_API_ROADMAP.md` in both repositories, append this decision to API `docs/ROADMAP.md` and append the gap review to WEB `docs/WEB_Roadmap_Details.md`. Commit message in both repositories: `docs(roadmap): plan R07.5.6 GIS gap remediation`.
