@@ -98,6 +98,7 @@
     "IdentityAuthorizationIT": [
       "evaluatesCompanyPermissionsAndRevocationsWithTheSameLiveJwt",
       "listsOnlyLiveAuthorizedOperatingScopesWithoutCountDisclosure",
+      "discoversIndependentCompanyCapabilitiesAndEnforcesExactSystemGrants",
       "countsAuthorizedOverviewInventoryFromOwnerRecords",
       "readsScopedNetworkGraphAndFacilityDetails",
       "readsScopedPipelineGeometryAndElevation"
