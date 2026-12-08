@@ -99,6 +99,7 @@
       "evaluatesCompanyPermissionsAndRevocationsWithTheSameLiveJwt",
       "listsOnlyLiveAuthorizedOperatingScopesWithoutCountDisclosure",
       "discoversIndependentCompanyCapabilitiesAndEnforcesExactSystemGrants",
+      "countsAuthorizedCompanyOverviewInventoryFromDistinctOwnerRecords",
       "countsAuthorizedOverviewInventoryFromOwnerRecords",
       "readsScopedNetworkGraphAndFacilityDetails",
       "readsScopedPipelineGeometryAndElevation"

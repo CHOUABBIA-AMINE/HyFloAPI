@@ -29,4 +29,7 @@ import org.springframework.data.repository.query.Param;
 public interface PipelineSystemFacilityRepository extends Repository<PipelineSystemFacility, Long> {
     @Query("select link.facilityId from PipelineSystemFacility link where link.pipelineSystem.id = :systemId")
     List<Long> findFacilityIds(@Param("systemId") long systemId);
+
+    @Query("select distinct link.facilityId from PipelineSystemFacility link where link.pipelineSystem.id in :systemIds")
+    List<Long> findFacilityIdsForSystems(@Param("systemIds") List<Long> systemIds);
 }

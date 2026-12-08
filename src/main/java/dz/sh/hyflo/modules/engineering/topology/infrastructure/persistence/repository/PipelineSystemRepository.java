@@ -33,6 +33,11 @@ import org.springframework.data.repository.query.Param;
 public interface PipelineSystemRepository extends Repository<PipelineSystem, Long> {
     boolean existsById(Long id);
 
+    @Query("select s.id from PipelineSystem s where s.ownerOrganizationUnitId in :ownerIds "
+            + "and (s.retirementDate is null or s.retirementDate > :date) and s.id > :afterId order by s.id")
+    List<Long> findCurrentInventorySystemIds(@Param("ownerIds") Set<Long> ownerIds,
+            @Param("date") LocalDate date, @Param("afterId") long afterId, Pageable page);
+
     @Query("select s from PipelineSystem s where s.ownerOrganizationUnitId in :ownerIds "
             + "and (s.retirementDate is null or s.retirementDate > :date) and s.id > :afterId order by s.id")
     List<PipelineSystem> findOperatingScopes(@Param("ownerIds") Set<Long> ownerIds,

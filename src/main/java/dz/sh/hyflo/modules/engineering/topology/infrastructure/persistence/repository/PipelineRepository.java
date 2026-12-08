@@ -58,6 +58,16 @@ public interface PipelineRepository extends Repository<Pipeline, Long> {
     Optional<PipelineSummary> findCurrentNetworkPipeline(@Param("systemId") long systemId,
             @Param("owners") Set<Long> owners, @Param("date") LocalDate date, @Param("pipelineId") long pipelineId);
 
+    @Query("""
+            select distinct p.id as id, p.departureFacilityId as departureId, p.arrivalFacilityId as arrivalId
+            from Pipeline p
+            where p.pipelineSystem.id in :systemIds and p.ownerOrganizationUnitId in :owners
+              and (p.retirementDate is null or p.retirementDate > :date)
+              and (p.decommissioningDate is null or p.decommissioningDate > :date)
+            """)
+    List<InventoryPipeline> findCurrentInventoryForSystems(@Param("systemIds") List<Long> systemIds,
+            @Param("owners") Set<Long> owners, @Param("date") LocalDate date);
+
     interface PipelineSummary {
         Long getId();
         String getCode();

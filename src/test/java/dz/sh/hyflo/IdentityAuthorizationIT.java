@@ -549,6 +549,200 @@ class IdentityAuthorizationIT {
     }
 
     @Test
+    void countsAuthorizedCompanyOverviewInventoryFromDistinctOwnerRecords() throws Exception {
+        Companies c = createCompanies();
+        long adminId = bootstrap.initializeWithPlatform(c.first(), "authz-admin", "authz-admin@example.invalid",
+                PASSWORD, "synthetic-operator", "R0742_PLATFORM", "Synthetic platform");
+        long restrictedId = createAccount(c.first(), "authz-restricted");
+        long missingBaseId = createAccount(c.first(), "authz-missing-base");
+        long platformId = createAccount(c.first(), "authz-platform");
+        long emptyId = createAccount(c.third(), "authz-empty");
+        long foreignId = createAccount(c.second(), "authz-foreign");
+        var fixture = new TransactionTemplate(transactions).execute(tx -> {
+            var admin = entityManager.find(User.class, adminId);
+            var ordinary = role("R0742_ORDINARY", permission("operating-scope.read"));
+            entityManager.persist(new RolePermission(ordinary, permission("overview-inventory.read")));
+            entityManager.persist(new RolePermission(ordinary, permission("network.read")));
+            var overviewGlobal = role("R0742_OVERVIEW", permission("overview-inventory.global-read"));
+            var networkGlobal = role("R0742_NETWORK", permission("network.global-read"));
+            Instant now = Instant.now().minusSeconds(5);
+            grant(admin, ordinary, AuthorizationScope.global(c.first()), now, null, admin);
+            var missing = entityManager.find(User.class, missingBaseId);
+            grant(missing, overviewGlobal, AuthorizationScope.global(c.first()), now, null, admin);
+            for (long id : List.of(emptyId, foreignId)) {
+                var user = entityManager.find(User.class, id);
+                long company = id == emptyId ? c.third() : c.second();
+                grant(user, ordinary, AuthorizationScope.global(company), now, null, admin);
+                grant(user, overviewGlobal, AuthorizationScope.global(company), now, null, admin);
+            }
+            var platform = entityManager.find(User.class, platformId);
+            var platformRole = entityManager.createQuery("select r from Role r where r.code='R0742_PLATFORM'", Role.class)
+                    .getSingleResult();
+            entityManager.persist(new dz.sh.hyflo.modules.foundation.identity.domain.model.PlatformRoleGrant(platform,
+                    platformRole, now, null, "synthetic platform-only", java.util.UUID.randomUUID().toString(), admin));
+
+            LocalDate today = LocalDate.now(ZoneOffset.UTC);
+            var root = entityManager.find(OrganizationUnit.class, c.first());
+            var divisionType = entityManager.find(OrganizationUnit.class, c.division()).getOrganizationUnitType();
+            var division = new OrganizationUnit("R0742_DIVISION", null, null, "Eligible division", divisionType,
+                    root, today.minusDays(1), null, root.getOrganizationUnitStatus());
+            var expired = new OrganizationUnit("R0742_EXPIRED_DIVISION", null, null, "Expired division", divisionType,
+                    root, today.minusDays(2), today, root.getOrganizationUnitStatus());
+            entityManager.persist(division);
+            entityManager.persist(expired);
+            var systemType = new PipelineSystemType("R0742_SYSTEMS", null, null, "Synthetic systems", true);
+            var pipelineType = new PipelineType("R0742_PIPELINES", null, null, "Synthetic pipelines", true);
+            var operationalStatus = new OperationalStatus("R0742_OPERATIONAL", null, null, "Synthetic status", true);
+            var assetStatus = new AssetStatus("R0742_CURRENT", null, null, "Synthetic status", true);
+            var stationType = new FacilityType("STATION", null, null, "Station", true);
+            var terminalType = new FacilityType("TERMINAL", null, null, "Terminal", true);
+            for (Object reference : List.of(systemType, pipelineType, operationalStatus, assetStatus, stationType, terminalType))
+                entityManager.persist(reference);
+            var selected = new PipelineSystem("R0742_SELECTED", null, null, "Selected", null, null, null,
+                    c.first(), systemType, operationalStatus);
+            var sibling = new PipelineSystem("R0742_SIBLING", null, null, "Sibling", null, null, null,
+                    division.getId(), systemType, operationalStatus);
+            var empty = new PipelineSystem("R0742_EMPTY", null, null, "Empty", null, null, null,
+                    c.first(), systemType, operationalStatus);
+            var foreign = new PipelineSystem("R0742_FOREIGN", null, null, "Foreign", null, null, null,
+                    c.second(), systemType, operationalStatus);
+            var retired = new PipelineSystem("R0742_RETIRED", null, null, "Retired", null, today, null,
+                    c.first(), systemType, operationalStatus);
+            var excluded = new PipelineSystem("R0742_EXCLUDED", null, null, "Excluded owner", null, null, null,
+                    expired.getId(), systemType, operationalStatus);
+            for (var system : List.of(selected, sibling, empty, foreign, retired, excluded)) entityManager.persist(system);
+            var station = inventoryFacility("R0742_STATION", stationType, assetStatus, division.getId(), null, null);
+            var secondStation = inventoryFacility("R0742_SECOND_STATION", stationType, assetStatus, c.first(), null, null);
+            var terminalA = inventoryFacility("R0742_A", terminalType, assetStatus, c.first(), null, null);
+            var terminalB = inventoryFacility("R0742_B", terminalType, assetStatus, c.first(), null, null);
+            var directionless = inventoryFacility("R0742_LINK_ONLY", terminalType, assetStatus, c.first(), null, null);
+            var foreignStation = inventoryFacility("R0742_FOREIGN_STATION", stationType, assetStatus, c.second(), null, null);
+            var retiredStation = inventoryFacility("R0742_RETIRED_STATION", stationType, assetStatus, c.first(), null, today);
+            var decomStation = inventoryFacility("R0742_DECOM_STATION", stationType, assetStatus, c.first(), today, null);
+            var excludedStation = inventoryFacility("R0742_EXCLUDED_STATION", stationType, assetStatus, expired.getId(), null, null);
+            inventoryFacility("R0742_UNLINKED", stationType, assetStatus, c.first(), null, null);
+            for (var facility : List.of(station, terminalA, terminalB, directionless, foreignStation,
+                    retiredStation, decomStation, excludedStation))
+                entityManager.persist(new PipelineSystemFacility(facility.getId(), selected));
+            for (var facility : List.of(station, secondStation, terminalA))
+                entityManager.persist(new PipelineSystemFacility(facility.getId(), sibling));
+            entityManager.persist(new PipelineSystemFacility(foreignStation.getId(), foreign));
+            // Invalid references outside the authorized eligible system set must be ignored.
+            entityManager.persist(new PipelineSystemFacility(Long.MAX_VALUE, retired));
+            entityManager.persist(new PipelineSystemFacility(Long.MAX_VALUE, excluded));
+            inventoryPipeline("R0742_AB", selected, pipelineType, operationalStatus, division.getId(), terminalA, terminalB, null, null);
+            inventoryPipeline("R0742_AS", selected, pipelineType, operationalStatus, c.first(), terminalA, station, null, null);
+            inventoryPipeline("R0742_BA", selected, pipelineType, operationalStatus, c.first(), terminalB, terminalA, null, null);
+            inventoryPipeline("R0742_OTHER_AS", sibling, pipelineType, operationalStatus, division.getId(), terminalA, secondStation, null, null);
+            inventoryPipeline("R0742_FOREIGN_PIPE", selected, pipelineType, operationalStatus, c.second(), directionless, terminalB, null, null);
+            inventoryPipeline("R0742_RETIRED_PIPE", selected, pipelineType, operationalStatus, c.first(), directionless, terminalB, null, today);
+            inventoryPipeline("R0742_DECOM_PIPE", selected, pipelineType, operationalStatus, c.first(), terminalB, directionless, today, null);
+            inventoryPipeline("R0742_EXCLUDED_PIPE", excluded, pipelineType, operationalStatus, c.first(), directionless, terminalA, null, null);
+            grant(entityManager.find(User.class, restrictedId), ordinary,
+                    AuthorizationScope.pipelineSystem(c.first(), selected.getId()), now, now.plusSeconds(3600), admin);
+            entityManager.flush();
+            return new CompanyInventoryFixture(selected.getId(), sibling.getId(), empty.getId(), foreign.getId(),
+                    station.getId(), terminalA.getId(), systemType.getId(), operationalStatus.getId(),
+                    overviewGlobal.getId(), networkGlobal.getId());
+        });
+        String endpoint = "/v1/overview/inventory";
+        String company = "?scopeId=company%3A" + c.first();
+        String selected = "?scopeId=pipeline-system%3A" + fixture.selected();
+        String admin = login("authz-admin");
+        String restricted = login("authz-restricted");
+        String missingBase = login("authz-missing-base");
+        String platform = login("authz-platform");
+        String empty = login("authz-empty");
+        String foreign = login("authz-foreign");
+
+        assertProblem(get(endpoint + company, null), 401, "AUTHENTICATION_REQUIRED");
+        String denied = assertInventoryDenied(get(endpoint + company, admin));
+        for (String access : List.of(restricted, missingBase, platform, foreign))
+            assertThat(assertInventoryDenied(get(endpoint + company, access))).isEqualTo(denied);
+        assertInventory(get(endpoint + selected, restricted), fixture.selected(), 3, 1, 2, 2);
+        assertInventory(get(endpoint + selected, admin), fixture.selected(), 3, 1, 2, 2);
+        assertCompanyInventory(get(endpoint + "?scopeId=company%3A" + c.third(), empty), c.third(), 0, 0, 0, 0, 0);
+        assertCompanyInventory(get(endpoint + "?scopeId=company%3A" + c.second(), foreign), c.second(), 1, 0, 1, 0, 0);
+
+        long networkGrant = grantCompanyInventoryPermission(adminId, c.first(), fixture.networkRole());
+        assertThat(assertInventoryDenied(get(endpoint + company, admin))).isEqualTo(denied);
+        long overviewGrant = grantCompanyInventoryPermission(adminId, c.first(), fixture.overviewRole());
+        assertCompanyInventory(get(endpoint + company, admin), c.first(), 3, 4, 2, 2, 2);
+        jdbc.update("UPDATE T_10_01_15 SET F_03=?, F_11=? WHERE F_00=?",
+                Timestamp.from(Instant.now()), adminId, networkGrant);
+        assertCompanyInventory(get(endpoint + company, admin), c.first(), 3, 4, 2, 2, 2);
+        for (String selector : List.of("", "?scopeId=invalid", "?scopeId=company%3A0", "?scopeId=company%3A01",
+                "?scopeId=company%3A-1", "?scopeId=company%3A9223372036854775808",
+                "?scopeId=company%3A" + Long.MAX_VALUE, "?scopeId=company%3A" + c.second(),
+                "?scopeId=company%3A" + c.inactive(), "?scopeId=company%3A" + c.expired(),
+                "?scopeId=company%3A" + c.division()))
+            assertThat(assertInventoryDenied(get(endpoint + selector, admin))).isEqualTo(denied);
+        assertInventory(get(endpoint + "?scopeId=pipeline-system%3A" + fixture.sibling(), admin), fixture.sibling(), 1, 2, 1, 0);
+        assertInventory(get(endpoint + "?scopeId=pipeline-system%3A" + fixture.empty(), admin), fixture.empty(), 0, 0, 0, 0);
+        assertThat(assertInventoryDenied(get(endpoint + "?scopeId=pipeline-system%3A" + fixture.foreign(), admin))).isEqualTo(denied);
+
+        new TransactionTemplate(transactions).executeWithoutResult(tx -> {
+            var type = entityManager.getReference(PipelineSystemType.class, fixture.systemType());
+            var status = entityManager.getReference(OperationalStatus.class, fixture.operationalStatus());
+            for (int i = 0; i < 498; i++) {
+                var system = new PipelineSystem("R0742_PAGE_" + i, null, null, "Page system " + i, null, null, null,
+                        c.first(), type, status);
+                entityManager.persist(system);
+                if (i == 497) {
+                    entityManager.persist(new PipelineSystemFacility(fixture.station(), system));
+                    entityManager.persist(new PipelineSystemFacility(fixture.terminal(), system));
+                }
+            }
+        });
+        assertCompanyInventory(get(endpoint + company, admin), c.first(), 501, 4, 2, 2, 2);
+        var openapi = get("/api-docs", admin);
+        assertThat(openapi.statusCode()).isEqualTo(200);
+        assertThat(openapi.body()).contains("/v1/overview/inventory", "scopeId");
+
+        new TransactionTemplate(transactions).executeWithoutResult(tx -> entityManager.persist(
+                new PipelineSystemFacility(Long.MAX_VALUE, entityManager.getReference(PipelineSystem.class, fixture.sibling()))));
+        var unavailable = get(endpoint + company, admin);
+        assertProblem(unavailable, 503, "IDENTITY_UNAVAILABLE");
+        assertThat(unavailable.headers().firstValue("Cache-Control")).contains("no-store");
+        assertThat(unavailable.body()).doesNotContain("pipelineSystems", "inletTerminals", Long.toString(Long.MAX_VALUE));
+        // Revocation must deny before the dangling reference can be observed.
+        jdbc.update("UPDATE T_10_01_15 SET F_03=?, F_11=? WHERE F_00=?",
+                Timestamp.from(Instant.now()), adminId, overviewGrant);
+        assertThat(assertInventoryDenied(get(endpoint + company, admin))).isEqualTo(denied);
+        assertInventory(get(endpoint + selected, admin), fixture.selected(), 3, 1, 2, 2);
+    }
+
+    private long grantCompanyInventoryPermission(long userId, long companyId, long roleId) {
+        return new TransactionTemplate(transactions).execute(tx -> {
+            var user = entityManager.find(User.class, userId);
+            var grant = grant(user, entityManager.find(Role.class, roleId), AuthorizationScope.global(companyId),
+                    Instant.now().minusSeconds(5), Instant.now().plusSeconds(3600), user);
+            entityManager.flush();
+            return grant.getId();
+        });
+    }
+
+    private static void assertCompanyInventory(HttpResponse<String> response, long company, int systems, int pipelines,
+            int stations, int inlets, int outlets) {
+        assertThat(response.statusCode()).isEqualTo(200);
+        assertThat(response.headers().firstValue("Cache-Control")).contains("no-store");
+        Map<String, Object> inventory = JsonPath.read(response.body(), "$");
+        assertThat(inventory).containsOnlyKeys("scopeId", "asOfDate", "pipelineSystems", "pipelines", "stations",
+                "inletTerminals", "outletTerminals")
+                .containsEntry("scopeId", "company:" + company)
+                .containsEntry("pipelineSystems", systems)
+                .containsEntry("pipelines", pipelines)
+                .containsEntry("stations", stations)
+                .containsEntry("inletTerminals", inlets)
+                .containsEntry("outletTerminals", outlets);
+        LocalDate today = LocalDate.now(ZoneOffset.UTC);
+        assertThat(LocalDate.parse((String) inventory.get("asOfDate"))).isIn(today.minusDays(1), today);
+    }
+
+    private record CompanyInventoryFixture(long selected, long sibling, long empty, long foreign, long station,
+            long terminal, long systemType, long operationalStatus, long overviewRole, long networkRole) {}
+
+    @Test
     void countsAuthorizedOverviewInventoryFromOwnerRecords() throws Exception {
         Companies companies = createCompanies();
         long adminId = bootstrap.initialize(companies.first(), "authz-admin", "authz-admin@example.invalid",
