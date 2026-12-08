@@ -6057,3 +6057,8 @@ Status: COMPLETED for API development acceptance. [HyFloAPI Build #225](https://
 ### Map-first Phase 1 — Owner-approved roadmap revision — 2026-12-08
 
 The owner approved publication of the rewritten [Phase 1 Geographic Network Map](WEB_API_ROADMAP.md#1-geographic-network-map) in both repositories. P1-01–P1-07 replace the prior active Phase 1 sequence. Retain earlier evidence, accepted API contracts and existing downstream technical dependencies. Carry the outstanding system and company GIS acceptance dispositions into P1-07. P1-01 is the next contract and scope review candidate after documentation CI and separate owner selection.
+
+
+### P1-01 — Full-area company map contract review — 2026-12-08
+
+Owner Next selected the [P1-01 scope and contract review](API_Roadmap_Details.md#p1-01--full-area-company-map-contract-review). The existing company Network reads require global detail authority and carry fields beyond the shared map. The direction is a narrow own-company projection with live authorization and a server-enforced shared field allowlist. After documentation CI, a separate owner selection registers the exact API implementation envelope.
