@@ -255,9 +255,10 @@ class IdentityAuthorizationTest {
         when(grants.findCompanyScopeIds(eq(10L), any(Instant.class))).thenReturn(ids);
         when(grants.findCompanyCandidates(eq(10L), anyLong())).thenAnswer(invocation ->
                 List.of(grant(AuthorizationScope.global(invocation.<Long>getArgument(1)), decisionTime.get().minusSeconds(1), null)));
-        when(links.findForRoles(Set.of(30L))).thenReturn(List.of(
+        var companyPermissions = List.of(
                 link("operating-scope.read", "operating-scope", "read"), link("network.read", "network", "read"),
-                link("network.global-read", "network", "global-read")));
+                link("network.global-read", "network", "global-read"));
+        when(links.findForRoles(Set.of(30L))).thenReturn(companyPermissions);
         when(companies.isEligibleCompanyUnit(anyLong(), any(LocalDate.class))).thenAnswer(invocation ->
                 invocation.<Long>getArgument(0) != 2L);
         when(companies.eligibleCompanyLabel(anyLong(), any(LocalDate.class))).thenAnswer(invocation ->
@@ -288,9 +289,10 @@ class IdentityAuthorizationTest {
         when(directory.listRestricted(eq(Set.of(1L)), eq(Set.of(42L)), any(LocalDate.class), eq(0L), eq(101)))
                 .thenReturn(List.of(system));
         when(directory.findForOwners(eq(Set.of(1L)), any(LocalDate.class), eq(42L))).thenReturn(Optional.of(system));
-        when(links.findForRoles(Set.of(30L))).thenReturn(List.of(
+        var editedRolePermissions = List.of(
                 link("operating-scope.read", "operating-scope", "read"), link("network.read", "network", "read"),
-                link("network.global-read", "network", "global-read"), link("user.read", "user", "read")));
+                link("network.global-read", "network", "global-read"), link("user.read", "user", "read"));
+        when(links.findForRoles(Set.of(30L))).thenReturn(editedRolePermissions);
         assertThat(scopes.list(principal, 0).items())
                 .containsExactly(new OperatingScopeQueryService.Item("pipeline-system:42", "Selected"));
         assertThat(scopes.requireScope(principal, "pipeline-system:42", "network.read"))
