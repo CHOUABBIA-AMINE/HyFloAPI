@@ -379,6 +379,7 @@ class IdentityBootstrapIT {
         assertThat(codes("T_10_01_09")).containsExactlyInAnyOrderElementsOf(
                 java.util.stream.Stream.concat(EXPECTED_PERMISSIONS.stream(),
                         java.util.stream.Stream.of("operating-scope.read", "overview-inventory.read", "network.read",
+                                 "network.global-read", "overview-inventory.global-read",
                                 "platform-role.read", "platform-role.create",
                                 "platform-capability.reconcile", "platform-permission.read",
                                 "platform-role-permission.associate", "platform-role-permission.remove",
@@ -389,6 +390,7 @@ class IdentityBootstrapIT {
                         "platform-group-role-grant.read", "platform-group-role-grant.assign", "platform-group-role-grant.revoke",
                         "platform-security-history.read", "platform-user.suspend", "platform-user.reactivate",
                         "platform-user.disable", "platform-credential.reset", "platform-login-session.revoke")).toList());
+        assertGlobalReadDefinitionsUnassigned();
         assertThat(count("T_10_01_20")).isEqualTo(1L);
         assertThat(count("T_10_01_21")).isZero();
         assertThat(jdbc.queryForList("SELECT F_01 FROM T_10_01_04 WHERE F_04=TRUE", String.class))
