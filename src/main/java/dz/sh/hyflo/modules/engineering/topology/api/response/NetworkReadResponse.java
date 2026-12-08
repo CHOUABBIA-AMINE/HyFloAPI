@@ -52,6 +52,61 @@ public final class NetworkReadResponse {
     public record RouteGeometry(String scopeId, LocalDate asOfDate, Revision latestPublishedRevision, PipelineItem pipeline,
             String source, String horizontalReference, String elevationReference, List<RouteSegment> segments) {}
 
+    public record SystemContext(String scopeId, String label, Revision latestPublishedRevision) {}
+    public record CompanyPipelineItem(String pipelineId, String code, String label, String systemScopeId) {}
+    public record CompanyAsset(String assetId, String code, String label, String facilityTypeCode,
+            AssetLocation location, List<String> systemScopeIds) {}
+    public record CompanyPipelinePage(String scopeId, LocalDate asOfDate, Revision latestPublishedRevision,
+            List<CompanyPipelineItem> items, String nextAfterId, List<SystemContext> systemContexts) {}
+    public record CompanyAssetPage(String scopeId, LocalDate asOfDate, Revision latestPublishedRevision,
+            List<CompanyAsset> items, String nextAfterId, List<SystemContext> systemContexts) {}
+    public record CompanyAssetDetail(String scopeId, LocalDate asOfDate, Revision latestPublishedRevision,
+            CompanyAsset asset, List<SystemContext> systemContexts) {}
+    public record CompanyRouteGeometry(String scopeId, LocalDate asOfDate, Revision latestPublishedRevision,
+            CompanyPipelineItem pipeline, String source, String horizontalReference, String elevationReference,
+            List<RouteSegment> segments, List<SystemContext> systemContexts) {}
+
+    public static CompanyPipelinePage companyPipelines(NetworkReadService.CompanyPipelinePage result) {
+        return new CompanyPipelinePage(result.scopeId(), result.asOfDate(), null,
+                result.items().stream().map(NetworkReadResponse::companyPipeline).toList(),
+                result.nextAfterId() == null ? null : Long.toString(result.nextAfterId()), contexts(result.systemContexts()));
+    }
+
+    public static CompanyAssetPage companyPage(NetworkReadService.CompanyAssetPage result) {
+        return new CompanyAssetPage(result.scopeId(), result.asOfDate(), null,
+                result.items().stream().map(NetworkReadResponse::companyAsset).toList(),
+                result.nextAfterId() == null ? null : Long.toString(result.nextAfterId()), contexts(result.systemContexts()));
+    }
+
+    public static CompanyAssetDetail companyDetail(NetworkReadService.CompanyAssetDetail result) {
+        return new CompanyAssetDetail(result.scopeId(), result.asOfDate(), null, companyAsset(result.asset()),
+                contexts(result.systemContexts()));
+    }
+
+    public static CompanyRouteGeometry companyGeometry(NetworkReadService.CompanyRouteGeometry result) {
+        return new CompanyRouteGeometry(result.scopeId(), result.asOfDate(), null, companyPipeline(result.pipeline()),
+                "CURRENT_RECORDS", null, null, routeSegments(result.segments()), contexts(result.systemContexts()));
+    }
+
+    private static CompanyPipelineItem companyPipeline(NetworkReadService.CompanyPipelineItem item) {
+        return new CompanyPipelineItem(Long.toString(item.id()), item.code(), item.label(), systemScopeId(item.systemId()));
+    }
+
+    private static CompanyAsset companyAsset(NetworkReadService.CompanyAssetItem item) {
+        var base = asset(item.asset());
+        return new CompanyAsset(base.assetId(), base.code(), base.label(), base.facilityTypeCode(), base.location(),
+                item.systemIds().stream().map(NetworkReadResponse::systemScopeId).toList());
+    }
+
+    private static List<SystemContext> contexts(List<NetworkReadService.SystemContext> contexts) {
+        return contexts.stream().map(item -> new SystemContext(systemScopeId(item.systemId()), item.label(),
+                revisionValue(item.latestPublishedRevision()))).toList();
+    }
+
+    private static String systemScopeId(long id) {
+        return "pipeline-system:" + id;
+    }
+
     public static Graph graph(NetworkReadService.Graph result) {
         var context = result.context();
         return new Graph(context.scopeId(), context.asOfDate(), revision(context), "CURRENT_RECORDS",
@@ -83,12 +138,16 @@ public final class NetworkReadResponse {
 
     public static RouteGeometry geometry(NetworkReadService.RouteGeometry result) {
         var context = result.context();
-        var segments = result.segments().stream().map(segment -> new RouteSegment(Long.toString(segment.id()),
+        return new RouteGeometry(context.scopeId(), context.asOfDate(), revision(context), pipeline(result.pipeline()),
+                "CURRENT_RECORDS", null, null, routeSegments(result.segments()));
+    }
+
+    private static List<RouteSegment> routeSegments(List<NetworkReadService.RouteSegment> segments) {
+        return segments.stream().map(segment -> new RouteSegment(Long.toString(segment.id()),
                 segment.code(), segment.label(), segment.startChainageKm(), segment.endChainageKm(),
                 segment.points().stream().map(point -> new RoutePoint(point.sequence(), point.latitudeDeg(),
                         point.longitudeDeg(), point.chainageKm(), point.elevationM())).toList())).toList();
-        return new RouteGeometry(context.scopeId(), context.asOfDate(), revision(context), pipeline(result.pipeline()),
-                "CURRENT_RECORDS", null, null, segments);
+
     }
 
     private static PipelineItem pipeline(NetworkReadService.PipelineItem item) {
@@ -96,7 +155,10 @@ public final class NetworkReadResponse {
     }
 
     private static Revision revision(NetworkReadService.Context context) {
-        var revision = context.latestPublishedRevision();
+        return revisionValue(context.latestPublishedRevision());
+    }
+
+    private static Revision revisionValue(NetworkReadService.Revision revision) {
         return revision == null ? null : new Revision(Long.toString(revision.id()), revision.number(),
                 revision.publishedAt());
     }

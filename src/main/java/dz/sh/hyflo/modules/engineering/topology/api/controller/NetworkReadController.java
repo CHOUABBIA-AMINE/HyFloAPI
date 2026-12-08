@@ -60,27 +60,39 @@ public class NetworkReadController {
             @RequestParam(name = "scopeId", required = false) String scopeId,
             @RequestParam(name = "q", required = false) String query,
             @RequestParam(name = "afterId", required = false) String afterId) {
-        return respond(() -> NetworkReadResponse.page(network.assets(principal, scopeId, query, afterId)));
+        return respond(() -> companyScope(scopeId)
+                ? NetworkReadResponse.companyPage(network.companyAssets(principal, scopeId, query, afterId))
+                : NetworkReadResponse.page(network.assets(principal, scopeId, query, afterId)));
     }
 
     @GetMapping("/v1/network/assets/{assetId}")
     public ResponseEntity<?> asset(@AuthenticationPrincipal CurrentIdentity principal,
             @RequestParam(name = "scopeId", required = false) String scopeId, @PathVariable("assetId") String assetId) {
-        return respond(() -> NetworkReadResponse.detail(network.asset(principal, scopeId, assetId)));
+        return respond(() -> companyScope(scopeId)
+                ? NetworkReadResponse.companyDetail(network.companyAsset(principal, scopeId, assetId))
+                : NetworkReadResponse.detail(network.asset(principal, scopeId, assetId)));
     }
 
     @GetMapping("/v1/network/pipelines")
     public ResponseEntity<?> pipelines(@AuthenticationPrincipal CurrentIdentity principal,
             @RequestParam(name = "scopeId", required = false) String scopeId,
             @RequestParam(name = "afterId", required = false) String afterId) {
-        return respond(() -> NetworkReadResponse.pipelines(network.pipelines(principal, scopeId, afterId)));
+        return respond(() -> companyScope(scopeId)
+                ? NetworkReadResponse.companyPipelines(network.companyPipelines(principal, scopeId, afterId))
+                : NetworkReadResponse.pipelines(network.pipelines(principal, scopeId, afterId)));
     }
 
     @GetMapping("/v1/network/pipelines/{pipelineId}/geometry")
     public ResponseEntity<?> geometry(@AuthenticationPrincipal CurrentIdentity principal,
             @RequestParam(name = "scopeId", required = false) String scopeId,
             @PathVariable("pipelineId") String pipelineId) {
-        return respond(() -> NetworkReadResponse.geometry(network.geometry(principal, scopeId, pipelineId)));
+        return respond(() -> companyScope(scopeId)
+                ? NetworkReadResponse.companyGeometry(network.companyGeometry(principal, scopeId, pipelineId))
+                : NetworkReadResponse.geometry(network.geometry(principal, scopeId, pipelineId)));
+    }
+
+    private static boolean companyScope(String scopeId) {
+        return scopeId != null && scopeId.startsWith("company:");
     }
 
     private static ResponseEntity<?> respond(Supplier<?> read) {

@@ -68,6 +68,43 @@ public interface PipelineRepository extends Repository<Pipeline, Long> {
     List<InventoryPipeline> findCurrentInventoryForSystems(@Param("systemIds") List<Long> systemIds,
             @Param("owners") Set<Long> owners, @Param("date") LocalDate date);
 
+    String COMPANY_CURRENT_PIPELINES = """
+            from Pipeline p join p.pipelineSystem s
+            where s.ownerOrganizationUnitId in :owners
+              and (s.retirementDate is null or s.retirementDate > :date)
+              and p.ownerOrganizationUnitId in :owners
+              and (p.retirementDate is null or p.retirementDate > :date)
+              and (p.decommissioningDate is null or p.decommissioningDate > :date)
+            """;
+
+    @Query("""
+            select p.id as id, p.code as code, p.name as label, s.id as systemId
+            """ + COMPANY_CURRENT_PIPELINES + " and p.id > :afterId order by p.id")
+    List<CompanyPipelineSummary> findCompanyNetworkPage(@Param("owners") Set<Long> owners,
+            @Param("date") LocalDate date, @Param("afterId") long afterId, Pageable page);
+
+    @Query("""
+            select p.id as id, p.code as code, p.name as label, s.id as systemId
+            """ + COMPANY_CURRENT_PIPELINES + " and p.id = :pipelineId")
+    Optional<CompanyPipelineSummary> findCompanyNetworkPipeline(@Param("owners") Set<Long> owners,
+            @Param("date") LocalDate date, @Param("pipelineId") long pipelineId);
+
+    @Query("""
+            select distinct s.id as systemId, p.departureFacilityId as departureId, p.arrivalFacilityId as arrivalId
+            """ + COMPANY_CURRENT_PIPELINES + " and s.id in :systemIds")
+    List<SystemInventoryEndpoints> findSystemInventoryEndpoints(@Param("systemIds") List<Long> systemIds,
+            @Param("owners") Set<Long> owners, @Param("date") LocalDate date);
+
+    interface CompanyPipelineSummary extends PipelineSummary {
+        Long getSystemId();
+    }
+
+    interface SystemInventoryEndpoints {
+        Long getSystemId();
+        Long getDepartureId();
+        Long getArrivalId();
+    }
+
     interface PipelineSummary {
         Long getId();
         String getCode();

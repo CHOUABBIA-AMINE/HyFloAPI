@@ -101,6 +101,7 @@
       "discoversIndependentCompanyCapabilitiesAndEnforcesExactSystemGrants",
       "countsAuthorizedCompanyOverviewInventoryFromDistinctOwnerRecords",
       "countsAuthorizedOverviewInventoryFromOwnerRecords",
+      "readsAuthorizedCompanyNetworkWithDistinctSystemMembership",
       "readsScopedNetworkGraphAndFacilityDetails",
       "readsScopedPipelineGeometryAndElevation"
     ],

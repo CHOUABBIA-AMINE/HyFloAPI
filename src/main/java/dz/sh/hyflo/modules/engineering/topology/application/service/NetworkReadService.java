@@ -29,9 +29,12 @@ import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
+import java.util.TreeMap;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 import dz.sh.hyflo.modules.engineering.assets.application.service.FacilityNetworkReadService;
 import dz.sh.hyflo.modules.engineering.assets.application.service.FacilityNetworkReadService.FacilityItem;
@@ -43,7 +46,7 @@ import dz.sh.hyflo.modules.engineering.topology.infrastructure.persistence.repos
 import dz.sh.hyflo.modules.engineering.topology.infrastructure.persistence.repository.TopologyConnectionRepository;
 import dz.sh.hyflo.modules.engineering.topology.infrastructure.persistence.repository.TopologyRevisionRepository;
 import dz.sh.hyflo.modules.foundation.identity.application.service.CapabilityManifest;
-import dz.sh.hyflo.modules.foundation.identity.application.service.EffectiveAuthorizationService;
+import dz.sh.hyflo.modules.engineering.topology.infrastructure.persistence.repository.PipelineSystemRepository;
 import dz.sh.hyflo.modules.foundation.identity.application.service.OperatingScopeQueryService;
 import dz.sh.hyflo.modules.foundation.identity.application.service.SessionAuthenticationService.CurrentIdentity;
 import dz.sh.hyflo.modules.foundation.organization.application.service.OrganizationUnitScopeService;
@@ -59,6 +62,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
 public class NetworkReadService {
 
+    private static final int SYSTEM_BATCH_SIZE = 500;
     private static final int GRAPH_LIMIT = 500;
     private static final int ASSET_LIMIT = 50;
     private static final int PIPELINE_PAGE_LIMIT = 50;
@@ -67,7 +71,7 @@ public class NetworkReadService {
     private static final String ASSET_PREFIX = "facility:";
 
     private final OperatingScopeQueryService scopes;
-    private final EffectiveAuthorizationService authorization;
+    private final PipelineSystemRepository systems;
     private final OrganizationUnitScopeService organization;
     private final TopologyConnectionRepository connections;
     private final TopologyRevisionRepository revisions;
@@ -78,13 +82,13 @@ public class NetworkReadService {
     private final FacilityNetworkReadService facilities;
     private final LocationService locations;
 
-    public NetworkReadService(OperatingScopeQueryService scopes, EffectiveAuthorizationService authorization,
+    public NetworkReadService(OperatingScopeQueryService scopes, PipelineSystemRepository systems,
             OrganizationUnitScopeService organization, TopologyConnectionRepository connections,
             TopologyRevisionRepository revisions, PipelineSystemFacilityRepository systemFacilities,
             PipelineRepository pipelines, PipelineSegmentRepository segments, CoordinateRepository coordinates,
             FacilityNetworkReadService facilities, LocationService locations) {
         this.scopes = scopes;
-        this.authorization = authorization;
+        this.systems = systems;
         this.organization = organization;
         this.connections = connections;
         this.revisions = revisions;
@@ -186,12 +190,16 @@ public class NetworkReadService {
         long id = protectedId(pipelineId);
         var pipeline = pipelines.findCurrentNetworkPipeline(read.systemId(), read.owners(), read.date(), id)
                 .map(NetworkReadService::pipelineItem).orElseThrow(NetworkReadService::denied);
-        var rows = segments.findCurrentRouteSegments(id, read.date(), PageRequest.of(0, ROUTE_SEGMENT_LIMIT + 1));
+        return new RouteGeometry(context(read, scopeId), pipeline, routeSegments(id, read.date()));
+    }
+
+    private List<RouteSegment> routeSegments(long id, LocalDate date) {
+        var rows = segments.findCurrentRouteSegments(id, date, PageRequest.of(0, ROUTE_SEGMENT_LIMIT + 1));
         if (rows.size() > ROUTE_SEGMENT_LIMIT) {
             throw new IllegalStateException("Network route exceeds the supported segment count");
         }
         if (rows.isEmpty()) {
-            return new RouteGeometry(context(read, scopeId), pipeline, List.of());
+            return List.of();
         }
 
         var segmentIds = rows.stream().map(PipelineSegmentRepository.RouteSegmentRow::getId).toList();
@@ -205,11 +213,149 @@ public class NetworkReadService {
                     .add(new RoutePoint(point.getPointSequence(), point.getLatitudeDeg(), point.getLongitudeDeg(),
                             point.getChainageKm(), point.getElevationM()));
         }
-        var route = rows.stream().map(row -> new RouteSegment(row.getId(), row.getCode(), row.getLabel(),
+        return rows.stream().map(row -> new RouteSegment(row.getId(), row.getCode(), row.getLabel(),
                 row.getStartChainageKm(), row.getEndChainageKm(),
                 List.copyOf(bySegment.getOrDefault(row.getId(), List.of())))).toList();
-        return new RouteGeometry(context(read, scopeId), pipeline, route);
     }
+
+    public CompanyPipelinePage companyPipelines(CurrentIdentity principal, String scopeId, String afterId) {
+        var read = authorizeCompany(principal, scopeId);
+        long after = afterId == null ? 0 : positiveId(afterId);
+        var rows = pipelines.findCompanyNetworkPage(read.owners(), read.date(), after,
+                PageRequest.of(0, PIPELINE_PAGE_LIMIT + 1));
+        var items = rows.stream().limit(PIPELINE_PAGE_LIMIT).map(NetworkReadService::companyPipelineItem).toList();
+        var contexts = systemContexts(read, items.stream().map(CompanyPipelineItem::systemId).collect(Collectors.toSet()));
+        return new CompanyPipelinePage(scopeId, read.date(), items,
+                rows.size() > PIPELINE_PAGE_LIMIT ? items.getLast().id() : null, contexts);
+    }
+
+    public CompanyRouteGeometry companyGeometry(CurrentIdentity principal, String scopeId, String pipelineId) {
+        var read = authorizeCompany(principal, scopeId);
+        long id = protectedId(pipelineId);
+        var pipeline = pipelines.findCompanyNetworkPipeline(read.owners(), read.date(), id)
+                .map(NetworkReadService::companyPipelineItem).orElseThrow(NetworkReadService::denied);
+        return new CompanyRouteGeometry(scopeId, read.date(), pipeline, routeSegments(id, read.date()),
+                systemContexts(read, Set.of(pipeline.systemId())));
+    }
+
+    public CompanyAssetPage companyAssets(CurrentIdentity principal, String scopeId, String query, String afterId) {
+        var read = authorizeCompany(principal, scopeId);
+        String term = query == null ? "" : query.strip();
+        if (term.length() > 100) throw invalidSearch();
+        term = term.toLowerCase(Locale.ROOT);
+        long after = afterId == null ? 0 : positiveId(afterId);
+        var membership = companyFacilityMembership(read);
+        var candidates = new ArrayList<>(membership.tailMap(after, false).keySet());
+        var items = new ArrayList<FacilityItem>();
+        for (int i = 0; i < candidates.size(); i += FacilityNetworkReadService.BATCH_SIZE) {
+            var batch = facilities.currentFacilities(candidates.subList(i,
+                    Math.min(i + FacilityNetworkReadService.BATCH_SIZE, candidates.size())), read.owners(), read.date());
+            for (var item : batch) {
+                if (!matches(item, term)) continue;
+                if (items.size() == ASSET_LIMIT) {
+                    return companyAssetPage(scopeId, read, membership, items, items.getLast().id());
+                }
+                items.add(item);
+            }
+        }
+        return companyAssetPage(scopeId, read, membership, items, null);
+    }
+
+    private CompanyAssetPage companyAssetPage(String scopeId, CompanyRead read,
+            Map<Long, TreeSet<Long>> membership, List<FacilityItem> items, Long cursor) {
+        var located = locatedAssets(items).stream().map(item -> new CompanyAssetItem(item,
+                List.copyOf(membership.get(item.facility().id())))).toList();
+        var represented = located.stream().flatMap(item -> item.systemIds().stream()).collect(Collectors.toSet());
+        return new CompanyAssetPage(scopeId, read.date(), located, cursor, systemContexts(read, represented));
+    }
+
+    public CompanyAssetDetail companyAsset(CurrentIdentity principal, String scopeId, String assetId) {
+        var read = authorizeCompany(principal, scopeId);
+        long id = facilityId(assetId);
+        var membership = companyFacilityMembership(read).get(id);
+        if (membership == null) throw denied();
+        var result = facilities.currentFacilities(List.of(id), read.owners(), read.date())
+                .stream().findFirst().orElseThrow(NetworkReadService::denied);
+        return new CompanyAssetDetail(scopeId, read.date(),
+                new CompanyAssetItem(locatedAssets(List.of(result)).getFirst(), List.copyOf(membership)),
+                systemContexts(read, membership));
+    }
+
+    private TreeMap<Long, TreeSet<Long>> companyFacilityMembership(CompanyRead read) {
+        var membership = new TreeMap<Long, TreeSet<Long>>();
+        long after = 0;
+        var page = PageRequest.of(0, SYSTEM_BATCH_SIZE);
+        while (true) {
+            var ids = systems.findCurrentInventorySystemIds(read.owners(), read.date(), after, page);
+            if (ids.isEmpty()) break;
+            for (var link : systemFacilities.findSystemFacilityMembership(ids)) {
+                addMembership(membership, link.getFacilityId(), link.getSystemId());
+            }
+            for (var pipeline : pipelines.findSystemInventoryEndpoints(ids, read.owners(), read.date())) {
+                addMembership(membership, pipeline.getDepartureId(), pipeline.getSystemId());
+                addMembership(membership, pipeline.getArrivalId(), pipeline.getSystemId());
+            }
+            for (var connection : connections.findSystemFacilityEndpoints(ids, read.owners(), read.date())) {
+                addMembership(membership, connection.getFromFacilityId(), connection.getSystemId());
+                addMembership(membership, connection.getToFacilityId(), connection.getSystemId());
+            }
+            if (ids.size() < SYSTEM_BATCH_SIZE) break;
+            after = ids.getLast();
+        }
+        return membership;
+    }
+
+    private static void addMembership(Map<Long, TreeSet<Long>> membership, Long facilityId, Long systemId) {
+        if (facilityId != null) membership.computeIfAbsent(facilityId, ignored -> new TreeSet<>()).add(systemId);
+    }
+
+    private List<SystemContext> systemContexts(CompanyRead read, Set<Long> represented) {
+        var ids = new ArrayList<>(new TreeSet<>(represented));
+        var result = new ArrayList<SystemContext>();
+        for (int offset = 0; offset < ids.size(); offset += SYSTEM_BATCH_SIZE) {
+            var batch = new HashSet<>(ids.subList(offset, Math.min(offset + SYSTEM_BATCH_SIZE, ids.size())));
+            var records = systems.findRestrictedOperatingScopes(read.owners(), batch, read.date(), 0,
+                    PageRequest.of(0, SYSTEM_BATCH_SIZE));
+            if (records.size() != batch.size()) throw new IllegalStateException("Incomplete network system context");
+            var latest = new HashMap<Long, Revision>();
+            for (var row : revisions.findLatestPublishedForSystems(batch, read.now())) {
+                if (latest.put(row.getSystemId(), new Revision(row.getId(), row.getRevisionNumber(),
+                        row.getPublishedAt())) != null) throw new IllegalStateException("Ambiguous network revision");
+            }
+            for (var record : records) {
+                String label = Stream.of(record.getNameEn(), record.getNameFr(), record.getNameAr())
+                        .filter(name -> name != null && !name.isBlank()).findFirst().orElse(record.getCode());
+                result.add(new SystemContext(record.getId(), label, latest.get(record.getId())));
+            }
+        }
+        return List.copyOf(result);
+    }
+
+    private CompanyRead authorizeCompany(CurrentIdentity principal, String scopeId) {
+        long company = scopes.requireCompanyScope(principal, scopeId, CapabilityManifest.NETWORK_READ);
+        Instant now = Instant.now();
+        LocalDate date = LocalDate.ofInstant(now, ZoneOffset.UTC);
+        var owners = organization.eligibleOperatingOwnerIds(company, date);
+        if (owners.isEmpty()) throw denied();
+        return new CompanyRead(owners, date, now);
+    }
+
+    private static CompanyPipelineItem companyPipelineItem(PipelineRepository.CompanyPipelineSummary row) {
+        return new CompanyPipelineItem(row.getId(), row.getCode(), row.getLabel(), row.getSystemId());
+    }
+
+    private record CompanyRead(Set<Long> owners, LocalDate date, Instant now) {}
+    public record SystemContext(long systemId, String label, Revision latestPublishedRevision) {}
+    public record CompanyPipelineItem(long id, String code, String label, long systemId) {}
+    public record CompanyAssetItem(AssetItem asset, List<Long> systemIds) {}
+    public record CompanyPipelinePage(String scopeId, LocalDate asOfDate, List<CompanyPipelineItem> items,
+            Long nextAfterId, List<SystemContext> systemContexts) {}
+    public record CompanyAssetPage(String scopeId, LocalDate asOfDate, List<CompanyAssetItem> items,
+            Long nextAfterId, List<SystemContext> systemContexts) {}
+    public record CompanyAssetDetail(String scopeId, LocalDate asOfDate, CompanyAssetItem asset,
+            List<SystemContext> systemContexts) {}
+    public record CompanyRouteGeometry(String scopeId, LocalDate asOfDate, CompanyPipelineItem pipeline,
+            List<RouteSegment> segments, List<SystemContext> systemContexts) {}
 
     private static PipelineItem pipelineItem(PipelineSummary row) {
         return new PipelineItem(row.getId(), row.getCode(), row.getLabel());

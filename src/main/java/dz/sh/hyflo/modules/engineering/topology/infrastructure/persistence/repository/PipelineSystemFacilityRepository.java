@@ -32,4 +32,13 @@ public interface PipelineSystemFacilityRepository extends Repository<PipelineSys
 
     @Query("select distinct link.facilityId from PipelineSystemFacility link where link.pipelineSystem.id in :systemIds")
     List<Long> findFacilityIdsForSystems(@Param("systemIds") List<Long> systemIds);
+
+    @Query("select distinct link.pipelineSystem.id as systemId, link.facilityId as facilityId "
+            + "from PipelineSystemFacility link where link.pipelineSystem.id in :systemIds")
+    List<SystemFacilityMembership> findSystemFacilityMembership(@Param("systemIds") List<Long> systemIds);
+
+    interface SystemFacilityMembership {
+        Long getSystemId();
+        Long getFacilityId();
+    }
 }
