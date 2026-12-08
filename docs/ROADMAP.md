@@ -6033,3 +6033,10 @@ Status: COMPLETED for API development acceptance. [HyFloAPI Build #225](https://
 **Acceptance order.** Complete gap remediation before running R07.3.7, R07.4.6 and combined R07.5 verification on exact API and WEB pins. Preserve the R07.3.7 and R07.3 acceptance prerequisite to R07.4.6 and record their separate dispositions. R08 follows the final integrated acceptance and retains its technical prerequisites. This registration selects no implementation or access changes.
 
 **Publication.** Update only `docs/WEB_API_ROADMAP.md` in both repositories, append this decision to API `docs/ROADMAP.md` and append the gap review to WEB `docs/WEB_Roadmap_Details.md`. Commit message in both repositories: `docs(roadmap): plan R07.5.6 GIS gap remediation`.
+
+
+### R07.5.4 — Connected-facility schematic contract registration — 2026-12-08
+
+**Status: IN PROGRESS — API contract registration selected by owner Next.** Both R07.5.3 closure documentation checks passed, [HyFloWEB #102](https://github.com/CHOUABBIA-AMINE/HyFloWEB/actions/runs/48086494292) and [HyFloAPI #240](https://github.com/CHOUABBIA-AMINE/HyFloAPI/actions/runs/48086498306). The [registered API envelope](API_Roadmap_Details.md#r0754--protected-connected-facility-schematic-read) records the source review, exact paths, scoped HTTP contract, authorization and MySQL acceptance. Current reads do not expose the pipeline attribution and endpoint declarations necessary to show distinct pipeline subsets. The protected schematic contract reuses existing recorded topology, pipeline and asset ownership. It distinguishes graph edges, node attachments, and pipeline endpoint declarations.
+
+**Publication and gate.** Append the API envelope and this selection only, with `docs(roadmap): register R07.5.4 scoped schematic contract`. Once registration CI passes, owner Next selects `feat(topology): expose scoped connected-facility schematics`. WEB envelope registration requires accepted API evidence and an executable API pin. R07.5.4 remains open until WEB acceptance. Integrated acceptance stays scheduled under R07.5.6.
