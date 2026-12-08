@@ -24,6 +24,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -41,9 +42,11 @@ import dz.sh.hyflo.modules.engineering.assets.application.service.FacilityNetwor
 import dz.sh.hyflo.modules.engineering.topology.infrastructure.persistence.repository.CoordinateRepository;
 import dz.sh.hyflo.modules.engineering.topology.infrastructure.persistence.repository.PipelineRepository;
 import dz.sh.hyflo.modules.engineering.topology.infrastructure.persistence.repository.PipelineRepository.PipelineSummary;
+import dz.sh.hyflo.modules.engineering.topology.infrastructure.persistence.repository.PipelineRepository.SchematicPipeline;
 import dz.sh.hyflo.modules.engineering.topology.infrastructure.persistence.repository.PipelineSegmentRepository;
 import dz.sh.hyflo.modules.engineering.topology.infrastructure.persistence.repository.PipelineSystemFacilityRepository;
 import dz.sh.hyflo.modules.engineering.topology.infrastructure.persistence.repository.TopologyConnectionRepository;
+import dz.sh.hyflo.modules.engineering.topology.infrastructure.persistence.repository.TopologyConnectionRepository.GraphConnection;
 import dz.sh.hyflo.modules.engineering.topology.infrastructure.persistence.repository.TopologyRevisionRepository;
 import dz.sh.hyflo.modules.foundation.identity.application.service.CapabilityManifest;
 import dz.sh.hyflo.modules.engineering.topology.infrastructure.persistence.repository.PipelineSystemRepository;
@@ -102,18 +105,68 @@ public class NetworkReadService {
 
     public Graph graph(CurrentIdentity principal, String scopeId) {
         var read = authorize(principal, scopeId);
-        var rows = connections.findGraphConnections(read.systemId(), read.owners(), read.date(),
-                PageRequest.of(0, GRAPH_LIMIT + 1));
+        var rows = graphRows(read, null);
+        var visible = currentFacilityItems(graphFacilityIds(rows), read);
+        return buildGraph(context(read, scopeId), rows, visible.keySet());
+    }
+
+    public Schematic schematic(CurrentIdentity principal, String scopeId, String pipelineId) {
+        var read = authorize(principal, scopeId);
+        SchematicPipeline selected = pipelineId == null ? null
+                : pipelines.findCurrentSchematicPipeline(read.systemId(), read.owners(), read.date(),
+                        protectedId(pipelineId)).orElseThrow(NetworkReadService::denied);
+        var rows = graphRows(read, selected == null ? null : selected.getId());
+        var endpointPipelines = selected == null
+                ? pipelines.findCurrentSchematicEndpoints(read.systemId(), read.owners(), read.date(),
+                        PageRequest.of(0, GRAPH_LIMIT + 1))
+                : List.of(selected);
+        if (endpointPipelines.size() > GRAPH_LIMIT) {
+            throw new IllegalStateException("Network endpoint declarations exceed the supported size");
+        }
+
+        var candidateIds = graphFacilityIds(rows);
+        for (var pipeline : endpointPipelines) {
+            addId(candidateIds, pipeline.getDepartureId());
+            addId(candidateIds, pipeline.getArrivalId());
+        }
+        var visible = currentFacilityItems(candidateIds, read);
+        var graph = buildGraph(context(read, scopeId), rows, visible.keySet());
+        var nodes = graph.nodes().stream().sorted(Comparator.comparingLong(Node::id)).toList();
+        var referenced = new TreeSet<Long>();
+        for (var node : nodes) {
+            addId(referenced, node.facilityId());
+        }
+
+        var attachments = new ArrayList<EndpointAttachment>();
+        for (var pipeline : endpointPipelines) {
+            addEndpoint(attachments, referenced, visible, pipeline, pipeline.getDepartureId(), "DEPARTURE");
+            addEndpoint(attachments, referenced, visible, pipeline, pipeline.getArrivalId(), "ARRIVAL");
+        }
+        return new Schematic(graph.context(), selected == null ? null : pipelineItem(selected), nodes,
+                graph.connections(), List.copyOf(attachments), referenced.stream().map(visible::get).toList());
+    }
+
+    private List<GraphConnection> graphRows(ScopeRead read, Long pipelineId) {
+        var page = PageRequest.of(0, GRAPH_LIMIT + 1);
+        var rows = pipelineId == null
+                ? connections.findGraphConnections(read.systemId(), read.owners(), read.date(), page)
+                : connections.findPipelineGraphConnections(read.systemId(), read.owners(), read.date(), pipelineId, page);
         if (rows.size() > GRAPH_LIMIT) {
             throw new IllegalStateException("Network graph exceeds the supported size");
         }
+        return rows;
+    }
 
+    private static Set<Long> graphFacilityIds(List<GraphConnection> rows) {
         Set<Long> candidateIds = new HashSet<>();
         for (var row : rows) {
             addId(candidateIds, row.getFromFacilityId());
             addId(candidateIds, row.getToFacilityId());
         }
-        var visible = visibleFacilities(candidateIds, read);
+        return candidateIds;
+    }
+
+    private static Graph buildGraph(Context context, List<GraphConnection> rows, Set<Long> visible) {
         var nodes = new LinkedHashMap<Long, Node>();
         var edges = new ArrayList<Connection>();
         for (var row : rows) {
@@ -125,9 +178,17 @@ public class NetworkReadService {
             nodes.putIfAbsent(row.getToNodeId(), new Node(row.getToNodeId(), row.getToNodeCode(),
                     row.getToNodeLabel(), row.getToFacilityId()));
             edges.add(new Connection(row.getConnectionId(), row.getCode(), row.getFromNodeId(),
-                    row.getToNodeId(), row.getConnectionTypeCode(), row.getFlowDirectionCode()));
+                    row.getToNodeId(), row.getConnectionTypeCode(), row.getFlowDirectionCode(), row.getPipelineId()));
         }
-        return new Graph(context(read, scopeId), List.copyOf(nodes.values()), List.copyOf(edges));
+        return new Graph(context, List.copyOf(nodes.values()), List.copyOf(edges));
+    }
+
+    private static void addEndpoint(List<EndpointAttachment> attachments, Set<Long> referenced,
+            Map<Long, FacilityItem> visible, SchematicPipeline pipeline, Long facilityId, String role) {
+        if (facilityId != null && visible.containsKey(facilityId)) {
+            referenced.add(facilityId);
+            attachments.add(new EndpointAttachment(pipelineItem(pipeline), facilityId, role));
+        }
     }
 
     public AssetPage assets(CurrentIdentity principal, String scopeId, String query, String afterId) {
@@ -394,13 +455,13 @@ public class NetworkReadService {
         return ids;
     }
 
-    private Set<Long> visibleFacilities(Set<Long> candidateIds, ScopeRead read) {
+    private Map<Long, FacilityItem> currentFacilityItems(Set<Long> candidateIds, ScopeRead read) {
         var ids = new ArrayList<>(candidateIds);
-        Set<Long> visible = new HashSet<>();
+        Map<Long, FacilityItem> visible = new HashMap<>();
         for (int i = 0; i < ids.size(); i += FacilityNetworkReadService.BATCH_SIZE) {
             var batch = ids.subList(i, Math.min(i + FacilityNetworkReadService.BATCH_SIZE, ids.size()));
             for (var facility : facilities.currentFacilities(batch, read.owners(), read.date())) {
-                visible.add(facility.id());
+                visible.put(facility.id(), facility);
             }
         }
         return visible;
@@ -460,8 +521,11 @@ public class NetworkReadService {
     public record Revision(long id, int number, Instant publishedAt) {}
     public record Node(long id, String code, String label, Long facilityId) {}
     public record Connection(long id, String code, long fromNodeId, long toNodeId,
-            String connectionTypeCode, String flowDirectionCode) {}
+            String connectionTypeCode, String flowDirectionCode, Long pipelineId) {}
     public record Graph(Context context, List<Node> nodes, List<Connection> connections) {}
+    public record EndpointAttachment(PipelineItem pipeline, long facilityId, String role) {}
+    public record Schematic(Context context, PipelineItem pipeline, List<Node> nodes, List<Connection> connections,
+            List<EndpointAttachment> endpointAttachments, List<FacilityItem> facilities) {}
     public record AssetItem(FacilityItem facility, LocationCoordinates location) {}
     public record AssetPage(Context context, List<AssetItem> items, Long nextAfterId) {}
     public record AssetDetail(Context context, AssetItem asset) {}

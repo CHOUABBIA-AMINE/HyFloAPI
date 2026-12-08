@@ -38,6 +38,14 @@ public final class NetworkReadResponse {
     public record Asset(String assetId, String code, String label, String facilityTypeCode, AssetLocation location) {}
     public record Graph(String scopeId, LocalDate asOfDate, Revision latestPublishedRevision, String source,
             List<Node> nodes, List<Connection> connections) {}
+    public record SchematicConnection(String connectionId, String code, String fromNodeId, String toNodeId,
+            String connectionTypeCode, String flowDirectionCode, String pipelineId) {}
+    public record EndpointAttachment(String pipelineId, String pipelineCode, String pipelineLabel,
+            String assetId, String role) {}
+    public record SchematicFacility(String assetId, String code, String label, String facilityTypeCode) {}
+    public record Schematic(String scopeId, LocalDate asOfDate, Revision latestPublishedRevision, String source,
+            PipelineItem pipeline, List<Node> nodes, List<SchematicConnection> connections,
+            List<EndpointAttachment> endpointAttachments, List<SchematicFacility> facilities) {}
     public record AssetPage(String scopeId, LocalDate asOfDate, Revision latestPublishedRevision,
             List<Asset> items, String nextAfterId) {}
     public record AssetDetail(String scopeId, LocalDate asOfDate, Revision latestPublishedRevision, Asset asset) {}
@@ -110,11 +118,30 @@ public final class NetworkReadResponse {
     public static Graph graph(NetworkReadService.Graph result) {
         var context = result.context();
         return new Graph(context.scopeId(), context.asOfDate(), revision(context), "CURRENT_RECORDS",
-                result.nodes().stream().map(node -> new Node(Long.toString(node.id()), node.code(), node.label(),
-                        node.facilityId() == null ? null : assetId(node.facilityId()))).toList(),
+                result.nodes().stream().map(NetworkReadResponse::node).toList(),
                 result.connections().stream().map(edge -> new Connection(Long.toString(edge.id()), edge.code(),
                         Long.toString(edge.fromNodeId()), Long.toString(edge.toNodeId()), edge.connectionTypeCode(),
                         edge.flowDirectionCode())).toList());
+    }
+
+    public static Schematic schematic(NetworkReadService.Schematic result) {
+        var context = result.context();
+        return new Schematic(context.scopeId(), context.asOfDate(), revision(context), "CURRENT_RECORDS",
+                result.pipeline() == null ? null : pipeline(result.pipeline()),
+                result.nodes().stream().map(NetworkReadResponse::node).toList(),
+                result.connections().stream().map(edge -> new SchematicConnection(Long.toString(edge.id()), edge.code(),
+                        Long.toString(edge.fromNodeId()), Long.toString(edge.toNodeId()), edge.connectionTypeCode(),
+                        edge.flowDirectionCode(), edge.pipelineId() == null ? null : Long.toString(edge.pipelineId()))).toList(),
+                result.endpointAttachments().stream().map(attachment -> new EndpointAttachment(
+                        Long.toString(attachment.pipeline().id()), attachment.pipeline().code(),
+                        attachment.pipeline().label(), assetId(attachment.facilityId()), attachment.role())).toList(),
+                result.facilities().stream().map(facility -> new SchematicFacility(assetId(facility.id()),
+                        facility.code(), facility.label(), facility.facilityTypeCode())).toList());
+    }
+
+    private static Node node(NetworkReadService.Node node) {
+        return new Node(Long.toString(node.id()), node.code(), node.label(),
+                node.facilityId() == null ? null : assetId(node.facilityId()));
     }
 
     public static AssetPage page(NetworkReadService.AssetPage result) {

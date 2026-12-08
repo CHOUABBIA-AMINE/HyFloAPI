@@ -58,6 +58,20 @@ public interface PipelineRepository extends Repository<Pipeline, Long> {
     Optional<PipelineSummary> findCurrentNetworkPipeline(@Param("systemId") long systemId,
             @Param("owners") Set<Long> owners, @Param("date") LocalDate date, @Param("pipelineId") long pipelineId);
 
+    String SCHEMATIC_PIPELINE = """
+            select p.id as id, p.code as code, p.name as label,
+                p.departureFacilityId as departureId, p.arrivalFacilityId as arrivalId
+            """;
+
+    @Query(SCHEMATIC_PIPELINE + CURRENT_PIPELINES + " and p.id = :pipelineId")
+    Optional<SchematicPipeline> findCurrentSchematicPipeline(@Param("systemId") long systemId,
+            @Param("owners") Set<Long> owners, @Param("date") LocalDate date, @Param("pipelineId") long pipelineId);
+
+    @Query(SCHEMATIC_PIPELINE + CURRENT_PIPELINES
+            + " and (p.departureFacilityId is not null or p.arrivalFacilityId is not null) order by p.id")
+    List<SchematicPipeline> findCurrentSchematicEndpoints(@Param("systemId") long systemId,
+            @Param("owners") Set<Long> owners, @Param("date") LocalDate date, Pageable page);
+
     @Query("""
             select distinct p.id as id, p.departureFacilityId as departureId, p.arrivalFacilityId as arrivalId
             from Pipeline p
@@ -109,6 +123,11 @@ public interface PipelineRepository extends Repository<Pipeline, Long> {
         Long getId();
         String getCode();
         String getLabel();
+    }
+
+    interface SchematicPipeline extends PipelineSummary {
+        Long getDepartureId();
+        Long getArrivalId();
     }
 
     interface InventoryPipeline {

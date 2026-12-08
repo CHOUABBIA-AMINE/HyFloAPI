@@ -45,16 +45,23 @@ public interface TopologyConnectionRepository extends Repository<TopologyConnect
                 and (pipeline.decommissioningDate is null or pipeline.decommissioningDate > :date)))
             """;
 
-    @Query("""
+    String GRAPH_PROJECTION = """
             select c.id as connectionId, c.code as code, c.connectionType.code as connectionTypeCode,
                 c.flowDirection.code as flowDirectionCode,
                 origin.id as fromNodeId, origin.code as fromNodeCode, origin.name as fromNodeLabel,
                 origin.facilityId as fromFacilityId,
                 destination.id as toNodeId, destination.code as toNodeCode, destination.name as toNodeLabel,
-                destination.facilityId as toFacilityId
-            """ + ELIGIBLE + " order by c.id")
+                destination.facilityId as toFacilityId, pipeline.id as pipelineId
+            """;
+
+    @Query(GRAPH_PROJECTION + ELIGIBLE + " order by c.id")
     List<GraphConnection> findGraphConnections(@Param("systemId") long systemId,
             @Param("owners") Set<Long> owners, @Param("date") LocalDate date, Pageable page);
+
+    @Query(GRAPH_PROJECTION + ELIGIBLE + " and pipeline.id = :pipelineId order by c.id")
+    List<GraphConnection> findPipelineGraphConnections(@Param("systemId") long systemId,
+            @Param("owners") Set<Long> owners, @Param("date") LocalDate date,
+            @Param("pipelineId") long pipelineId, Pageable page);
 
     @Query("""
             select distinct origin.facilityId as fromFacilityId, destination.facilityId as toFacilityId
@@ -92,6 +99,7 @@ public interface TopologyConnectionRepository extends Repository<TopologyConnect
 
     interface GraphConnection extends FacilityEndpoints {
         Long getConnectionId();
+        Long getPipelineId();
         String getCode();
         String getConnectionTypeCode();
         String getFlowDirectionCode();

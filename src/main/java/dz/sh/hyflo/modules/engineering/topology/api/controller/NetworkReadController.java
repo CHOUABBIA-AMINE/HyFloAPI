@@ -55,6 +55,13 @@ public class NetworkReadController {
         return respond(() -> NetworkReadResponse.graph(network.graph(principal, scopeId)));
     }
 
+    @GetMapping("/v1/network/schematic")
+    public ResponseEntity<?> schematic(@AuthenticationPrincipal CurrentIdentity principal,
+            @RequestParam(name = "scopeId", required = false) String scopeId,
+            @RequestParam(name = "pipelineId", required = false) String pipelineId) {
+        return respond(() -> NetworkReadResponse.schematic(network.schematic(principal, scopeId, pipelineId)));
+    }
+
     @GetMapping("/v1/network/assets")
     public ResponseEntity<?> assets(@AuthenticationPrincipal CurrentIdentity principal,
             @RequestParam(name = "scopeId", required = false) String scopeId,

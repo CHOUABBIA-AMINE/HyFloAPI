@@ -78,7 +78,7 @@ public class IdentitySecurityConfiguration {
                                 "/v1/auth/sessions/{sessionId}/revoke", "/v1/me/profile/email").authenticated()
                         .requestMatchers(HttpMethod.GET, "/actuator/health", "/actuator/health/**").permitAll()
                         .requestMatchers(HttpMethod.GET, "/v1/me", "/v1/me/profile", "/v1/me/permissions", "/v1/me/operating-scopes", "/v1/me/company-operating-scopes",
-                                "/v1/overview/inventory", "/v1/network/graph", "/v1/network/assets",
+                                "/v1/overview/inventory", "/v1/network/graph", "/v1/network/schematic", "/v1/network/assets",
                                 "/v1/network/assets/{assetId}", "/v1/network/pipelines",
                                 "/v1/network/pipelines/{pipelineId}/geometry",
                                 "/v1/auth/sessions",

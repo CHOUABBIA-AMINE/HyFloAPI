@@ -933,6 +933,229 @@ class IdentityAuthorizationIT {
     }
 
     @Test
+    void readsScopedConnectedFacilitySchematics() throws Exception {
+        var companies = createCompanies();
+        long adminId = bootstrap.initialize(companies.first(), "authz-admin", "authz-admin@example.invalid",
+                PASSWORD, "synthetic-operator");
+        long observerId = createAccount(companies.first());
+        var network = createNetworkFixture(companies, adminId, observerId);
+        var routes = createRouteFixture(companies.first(), network);
+        var f = createSchematicFixture(companies.first(), network, routes.foreignOwned());
+        String admin = login("authz-admin");
+        String observer = login("authz-user");
+        String endpoint = "/v1/network/schematic";
+        String selected = endpoint + networkScope(network.selected());
+        String main = selected + "&pipelineId=" + f.main();
+        String branch = selected + "&pipelineId=" + f.branch();
+        String declarations = selected + "&pipelineId=" + f.declarations();
+        String filtered = selected + "&pipelineId=" + f.filtered();
+        String station = "facility:" + network.station();
+        String terminal = "facility:" + f.terminal();
+        String booster = "facility:" + f.booster();
+
+        assertProblem(get(main, null), 401, "AUTHENTICATION_REQUIRED");
+        assertNetworkDenied(get(main, observer));
+        assertNetworkDenied(get(endpoint, admin));
+        assertNetworkDenied(get(endpoint + networkScope(network.foreign()), admin));
+        assertNetworkDenied(get(endpoint + "?scopeId=company:" + companies.first(), admin));
+        for (String denied : List.of("", "invalid", "9223372036854775808", Long.toString(Long.MAX_VALUE),
+                Long.toString(routes.sibling()), Long.toString(routes.foreignOwned()),
+                Long.toString(routes.retired()), Long.toString(routes.decommissioned()))) {
+            assertNetworkDenied(get(selected + "&pipelineId=" + denied, admin));
+        }
+
+        var system = get(selected, admin);
+        assertSchematic(system, "pipeline-system:" + network.selected());
+        assertNetworkRevision(system, network);
+        assertThat(JsonPath.<Object>read(system.body(), "$.pipeline")).isNull();
+        assertThat(JsonPath.<List<String>>read(system.body(), "$.nodes[*].nodeId"))
+                .containsExactlyElementsOf(f.nodes().stream().map(String::valueOf).toList());
+        assertThat(JsonPath.<List<String>>read(system.body(), "$.facilities[*].assetId"))
+                .containsExactly(station, terminal, booster);
+        assertThat(JsonPath.<List<String>>read(system.body(), "$.facilities[*].facilityTypeCode"))
+                .containsExactly("STATION", "TERMINAL", "BOOSTER");
+        assertThat(JsonPath.<List<String>>read(system.body(), "$.connections[*].code")).containsExactly(
+                "R06_FORWARD", "R06_RETURN", "R0754_MAIN", "R0754_SPLIT", "R0754_BRANCH", "R0754_ISLAND");
+        assertThat(JsonPath.<Object>read(system.body(), "$.connections[0].pipelineId")).isNull();
+        assertThat(JsonPath.<List<String>>read(system.body(), "$.endpointAttachments[*].role"))
+                .containsExactly("DEPARTURE", "ARRIVAL", "DEPARTURE", "ARRIVAL");
+        assertThat(JsonPath.<List<String>>read(system.body(), "$.endpointAttachments[*].assetId"))
+                .containsExactly(station, terminal, booster, booster);
+        assertThat(system.body()).doesNotContain("R06_FOREIGN", "R06_MAP_UNLOCATED", "R06_PAGE_",
+                "R06_RETIRED_STATION", "R0754_HIDDEN_EDGE", "R0754_HIDDEN_NODE");
+
+        var mainResult = get(main, admin);
+        assertSchematic(mainResult, "pipeline-system:" + network.selected());
+        assertThat(JsonPath.<Map<String, Object>>read(mainResult.body(), "$.pipeline"))
+                .containsOnlyKeys("pipelineId", "code", "label")
+                .containsEntry("pipelineId", Long.toString(f.main())).containsEntry("code", "R0754_PIPE_MAIN");
+        assertThat(JsonPath.<List<String>>read(mainResult.body(), "$.connections[*].code"))
+                .containsExactly("R0754_MAIN", "R0754_SPLIT");
+        assertThat(JsonPath.<List<String>>read(mainResult.body(), "$.connections[*].pipelineId"))
+                .containsExactly(Long.toString(f.main()), Long.toString(f.main()));
+        assertThat(JsonPath.<Map<String, Object>>read(mainResult.body(), "$.connections[0]"))
+                .containsEntry("fromNodeId", Long.toString(network.from()))
+                .containsEntry("toNodeId", Long.toString(network.to()))
+                .containsEntry("flowDirectionCode", "R06_FLOW");
+        assertThat(JsonPath.<String>read(mainResult.body(), "$.connections[1].flowDirectionCode"))
+                .isEqualTo("UNKNOWN");
+        assertThat(JsonPath.<List<String>>read(mainResult.body(), "$.facilities[*].assetId"))
+                .containsExactly(station, terminal);
+
+        var branchResult = get(branch, admin);
+        assertSchematic(branchResult, "pipeline-system:" + network.selected());
+        assertThat(JsonPath.<List<String>>read(branchResult.body(), "$.connections[*].code"))
+                .containsExactly("R0754_BRANCH", "R0754_ISLAND");
+        assertThat(JsonPath.<List<String>>read(branchResult.body(), "$.facilities[*].assetId"))
+                .containsExactly(station, booster);
+        assertThat(JsonPath.<List<Object>>read(branchResult.body(), "$.endpointAttachments")).isEmpty();
+
+        var endpointResult = get(declarations, admin);
+        assertSchematic(endpointResult, "pipeline-system:" + network.selected());
+        assertThat(JsonPath.<List<Object>>read(endpointResult.body(), "$.nodes")).isEmpty();
+        assertThat(JsonPath.<List<Object>>read(endpointResult.body(), "$.connections")).isEmpty();
+        assertThat(JsonPath.<List<String>>read(endpointResult.body(), "$.facilities[*].assetId")).containsExactly(booster);
+        assertThat(JsonPath.<List<Map<String, Object>>>read(endpointResult.body(), "$.endpointAttachments"))
+                .hasSize(2).allSatisfy(attachment -> assertThat(attachment)
+                        .containsOnlyKeys("pipelineId", "pipelineCode", "pipelineLabel", "assetId", "role")
+                        .containsEntry("pipelineId", Long.toString(f.declarations()))
+                        .containsEntry("pipelineCode", "R0754_PIPE_DECLARATIONS")
+                        .containsEntry("pipelineLabel", "R0754_PIPE_DECLARATIONS")
+                        .containsEntry("assetId", booster));
+        assertEmptySchematic(get(filtered, admin), network.selected());
+        assertEmptySchematic(get(endpoint + networkScope(network.empty()), admin), network.empty());
+
+        var asset = get("/v1/network/assets/" + booster + networkScope(network.selected()), admin);
+        assertThat(asset.statusCode()).isEqualTo(200);
+        assertThat(JsonPath.<String>read(asset.body(), "$.asset.assetId")).isEqualTo(booster);
+        assertThat(JsonPath.<Object>read(asset.body(), "$.asset.location")).isNull();
+        var legacy = get("/v1/network/graph" + networkScope(network.selected()), admin);
+        assertThat(legacy.statusCode()).isEqualTo(200);
+        assertThat(JsonPath.<Map<String, Object>>read(legacy.body(), "$"))
+                .containsOnlyKeys("scopeId", "asOfDate", "latestPublishedRevision", "source", "nodes", "connections");
+        assertThat(JsonPath.<Map<String, Object>>read(legacy.body(), "$.connections[0]"))
+                .containsOnlyKeys("connectionId", "code", "fromNodeId", "toNodeId", "connectionTypeCode",
+                        "flowDirectionCode");
+        var openapi = get("/api-docs", admin);
+        assertThat(openapi.statusCode()).isEqualTo(200);
+        Map<String, Object> paths = JsonPath.read(openapi.body(), "$.paths");
+        assertThat(paths).containsKey(endpoint);
+        assertThat(JsonPath.<List<String>>read(openapi.body(),
+                "$.paths['/v1/network/schematic'].get.parameters[*].name")).containsExactlyInAnyOrder("scopeId", "pipelineId");
+
+        addSchematicOverflow(companies.first(), network, routes.foreignOwned());
+        assertSchematicOverflow(get(selected, admin));
+        assertSchematic(get(main, admin), "pipeline-system:" + network.selected());
+        jdbc.update("DELETE FROM T_30_01_11 WHERE F_02=? AND F_01 LIKE 'R0754_LIMIT_EDGE_%'", network.selected());
+        assertSchematicOverflow(get(selected, admin));
+        assertSchematic(get(main, admin), "pipeline-system:" + network.selected());
+
+        jdbc.update("UPDATE T_10_01_15 SET F_03=?, F_11=? WHERE F_00=?",
+                Timestamp.from(Instant.now().minusMillis(100)), adminId, network.networkGrant());
+        assertNetworkDenied(get(main, admin));
+        assertNetworkDenied(get(selected, admin));
+    }
+
+    private static void assertSchematic(HttpResponse<String> response, String scopeId) {
+        assertThat(response.statusCode()).isEqualTo(200);
+        assertThat(response.headers().firstValue("Cache-Control")).contains("no-store");
+        assertThat(JsonPath.<Map<String, Object>>read(response.body(), "$"))
+                .containsOnlyKeys("scopeId", "asOfDate", "latestPublishedRevision", "source", "pipeline",
+                        "nodes", "connections", "endpointAttachments", "facilities")
+                .containsEntry("scopeId", scopeId).containsEntry("source", "CURRENT_RECORDS");
+    }
+
+    private static void assertEmptySchematic(HttpResponse<String> response, long systemId) {
+        assertSchematic(response, "pipeline-system:" + systemId);
+        for (String key : List.of("nodes", "connections", "endpointAttachments", "facilities")) {
+            assertThat(JsonPath.<List<Object>>read(response.body(), "$." + key)).isEmpty();
+        }
+    }
+
+    private static void assertSchematicOverflow(HttpResponse<String> response) {
+        assertProblem(response, 503, "IDENTITY_UNAVAILABLE");
+        assertThat(response.headers().firstValue("Cache-Control")).contains("no-store");
+        assertThat(response.body()).doesNotContain("scopeId", "pipelineId", "facilities", "connections",
+                "endpointAttachments", "R0754_");
+    }
+
+    private SchematicFixture createSchematicFixture(long owner, NetworkFixture network, long referenceId) {
+        return new TransactionTemplate(transactions).execute(tx -> {
+            var system = entityManager.getReference(PipelineSystem.class, network.selected());
+            var reference = entityManager.getReference(Pipeline.class, referenceId);
+            var origin = entityManager.getReference(TopologyNode.class, network.from());
+            var junction = entityManager.getReference(TopologyNode.class, network.to());
+            var connectionType = entityManager.getReference(ConnectionType.class, network.connectionType());
+            var direction = entityManager.getReference(FlowDirection.class, network.flowDirection());
+            var unknown = new FlowDirection("UNKNOWN", null, null, "Unspecified", true);
+            var boosterType = new FacilityType("BOOSTER", null, null, "Booster", true);
+            entityManager.persist(unknown);
+            entityManager.persist(boosterType);
+            var terminal = entityManager.createQuery("select f from Facility f where f.code = :code", Facility.class)
+                    .setParameter("code", "R06_MAP_TERMINAL").getSingleResult();
+            var status = entityManager.getReference(Facility.class, network.station()).getAssetStatus();
+            var booster = networkFacility("R0754_BOOSTER", boosterType, status, owner, null);
+            var main = schematicPipeline("R0754_PIPE_MAIN", system, owner, reference,
+                    network.station(), terminal.getId());
+            var branch = schematicPipeline("R0754_PIPE_BRANCH", system, owner, reference, null, null);
+            var declarations = schematicPipeline("R0754_PIPE_DECLARATIONS", system, owner, reference,
+                    booster.getId(), booster.getId());
+            var filtered = schematicPipeline("R0754_PIPE_FILTERED", system, owner, reference,
+                    network.foreignFacility(), network.retiredFacility());
+            var terminalNode = new TopologyNode("R0754_TERMINAL_NODE", "Terminal", terminal.getId());
+            var islandNode = new TopologyNode("R0754_ISLAND_NODE", "Separate station attachment", network.station());
+            var boosterNode = new TopologyNode("R0754_BOOSTER_NODE", "Booster", booster.getId());
+            var islandEnd = new TopologyNode("R0754_ISLAND_END", "Island endpoint", null);
+            var hiddenNode = new TopologyNode("R0754_HIDDEN_NODE", "Retired node", network.retiredFacility());
+            for (var node : List.of(terminalNode, islandNode, boosterNode, islandEnd, hiddenNode)) {
+                entityManager.persist(node);
+            }
+            var mainSegment = routeSegment("R0754_MAIN_SEGMENT", main, 0, 1, null, null);
+            var branchSegment = routeSegment("R0754_BRANCH_SEGMENT", branch, 0, 1, null, null);
+            var hiddenSegment = routeSegment("R0754_HIDDEN_SEGMENT", filtered, 0, 1, null, null);
+            for (var connection : List.of(
+                    new TopologyConnection("R0754_MAIN", system, origin, junction, mainSegment, connectionType, direction),
+                    new TopologyConnection("R0754_SPLIT", system, junction, terminalNode, mainSegment, connectionType, unknown),
+                    new TopologyConnection("R0754_BRANCH", system, junction, boosterNode, branchSegment, connectionType, direction),
+                    new TopologyConnection("R0754_ISLAND", system, islandNode, islandEnd, branchSegment, connectionType, direction),
+                    new TopologyConnection("R0754_HIDDEN_EDGE", system, origin, hiddenNode, hiddenSegment, connectionType, direction))) {
+                entityManager.persist(connection);
+            }
+            return new SchematicFixture(main.getId(), branch.getId(), declarations.getId(), filtered.getId(),
+                    terminal.getId(), booster.getId(), List.of(network.from(), network.to(), terminalNode.getId(),
+                            islandNode.getId(), boosterNode.getId(), islandEnd.getId()));
+        });
+    }
+
+    private Pipeline schematicPipeline(String code, PipelineSystem system, long owner, Pipeline reference,
+            Long departure, Long arrival) {
+        var pipeline = new Pipeline(code, code, "DN500", null, BigDecimal.TEN, null, null, null,
+                null, null, null, null, null, null, null, null, null, owner, departure, arrival, system,
+                reference.getPipelineType(), reference.getOperationalStatus());
+        entityManager.persist(pipeline);
+        return pipeline;
+    }
+
+    private void addSchematicOverflow(long owner, NetworkFixture network, long referenceId) {
+        new TransactionTemplate(transactions).executeWithoutResult(tx -> {
+            var system = entityManager.getReference(PipelineSystem.class, network.selected());
+            var reference = entityManager.getReference(Pipeline.class, referenceId);
+            var from = entityManager.getReference(TopologyNode.class, network.from());
+            var to = entityManager.getReference(TopologyNode.class, network.to());
+            var type = entityManager.getReference(ConnectionType.class, network.connectionType());
+            var direction = entityManager.getReference(FlowDirection.class, network.flowDirection());
+            for (int index = 0; index < 501; index++) {
+                entityManager.persist(new TopologyConnection("R0754_LIMIT_EDGE_" + index, system, from, to,
+                        null, type, direction));
+                schematicPipeline("R0754_LIMIT_PIPE_" + index, system, owner, reference, network.station(), null);
+            }
+        });
+    }
+
+    private record SchematicFixture(long main, long branch, long declarations, long filtered, long terminal,
+            long booster, List<Long> nodes) {}
+
+    @Test
     void readsAuthorizedCompanyNetworkWithDistinctSystemMembership() throws Exception {
         var c = createCompanies();
         long adminId = bootstrap.initializeWithPlatform(c.first(), "authz-admin", "authz-admin@example.invalid",
