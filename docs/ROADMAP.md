@@ -6040,3 +6040,10 @@ Status: COMPLETED for API development acceptance. [HyFloAPI Build #225](https://
 **Status: IN PROGRESS — API contract registration selected by owner Next.** Both R07.5.3 closure documentation checks passed, [HyFloWEB #102](https://github.com/CHOUABBIA-AMINE/HyFloWEB/actions/runs/48086494292) and [HyFloAPI #240](https://github.com/CHOUABBIA-AMINE/HyFloAPI/actions/runs/48086498306). The [registered API envelope](API_Roadmap_Details.md#r0754--protected-connected-facility-schematic-read) records the source review, exact paths, scoped HTTP contract, authorization and MySQL acceptance. Current reads do not expose the pipeline attribution and endpoint declarations necessary to show distinct pipeline subsets. The protected schematic contract reuses existing recorded topology, pipeline and asset ownership. It distinguishes graph edges, node attachments, and pipeline endpoint declarations.
 
 **Publication and gate.** Append the API envelope and this selection only, with `docs(roadmap): register R07.5.4 scoped schematic contract`. Once registration CI passes, owner Next selects `feat(topology): expose scoped connected-facility schematics`. WEB envelope registration requires accepted API evidence and an executable API pin. R07.5.4 remains open until WEB acceptance. Integrated acceptance stays scheduled under R07.5.6.
+
+
+### R07.5.4 — API schematic acceptance — 2026-12-08
+
+**Status: ACCEPTED for API development.** [HyFloAPI Build #242](https://github.com/CHOUABBIA-AMINE/HyFloAPI/actions/runs/48088370222) passed on `761d23199d04a2fd93b1c4b3eb8f01df6df6b0f8`. The [acceptance evidence](API_Roadmap_Details.md#r0754-api-acceptance--2026-12-08) records the eight-path verification, 48 passing unit tests and 76 passing MySQL cases, including the protected connected-facility schematic. R07.5.4 remains open pending WEB development acceptance.
+
+**Publication and gate.** Append to this register and the API details using `docs(roadmap): record R07.5.4 API schematic acceptance`. After this documentation check passes, the next owner Next registers the WEB envelope using the accepted API executable SHA above. Integrated acceptance remains under R07.5.6.
