@@ -6047,3 +6047,8 @@ Status: COMPLETED for API development acceptance. [HyFloAPI Build #225](https://
 **Status: ACCEPTED for API development.** [HyFloAPI Build #242](https://github.com/CHOUABBIA-AMINE/HyFloAPI/actions/runs/48088370222) passed on `761d23199d04a2fd93b1c4b3eb8f01df6df6b0f8`. The [acceptance evidence](API_Roadmap_Details.md#r0754-api-acceptance--2026-12-08) records the eight-path verification, 48 passing unit tests and 76 passing MySQL cases, including the protected connected-facility schematic. R07.5.4 remains open pending WEB development acceptance.
 
 **Publication and gate.** Append to this register and the API details using `docs(roadmap): record R07.5.4 API schematic acceptance`. After this documentation check passes, the next owner Next registers the WEB envelope using the accepted API executable SHA above. Integrated acceptance remains under R07.5.6.
+
+
+### R07.5.5 — Owner disposition — 2026-12-08
+
+**Status: SKIPPED.** The owner confirmed the geographic Map already provides the required 2D representation. The shared roadmap records the omission of the standalone R07.5.5 extension and removes it as a prerequisite for R07.5.6. The existing Map remains within the registered integrated GIS verification. R07.5.6 is the next candidate after documentation CI and separate owner selection.
