@@ -6081,3 +6081,10 @@ Owner Next selected the [exact API implementation envelope](API_Roadmap_Details.
 The owner superseded the Overview-first entry in the [shared Phase 1 roadmap](WEB_API_ROADMAP.md#1-geographic-network-map). P1-01 WEB opens the company map after ordinary sign-in and at the authenticated workspace root. Overview remains available from navigation. P1-04 makes map features the primary asset selection targets and retains live server authorization on open. P1-07 validates the sign-in-to-map journey. The accepted API executable remains `dcb8ff634fc85b336bcb338766d83dcde1b5db35` from [HyFloAPI Build #249](https://github.com/CHOUABBIA-AMINE/HyFloAPI/actions/runs/48243940979). The API acceptance documentation passed [Build #250](https://github.com/CHOUABBIA-AMINE/HyFloAPI/actions/runs/48245360737).
 
 Publish this decision as `docs(roadmap): make the geographic map the default landing page` in both repositories. The next owner `Next` registers the exact WEB envelope after both documentation builds pass.
+
+
+### P1-01 — Company map development closure — 2026-12-09
+
+**Status: COMPLETED for development.** [HyFloWEB Build #112](https://github.com/CHOUABBIA-AMINE/HyFloWEB/actions/runs/48252663163) passed on `98f1700b5147a077de6dc16dde9558f834888dca`. The [WEB acceptance record](https://github.com/CHOUABBIA-AMINE/HyFloWEB/blob/main/docs/WEB_Roadmap_Details.md#p1-01-web-acceptance--2026-12-09) gives the intercepted and live browser evidence. Live browser validation used the accepted HyFloAPI executable `dcb8ff634fc85b336bcb338766d83dcde1b5db35` against synthetic data on disposable MySQL 8.4. The shared roadmap records P1-01 as completed. Integrated GIS and operator acceptance remain under P1-07.
+
+**Publication and next selection.** Publish `docs(roadmap): close P1-01 company map development` in both repositories. After both closure documentation checks pass, owner `Next` selects the P1-02 product and type layers scope and contract review.
