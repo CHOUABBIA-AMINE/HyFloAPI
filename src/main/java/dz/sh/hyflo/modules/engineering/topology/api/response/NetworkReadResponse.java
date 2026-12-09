@@ -25,6 +25,7 @@ import java.time.LocalDate;
 import java.util.List;
 
 import dz.sh.hyflo.modules.engineering.topology.application.service.NetworkReadService;
+import io.swagger.v3.oas.annotations.media.Schema;
 
 public final class NetworkReadResponse {
 
@@ -60,18 +61,20 @@ public final class NetworkReadResponse {
     public record RouteGeometry(String scopeId, LocalDate asOfDate, Revision latestPublishedRevision, PipelineItem pipeline,
             String source, String horizontalReference, String elevationReference, List<RouteSegment> segments) {}
 
-    public record SharedMapPipeline(String pipelineId, String label, String pipelineTypeCode, String productCode) {}
+    public record SharedMapPipeline(String pipelineId, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String code,
+            String label, String pipelineTypeCode, String productCode) {}
     public record SharedMapPipelinePage(List<SharedMapPipeline> items, String nextAfterId) {}
     public record SharedMapPoint(BigDecimal latitudeDeg, BigDecimal longitudeDeg) {}
     public record SharedMapSegment(List<SharedMapPoint> points) {}
     public record SharedMapGeometry(String pipelineId, String horizontalReference, List<SharedMapSegment> segments) {}
-    public record SharedMapFacility(String assetId, String label, AssetLocation location,
+    public record SharedMapFacility(String assetId, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String code,
+            String label, AssetLocation location,
             String facilityTypeCode, List<String> productCodes) {}
     public record SharedMapFacilityPage(List<SharedMapFacility> items, String nextAfterId) {}
 
     public static SharedMapPipelinePage sharedMapPipelines(NetworkReadService.SharedMapPipelinePage result) {
         return new SharedMapPipelinePage(result.items().stream()
-                .map(item -> new SharedMapPipeline(Long.toString(item.id()), item.label(),
+                .map(item -> new SharedMapPipeline(Long.toString(item.id()), item.code(), item.label(),
                         item.pipelineTypeCode(), item.productCode())).toList(),
                 result.nextAfterId() == null ? null : Long.toString(result.nextAfterId()));
     }
@@ -85,7 +88,7 @@ public final class NetworkReadResponse {
     public static SharedMapFacilityPage sharedMapFacilities(NetworkReadService.SharedMapFacilityPage result) {
         return new SharedMapFacilityPage(result.items().stream().map(item -> {
             var location = item.location();
-            return new SharedMapFacility(assetId(item.facility().id()), item.facility().label(),
+            return new SharedMapFacility(assetId(item.facility().id()), item.facility().code(), item.facility().label(),
                     location == null ? null : new AssetLocation(location.latitudeDeg(), location.longitudeDeg()),
                     item.facility().facilityTypeCode(), item.productCodes());
         }).toList(), result.nextAfterId() == null ? null : Long.toString(result.nextAfterId()));
