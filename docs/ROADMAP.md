@@ -6074,3 +6074,10 @@ Owner Next selected the [exact API implementation envelope](API_Roadmap_Details.
 **Status: ACCEPTED for API development.** [HyFloAPI Build #249](https://github.com/CHOUABBIA-AMINE/HyFloAPI/actions/runs/48243940979) passed on `dcb8ff634fc85b336bcb338766d83dcde1b5db35`. The [acceptance record](API_Roadmap_Details.md#p1-01-api-acceptance--2026-12-09) confirms the exact nine-file scope, 48 passing unit tests and 77 passing MySQL integration cases. P1-01 remains planned at shared delivery level pending WEB development acceptance.
 
 **Publication and gate.** Record API acceptance with `docs(roadmap): record P1-01 API company map acceptance`. After documentation CI passes, the next owner `Next` selects registration of the WEB envelope against the API executable SHA above.
+
+
+### Phase 1 — Geographic map landing and asset selection decision — 2026-12-09
+
+The owner superseded the Overview-first entry in the [shared Phase 1 roadmap](WEB_API_ROADMAP.md#1-geographic-network-map). P1-01 WEB opens the company map after ordinary sign-in and at the authenticated workspace root. Overview remains available from navigation. P1-04 makes map features the primary asset selection targets and retains live server authorization on open. P1-07 validates the sign-in-to-map journey. The accepted API executable remains `dcb8ff634fc85b336bcb338766d83dcde1b5db35` from [HyFloAPI Build #249](https://github.com/CHOUABBIA-AMINE/HyFloAPI/actions/runs/48243940979). The API acceptance documentation passed [Build #250](https://github.com/CHOUABBIA-AMINE/HyFloAPI/actions/runs/48245360737).
+
+Publish this decision as `docs(roadmap): make the geographic map the default landing page` in both repositories. The next owner `Next` registers the exact WEB envelope after both documentation builds pass.
