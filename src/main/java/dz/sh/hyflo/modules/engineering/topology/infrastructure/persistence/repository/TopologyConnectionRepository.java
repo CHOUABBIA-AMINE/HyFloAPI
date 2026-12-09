@@ -88,6 +88,24 @@ public interface TopologyConnectionRepository extends Repository<TopologyConnect
     List<SystemFacilityEndpoints> findSystemFacilityEndpoints(@Param("systemIds") List<Long> systemIds,
             @Param("owners") Set<Long> owners, @Param("date") LocalDate date);
 
+    String COMPANY_ATTRIBUTED_CONNECTIONS = """
+            from TopologyConnection c
+            join c.pipelineSegment segment
+            join segment.pipeline pipeline
+            where c.pipelineSystem.id = pipeline.pipelineSystem.id
+              and pipeline.id in (select p.id
+            """ + PipelineRepository.COMPANY_CURRENT_PIPELINES + ")";
+
+    @Query("select distinct c.fromTopologyNode.facilityId " + COMPANY_ATTRIBUTED_CONNECTIONS
+            + " and c.fromTopologyNode.facilityId > :afterId order by c.fromTopologyNode.facilityId")
+    List<Long> findCompanyAttributedOriginFacilityIds(@Param("owners") Set<Long> owners,
+            @Param("date") LocalDate date, @Param("afterId") long afterId, Pageable page);
+
+    @Query("select distinct c.toTopologyNode.facilityId " + COMPANY_ATTRIBUTED_CONNECTIONS
+            + " and c.toTopologyNode.facilityId > :afterId order by c.toTopologyNode.facilityId")
+    List<Long> findCompanyAttributedDestinationFacilityIds(@Param("owners") Set<Long> owners,
+            @Param("date") LocalDate date, @Param("afterId") long afterId, Pageable page);
+
     interface SystemFacilityEndpoints extends FacilityEndpoints {
         Long getSystemId();
     }

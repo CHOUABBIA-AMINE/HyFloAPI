@@ -103,18 +103,15 @@ public interface PipelineRepository extends Repository<Pipeline, Long> {
     Optional<CompanyPipelineSummary> findCompanyNetworkPipeline(@Param("owners") Set<Long> owners,
             @Param("date") LocalDate date, @Param("pipelineId") long pipelineId);
 
-    @Query("""
-            select p.id as id, p.code as code, p.name as label
-            """ + COMPANY_CURRENT_PIPELINES + " and p.code in :codes and p.id > :afterId order by p.id")
-    List<PipelineSummary> findSharedMapPipelinePage(@Param("owners") Set<Long> owners,
-            @Param("date") LocalDate date, @Param("codes") Set<String> codes,
-            @Param("afterId") long afterId, Pageable page);
+    @Query("select distinct p.departureFacilityId " + COMPANY_CURRENT_PIPELINES
+            + " and p.departureFacilityId > :afterId order by p.departureFacilityId")
+    List<Long> findCompanyDepartureFacilityIds(@Param("owners") Set<Long> owners,
+            @Param("date") LocalDate date, @Param("afterId") long afterId, Pageable page);
 
-    @Query("""
-            select p.id as id, p.code as code, p.name as label
-            """ + COMPANY_CURRENT_PIPELINES + " and p.code in :codes and p.id = :pipelineId")
-    Optional<PipelineSummary> findSharedMapPipeline(@Param("owners") Set<Long> owners,
-            @Param("date") LocalDate date, @Param("codes") Set<String> codes, @Param("pipelineId") long pipelineId);
+    @Query("select distinct p.arrivalFacilityId " + COMPANY_CURRENT_PIPELINES
+            + " and p.arrivalFacilityId > :afterId order by p.arrivalFacilityId")
+    List<Long> findCompanyArrivalFacilityIds(@Param("owners") Set<Long> owners,
+            @Param("date") LocalDate date, @Param("afterId") long afterId, Pageable page);
 
     @Query("""
             select distinct s.id as systemId, p.departureFacilityId as departureId, p.arrivalFacilityId as arrivalId

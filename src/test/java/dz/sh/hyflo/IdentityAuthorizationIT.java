@@ -32,9 +32,6 @@ import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
-import java.util.stream.Collectors;
-import java.util.stream.IntStream;
-import java.util.stream.Stream;
 
 import com.jayway.jsonpath.JsonPath;
 import dz.sh.hyflo.modules.foundation.identity.domain.model.Action;
@@ -141,23 +138,6 @@ class IdentityAuthorizationIT {
         registry.add("spring.datasource.url", MYSQL::getJdbcUrl);
         registry.add("spring.datasource.username", MYSQL::getUsername);
         registry.add("spring.datasource.password", MYSQL::getPassword);
-    }
-
-    @DynamicPropertySource
-    static void sharedMapProperties(DynamicPropertyRegistry registry) {
-        String root = "hyflo.network.shared-map.companies";
-        registry.add(root + "[AUTHZ_FIRST].pipeline-codes", () -> Stream.concat(
-                IntStream.rangeClosed(0, 50).mapToObj(index -> "R0721_PIPE_" + index),
-                Stream.of("R0721_RETIRED", "R0721_DECOM", "R06_FOREIGN_PIPE", "P101_OTHER_ROUTE", "P101_ABSENT"))
-                .collect(Collectors.joining(",")));
-        registry.add(root + "[AUTHZ_FIRST].facility-codes", () -> Stream.concat(
-                IntStream.rangeClosed(0, 50).mapToObj(index -> "R06_PAGE_" + index),
-                Stream.of("R06_STATION", "R06_MAP_UNLOCATED", "R06_FOREIGN_STATION", "R06_RETIRED_STATION"))
-                .collect(Collectors.joining(",")));
-        registry.add(root + "[AUTHZ_SECOND].pipeline-codes", () -> "P101_OTHER_ROUTE");
-        registry.add(root + "[AUTHZ_THIRD].pipeline-codes", () -> "");
-        registry.add(root + "[AUTHZ_THIRD].facility-codes", () -> "");
-        registry.add(root + "[AUTHZ_EXPIRED].pipeline-codes", () -> "R0721_PIPE_0");
     }
 
     @LocalServerPort int port;
@@ -953,7 +933,7 @@ class IdentityAuthorizationIT {
     }
 
     @Test
-    void readsApprovedCompanyMapWithoutGrantingDetailAccess() throws Exception {
+    void readsRecordedCompanyMapWithoutGrantingDetailAccess() throws Exception {
         var companies = createCompanies();
         long adminId = bootstrap.initialize(companies.first(), "authz-admin", "authz-admin@example.invalid",
                 PASSWORD, "synthetic-operator");
@@ -961,22 +941,9 @@ class IdentityAuthorizationIT {
         createAccount(companies.second(), "map-other");
         createAccount(companies.third(), "map-empty");
         createAccount(companies.expired(), "map-expired");
-        long noPolicyCompany = new TransactionTemplate(transactions).execute(tx -> {
-            var company = entityManager.getReference(OrganizationUnit.class, companies.first());
-            return unit("P101_UNAPPROVED", company.getOrganizationUnitType(), company.getOrganizationUnitStatus(),
-                    LocalDate.now(ZoneOffset.UTC).minusDays(1), null);
-        });
-        createAccount(noPolicyCompany, "map-unapproved");
         var network = createNetworkFixture(companies, adminId, observerId);
         var routes = createRouteFixture(companies.first(), network);
-        long otherPipeline = new TransactionTemplate(transactions).execute(tx -> {
-            var reference = entityManager.getReference(Pipeline.class, routes.foreignOwned());
-            var foreign = entityManager.getReference(PipelineSystem.class, network.foreign());
-            var sibling = entityManager.createQuery("select s from PipelineSystem s where s.code = 'R06_SIBLING'",
-                    PipelineSystem.class).getSingleResult();
-            entityManager.persist(new PipelineSystemFacility(network.station(), sibling));
-            return routePipeline("P101_OTHER_ROUTE", foreign, companies.second(), reference, null, null).getId();
-        });
+        var mapFixture = connectCompanyMapFixtures(companies, network, routes);
         String observer = login("authz-user");
         String other = login("map-other");
         String empty = login("map-empty");
@@ -986,26 +953,32 @@ class IdentityAuthorizationIT {
 
         assertProblem(get(pipelines, null), 401, "AUTHENTICATION_REQUIRED");
         assertNetworkDenied(get(pipelines, login("map-expired")));
-        assertNetworkDenied(get(pipelines, login("map-unapproved")));
-        assertProblem(get(pipelines + "?afterId=bad", observer), 400, "INVALID_REQUEST");
+        for (String path : List.of(pipelines, facilities)) {
+            assertProblem(get(path + "?afterId=bad", observer), 400, "INVALID_REQUEST");
+        }
 
         var first = get(pipelines + "?scopeId=company:" + companies.second(), observer);
         assertSharedMapPage(first);
         assertThat(JsonPath.<List<String>>read(first.body(), "$.items[*].pipelineId"))
-                .containsExactlyElementsOf(routes.pipelineIds().subList(0, 50).stream().map(String::valueOf).toList());
+                .containsExactlyElementsOf(mapFixture.pipelineIds().subList(0, 50));
         assertThat(JsonPath.<Map<String, Object>>read(first.body(), "$.items[0]"))
                 .containsOnlyKeys("pipelineId", "label").containsEntry("label", "Route R0721_PIPE_0");
         String cursor = JsonPath.read(first.body(), "$.nextAfterId");
-        assertThat(cursor).isEqualTo(routes.pipelineIds().get(49).toString());
+        assertThat(cursor).isEqualTo(mapFixture.pipelineIds().get(49));
         var last = get(pipelines + "?afterId=" + cursor, observer);
         assertSharedMapPage(last);
         assertThat(JsonPath.<List<String>>read(last.body(), "$.items[*].pipelineId"))
-                .containsExactly(routes.pipelineIds().getLast().toString());
+                .containsExactlyElementsOf(mapFixture.pipelineIds().subList(50, mapFixture.pipelineIds().size()));
         assertThat(JsonPath.<Object>read(last.body(), "$.nextAfterId")).isNull();
         var otherPage = get(pipelines, other);
         assertSharedMapPage(otherPage);
         assertThat(JsonPath.<List<String>>read(otherPage.body(), "$.items[*].pipelineId"))
-                .containsExactly(Long.toString(otherPipeline));
+                .containsExactly(Long.toString(mapFixture.otherPipeline()));
+        var otherFacilities = get(facilities, other);
+        assertSharedMapPage(otherFacilities);
+        assertThat(JsonPath.<List<String>>read(otherFacilities.body(), "$.items[*].assetId"))
+                .containsExactly("facility:" + network.foreignFacility());
+        assertThat(get(pipelines + "/" + mapFixture.otherPipeline() + "/geometry", other).statusCode()).isEqualTo(200);
         for (String path : List.of(pipelines, facilities)) {
             var emptyPage = get(path, empty);
             assertSharedMapPage(emptyPage);
@@ -1027,13 +1000,14 @@ class IdentityAuthorizationIT {
         assertDecimal(geometry.body(), "$.segments[0].points[0].latitudeDeg", "35.1250001");
         assertDecimal(geometry.body(), "$.segments[0].points[1].latitudeDeg", "35.5");
         assertThat(JsonPath.<List<Object>>read(geometry.body(), "$.segments[1].points")).isEmpty();
-        String blankGeometry = pipelines + "/" + routes.pipelineIds().getLast() + "/geometry";
+        String blankGeometry = pipelines + "/" + mapFixture.unmappedPipeline() + "/geometry";
         var noGeometry = get(blankGeometry, observer);
         assertThat(noGeometry.statusCode()).isEqualTo(200);
         assertThat(JsonPath.<List<Object>>read(noGeometry.body(), "$.segments")).isEmpty();
-        for (String hidden : List.of("bad", Long.toString(Long.MAX_VALUE), Long.toString(routes.sibling()),
+        for (String hidden : List.of("bad", Long.toString(Long.MAX_VALUE),
                 Long.toString(routes.retired()), Long.toString(routes.decommissioned()),
-                Long.toString(routes.foreignOwned()), Long.toString(otherPipeline))) {
+                Long.toString(routes.foreignOwned()), Long.toString(mapFixture.otherPipeline()),
+                Long.toString(mapFixture.wrongCompanySystemPipeline()))) {
             assertNetworkDenied(get(pipelines + "/" + hidden + "/geometry", observer));
         }
         assertNetworkDenied(get(firstGeometry, other));
@@ -1042,8 +1016,10 @@ class IdentityAuthorizationIT {
                 + "/geometry" + protectedScope, observer));
         assertNetworkDenied(get("/v1/network/assets/facility:" + network.station() + protectedScope, observer));
 
-        var firstFacilities = get(facilities, observer);
+        var firstFacilities = get(facilities + "?scopeId=company:" + companies.second(), observer);
         assertSharedMapPage(firstFacilities);
+        assertThat(JsonPath.<List<String>>read(firstFacilities.body(), "$.items[*].assetId"))
+                .containsExactlyElementsOf(mapFixture.facilityIds().subList(0, 50));
         var markers = JsonPath.<List<Map<String, Object>>>read(firstFacilities.body(), "$.items");
         assertThat(markers).hasSize(50).allSatisfy(marker -> assertThat(marker)
                 .containsOnlyKeys("assetId", "label", "location"));
@@ -1052,19 +1028,21 @@ class IdentityAuthorizationIT {
                 .containsOnlyKeys("latitudeDeg", "longitudeDeg");
         assertThat(markers.get(1)).containsEntry("label", "R06_MAP_UNLOCATED").containsEntry("location", null);
         String facilityCursor = JsonPath.read(firstFacilities.body(), "$.nextAfterId");
+        assertThat(facilityCursor).isEqualTo(mapFixture.facilityIds().get(49).substring("facility:".length()));
         var lastFacilities = get(facilities + "?afterId=" + facilityCursor, observer);
         assertSharedMapPage(lastFacilities);
         assertThat(JsonPath.<List<String>>read(lastFacilities.body(), "$.items[*].assetId"))
-                .containsExactlyElementsOf(network.pageIds().subList(48, 51).stream().map(id -> "facility:" + id).toList());
+                .containsExactlyElementsOf(mapFixture.facilityIds().subList(50, mapFixture.facilityIds().size()));
         assertThat(JsonPath.<Object>read(lastFacilities.body(), "$.nextAfterId")).isNull();
         assertThat(firstFacilities.body() + lastFacilities.body()).doesNotContain(
-                "R06_MAP_TERMINAL", "R06_FOREIGN_STATION", "R06_RETIRED_STATION");
+                "R06_MAP_TERMINAL", "R06_MAP_DANGLING", "R06_MAP_INVALID", "R06_FOREIGN_STATION",
+                "R06_RETIRED_STATION");
 
         new TransactionTemplate(transactions).executeWithoutResult(tx -> {
             var pipeline = entityManager.getReference(Pipeline.class, routes.pipelineIds().getLast());
             for (int i = 0; i <= 500; i++) routeSegment("P101_LIMIT_" + i, pipeline, 0, 1, null, null);
         });
-        assertSharedMapOverflow(get(blankGeometry, observer));
+        assertSharedMapOverflow(get(pipelines + "/" + routes.pipelineIds().getLast() + "/geometry", observer));
         jdbc.update("""
                 insert into T_30_01_09 (F_01, F_02, F_03, F_06)
                 with recursive numbers(n) as (
@@ -1084,6 +1062,82 @@ class IdentityAuthorizationIT {
         assertThat(post("/v1/auth/logout", "", observer).statusCode()).isEqualTo(204);
         assertProblem(get(pipelines, observer), 401, "AUTHENTICATION_REQUIRED");
     }
+
+    private CompanyMapFixture connectCompanyMapFixtures(Companies companies, NetworkFixture network, RouteFixture routes) {
+        return new TransactionTemplate(transactions).execute(tx -> {
+            var selected = entityManager.find(PipelineSystem.class, network.selected());
+            var foreign = entityManager.find(PipelineSystem.class, network.foreign());
+            var siblingPipeline = entityManager.find(Pipeline.class, routes.sibling());
+            var sibling = siblingPipeline.getPipelineSystem();
+            var type = siblingPipeline.getPipelineType();
+            var status = siblingPipeline.getOperationalStatus();
+            var station = entityManager.find(Facility.class, network.station());
+            var foreignStation = entityManager.find(Facility.class, network.foreignFacility());
+            var retiredStation = entityManager.find(Facility.class, network.retiredFacility());
+            var unlocated = companyMapNode("R06_MAP_UNLOCATED");
+            var terminal = companyMapNode("R06_MAP_TERMINAL");
+            var wrongSystem = companyMapNode("R06_MAP_DANGLING");
+            var segmentless = companyMapNode("R06_MAP_INVALID");
+            var originOnly = new TopologyNode("P101_ORIGIN", "Attributed origin", network.siblingFacility());
+            entityManager.persist(originOnly);
+            var stationNode = entityManager.find(TopologyNode.class, network.from());
+            var segment = entityManager.find(PipelineSegment.class, routes.firstSegment());
+            var connectionType = entityManager.find(ConnectionType.class, network.connectionType());
+            var direction = entityManager.find(FlowDirection.class, network.flowDirection());
+            var siblingSegment = routeSegment("P101_SIBLING_SEG", siblingPipeline, 0, 1, null, null);
+            var retiredSegment = routeSegment("P101_RETIRED_SEG",
+                    entityManager.find(Pipeline.class, routes.retired()), 0, 1, null, null);
+            var inconsistent = new TopologyConnection("P101_WRONG_SYSTEM", sibling, wrongSystem, stationNode,
+                    siblingSegment, connectionType, direction);
+            for (var edge : List.of(
+                    new TopologyConnection("P101_DUPLICATE", selected, stationNode, unlocated, segment, connectionType, direction),
+                    new TopologyConnection("P101_ATTRIBUTED", selected, originOnly, unlocated, segment, connectionType, direction),
+                    new TopologyConnection("P101_SEGMENTLESS", selected, stationNode, segmentless, null, connectionType, direction),
+                    new TopologyConnection("P101_RETIRED_EDGE", selected, stationNode, terminal, retiredSegment,
+                            connectionType, direction), inconsistent)) {
+                entityManager.persist(edge);
+            }
+            entityManager.flush();
+            // Exercise a persisted system mismatch that the constructor prevents.
+            entityManager.createNativeQuery("UPDATE T_30_01_11 SET F_02=:system WHERE F_00=:id")
+                    .setParameter("system", selected.getId()).setParameter("id", inconsistent.getId()).executeUpdate();
+
+            long other = inventoryPipeline("P101_OTHER", foreign, type, status, companies.second(),
+                    foreignStation, foreignStation, null, null).getId();
+            long wrongCompanySystem = inventoryPipeline("P101_FOREIGN_SYSTEM", foreign, type, status, companies.first(),
+                    station, station, null, null).getId();
+            var pipelineIds = new ArrayList<>(routes.pipelineIds());
+            pipelineIds.add(routes.sibling());
+            pipelineIds.add(inventoryPipeline("P101_RESTRICTED_ENDPOINTS", selected, type, status, companies.first(),
+                    foreignStation, retiredStation, null, null).getId());
+            long unmappedPipeline = 0;
+            // Two separate references per pipeline exercise both departure and arrival queries.
+            for (int i = 0; i < network.pageIds().size(); i += 2) {
+                var departure = entityManager.find(Facility.class, network.pageIds().get(i));
+                var arrival = i + 1 < network.pageIds().size()
+                        ? entityManager.find(Facility.class, network.pageIds().get(i + 1)) : station;
+                unmappedPipeline = inventoryPipeline("P101_ENDPOINTS_" + i, selected, type, status, companies.first(),
+                        departure, arrival, null, null).getId();
+                pipelineIds.add(unmappedPipeline);
+            }
+            var facilityIds = new ArrayList<>(network.pageIds());
+            facilityIds.addAll(List.of(station.getId(), unlocated.getFacilityId(), originOnly.getFacilityId()));
+            return new CompanyMapFixture(pipelineIds.stream().sorted().map(String::valueOf).toList(),
+                    facilityIds.stream().sorted().map(id -> "facility:" + id).toList(),
+                    other, wrongCompanySystem, unmappedPipeline);
+        });
+    }
+
+    private TopologyNode companyMapNode(String facilityCode) {
+        long facility = entityManager.createQuery("select f.id from Facility f where f.code=:code", Long.class)
+                .setParameter("code", facilityCode).getSingleResult();
+        var node = new TopologyNode("P101_" + facilityCode, facilityCode, facility);
+        entityManager.persist(node);
+        return node;
+    }
+
+    private record CompanyMapFixture(List<String> pipelineIds, List<String> facilityIds,
+            long otherPipeline, long wrongCompanySystemPipeline, long unmappedPipeline) {}
 
     private static void assertSharedMapPage(HttpResponse<String> response) {
         assertThat(response.statusCode()).isEqualTo(200);
@@ -2130,11 +2184,13 @@ class IdentityAuthorizationIT {
         return facility;
     }
 
-    private void inventoryPipeline(String code, PipelineSystem system, PipelineType type, OperationalStatus status,
+    private Pipeline inventoryPipeline(String code, PipelineSystem system, PipelineType type, OperationalStatus status,
             long owner, Facility departure, Facility arrival, LocalDate decommissioning, LocalDate retirement) {
-        entityManager.persist(new Pipeline(code, code, "DN500", null, BigDecimal.TEN, null, null, null, null,
+        var pipeline = new Pipeline(code, code, "DN500", null, BigDecimal.TEN, null, null, null, null,
                 null, null, null, null, null, decommissioning, retirement, null, owner, departure.getId(),
-                arrival.getId(), system, type, status));
+                arrival.getId(), system, type, status);
+        entityManager.persist(pipeline);
+        return pipeline;
     }
 
     private record InventoryFixture(long selected, long empty, long foreign, long retired, long inventoryGrant) {}
