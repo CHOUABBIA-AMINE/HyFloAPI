@@ -6170,3 +6170,10 @@ Publish `docs(roadmap): review P1-04 map asset selection contracts` in both repo
 Owner `Next` selected [API envelope registration](API_Roadmap_Details.md#p1-04--api-implementation-envelope-for-map-asset-codes--2026-12-09) after [HyFloAPI Build #265](https://github.com/CHOUABBIA-AMINE/HyFloAPI/actions/runs/48296169469) and [HyFloWEB Build #131](https://github.com/CHOUABBIA-AMINE/HyFloWEB/actions/runs/48296166000) passed. The four-path envelope adds the recorded `code` to each eligible pipeline and facility map-list item for later WEB search. Existing protected-read admission remains the authority for opening details. P1-04 stays Planned at registration.
 
 Publish only this entry and its API envelope with `docs(roadmap): register P1-04 API map asset codes envelope`. After exact-SHA documentation CI passes, owner `Next` selects `feat(network): expose company map asset codes`.
+
+
+### P1-04 — API map asset codes development acceptance — 2026-12-09
+
+**Status: ACCEPTED for API development.** Owner `Next` selected the [API acceptance record](API_Roadmap_Details.md#p1-04--api-map-asset-codes-development-acceptance--2026-12-09). [HyFloAPI Build #267](https://github.com/CHOUABBIA-AMINE/HyFloAPI/actions/runs/48297436214) passed on `092677b54cc8df3fdbbb84ef44e801c6f56ff7a4` with 48 passing unit cases and all 77 MySQL integration cases exactly once. The four-path implementation is verified. Both eligible map-list items now carry the persisted required string code; protected details and membership remain unchanged. The shared roadmap records P1-04 as `in_progress`, not paired completion.
+
+**Publication and next selection.** Publish `docs(roadmap): accept P1-04 API map asset codes` in both repositories. After both documentation checks pass, owner `Next` selects the WEB implementation envelope pinned to the accepted API executable above. No WEB implementation or P1-05 advancement is selected here.
