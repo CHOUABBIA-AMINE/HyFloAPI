@@ -6102,3 +6102,10 @@ Publish the scope review as `docs(roadmap): record P1-02 map classification scop
 The owner superseded the startup publication lists with automatic company membership and recorded pipeline-to-facility connectivity. [Contract decision](API_Roadmap_Details.md#p1-01--owner-correction-to-company-map-eligibility--2026-12-09). P1-01 is reopened. Keep the previous development evidence as historical and verify the corrected behavior without publication arguments. The recorded P1-02 scope review remains valid. Its implementation selection follows the corrected P1-01 contract acceptance.
 
 Publish this decision as `docs(roadmap): derive company map from network records` in both repositories. After both documentation checks pass, owner `Next` selects registration of the exact API correction envelope.
+
+
+### P1-01 — API correction envelope registration — 2026-12-09
+
+**Status: IN PROGRESS.** Owner `Next` selected [registration of the API correction envelope](API_Roadmap_Details.md#p1-01--api-correction-implementation-envelope--2026-12-09) after [HyFloAPI Build #254](https://github.com/CHOUABBIA-AMINE/HyFloAPI/actions/runs/48258396630) and [HyFloWEB Build #115](https://github.com/CHOUABBIA-AMINE/HyFloWEB/actions/runs/48258401080) passed on the owner-correction commits. The registered API change derives the signed-in company's current pipelines and their recorded connected facilities from existing records and removes startup publication lists. Existing protected reads retain their authorization. The original implementation and evidence remain in the history.
+
+**Publication and next selection.** Append only to this register and `docs/API_Roadmap_Details.md` with `docs(roadmap): register P1-01 API map correction envelope`. After exact-SHA documentation CI passes, owner `Next` selects `fix(topology): derive company map from recorded network` within the envelope. API development acceptance and a separate paired WEB validation follow implementation.
