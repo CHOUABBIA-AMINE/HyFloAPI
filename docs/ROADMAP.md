@@ -6163,3 +6163,10 @@ Publish this decision as `docs(roadmap): derive company map from network records
 Owner `Next` selected the [P1-04 scope and contract review](API_Roadmap_Details.md#p1-04--map-asset-selection-scope-and-contract-review--2026-12-09) after [HyFloAPI Build #264](https://github.com/CHOUABBIA-AMINE/HyFloAPI/actions/runs/48295601477) and [HyFloWEB Build #130](https://github.com/CHOUABBIA-AMINE/HyFloWEB/actions/runs/48295596418) passed. The review proposes adding the recorded business code to the two eligible shared-map item DTOs for in-map search and reusing live protected Network reads for detail admission. P1-04 remains Planned. P1-05 owns tabbed asset pages.
 
 Publish `docs(roadmap): review P1-04 map asset selection contracts` in both repositories. After both documentation checks pass, owner `Next` selects registration of the exact API envelope for the shared code fields.
+
+
+### P1-04 — API map asset codes envelope registration — 2026-12-09
+
+Owner `Next` selected [API envelope registration](API_Roadmap_Details.md#p1-04--api-implementation-envelope-for-map-asset-codes--2026-12-09) after [HyFloAPI Build #265](https://github.com/CHOUABBIA-AMINE/HyFloAPI/actions/runs/48296169469) and [HyFloWEB Build #131](https://github.com/CHOUABBIA-AMINE/HyFloWEB/actions/runs/48296166000) passed. The four-path envelope adds the recorded `code` to each eligible pipeline and facility map-list item for later WEB search. Existing protected-read admission remains the authority for opening details. P1-04 stays Planned at registration.
+
+Publish only this entry and its API envelope with `docs(roadmap): register P1-04 API map asset codes envelope`. After exact-SHA documentation CI passes, owner `Next` selects `feat(network): expose company map asset codes`.

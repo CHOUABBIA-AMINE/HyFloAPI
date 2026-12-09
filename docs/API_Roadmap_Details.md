@@ -840,3 +840,32 @@ Reference owns the stable Product.code and active flag. Preserve recorded type c
 **Future acceptance.** On exact API SHA with synthetic MySQL, prove both new fields in the runtime DTO/OpenAPI shape, code sourced from the owning record, ordered paging continuity and no-store, exclusion of foreign and ineligible code-bearing records, and an eligible unlocated facility with a code. Keep positive system/company detail reads and ordinary-member denial, direct-link denial and revoked access behavior. The later WEB envelope pins the accepted executable before paired-browser work. Mark P1-04 complete only after paired development acceptance. P1-07 retains operator acceptance.
 
 **Publication and next selection.** Append this review and the API register entry with `docs(roadmap): review P1-04 map asset selection contracts`. After both review documentation checks pass, owner `Next` selects registration of the exact API envelope for the shared code fields. P1-04 stays Planned at review. The shared roadmap remains synchronized.
+
+
+### P1-04 — API implementation envelope for map asset codes — 2026-12-09
+
+**Selection and baseline.** Owner `Next` selects registration after the P1-04 scope review. API `main` `c41684be9115907c5eaf091857329f64d64d156c`, parent `071baf5ef358fe1640e2026573c286d6f2d89699`, tree `416326c9f537a6737140ef32e01f4d43638ba4d8`, passed [HyFloAPI Build #265](https://github.com/CHOUABBIA-AMINE/HyFloAPI/actions/runs/48296169469). WEB `main` `d7e3b852eac1b939c75c3fbd072e35c0ed3e487c`, parent `40fb9e89662bd4555d4806c851b826664c850706`, tree `3887e39eab6a2ed3f839988a69a905818e671c5a`, passed [HyFloWEB Build #131](https://github.com/CHOUABBIA-AMINE/HyFloWEB/actions/runs/48296166000). The shared roadmap blob is `b315401998cb4bfd0f87a27a24f8bc9e109053d9` in both repositories. The prior accepted executables remain API `27b1ffac27adc0cbad5b3de629e29fb36e5232f7` and WEB `325a268aa492121b336006f031e4d87a0fabc277`.
+
+**Wire contract.** Add one required string field named `code` to the item DTO of each existing list. Use the exact recorded stable business code even when the display label differs. The existing fields keep their current semantics.
+
+| GET | Item fields |
+|---|---|
+| `/v1/network/map/pipelines?afterId=…` | `pipelineId`, `code`, `label`, `pipelineTypeCode`, `productCode` |
+| `/v1/network/map/facilities?afterId=…` | `assetId`, `code`, `label`, `location`, `facilityTypeCode`, `productCodes` |
+
+Map identity remains the opaque decimal pipeline ID or `facility:<id>`. Codes are display/search values with no routing or authorization authority. Keep the authenticated map audience, current-live company and eligibility checks, ascending ID ordering, maximum 50 items, existing cursors and no-store. Keep classification resolution, null locations, geometry DTO and protected route behavior. Search uses already loaded eligible records in the later WEB stage. This API change adds no lookup endpoint, request parameter, schema, seed, grant, or independent asset-detail permission.
+
+**Owner contracts.** Topology adds `p.code as code` to its existing `PipelineRepository.findSharedMapPage` projection and passes it through `SharedMapPipelineItem`. Assets already returns the facility code through `FacilityNetworkReadService.FacilityItem.code()`. Map it through the existing response mapper after connected company facility eligibility and location handling. Pipeline code retrieval stays in the same bounded query. Facility code mapping incurs no new lookup. Use persisted business records without extra configuration. Protected GETs for exact pipeline geometry and facility detail retain live authorization and scope membership requirements.
+
+**Exact implementation scope.** HyFloAPI only. Update four paths, create and delete none. Implementation message `feat(network): expose company map asset codes`.
+
+| Path | Purpose |
+|---|---|
+| `src/main/java/dz/sh/hyflo/modules/engineering/topology/infrastructure/persistence/repository/PipelineRepository.java` | Select the recorded pipeline code in the existing shared-page query and expose its projection accessor. |
+| `src/main/java/dz/sh/hyflo/modules/engineering/topology/application/service/NetworkReadService.java` | Carry the pipeline code through the existing shared map application result. |
+| `src/main/java/dz/sh/hyflo/modules/engineering/topology/api/response/NetworkReadResponse.java` | Add required `code` to both item DTOs and map the recorded pipeline and facility codes. Verify required string semantics in runtime OpenAPI. |
+| `src/test/java/dz/sh/hyflo/IdentityAuthorizationIT.java` | Extend `readsRecordedCompanyMapWithoutGrantingDetailAccess` with code assertions and preserve the existing exact response, scope and authorization checks. |
+
+**Acceptance.** Require full exact-SHA HyFloAPI Build with unit/package, real MySQL shards and aggregate case verification. Reuse the disposable synthetic fixtures and keep the existing integration method name and shard C assignment. Verify exact owner-record codes alongside IDs and labels on both pages and in both companies. Include a pipeline whose label differs from its code and a connected unlocated facility with a code and null location. Assert absence of codes for foreign, retired, wrong-system and system-only fixtures for the caller, including on continuation. Keep exact DTO allowlists, no-store, stable page boundaries, duplicate suppression, empty-company representation and shared geometry assertions. Assert `code` has type string and is required in both runtime OpenAPI item schemas. Preserve the ordinary-member protected geometry and facility denials, positive authorized scoped reads, generic denied responses and revocation regressions. Acceptance is based on synthetic development evidence. The WEB envelope pins the accepted API executable before browser implementation. P1-04 paired acceptance and P1-07 integrated operator acceptance remain separate.
+
+**Publication and gate.** Append this envelope and its API register entry with `docs(roadmap): register P1-04 API map asset codes envelope`. The synchronized shared roadmap stays Planned. After exact-SHA registration documentation CI passes, a subsequent owner `Next` selects the four-file API implementation.
