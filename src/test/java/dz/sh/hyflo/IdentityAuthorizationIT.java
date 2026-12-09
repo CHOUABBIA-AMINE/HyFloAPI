@@ -965,9 +965,10 @@ class IdentityAuthorizationIT {
         assertThat(JsonPath.<List<String>>read(first.body(), "$.items[*].pipelineId"))
                 .containsExactlyElementsOf(mapFixture.pipelineIds().subList(0, 50));
         assertThat(JsonPath.<Map<String, Object>>read(first.body(), "$.items[0]"))
-                .containsOnlyKeys("pipelineId", "code", "label", "pipelineTypeCode", "productCode")
+                .containsOnlyKeys("pipelineId", "code", "label", "pipelineTypeCode", "productCode", "operationalStatusCode")
                 .containsEntry("code", "R0721_PIPE_0").containsEntry("label", "Route R0721_PIPE_0")
-                .containsEntry("pipelineTypeCode", "R06_PIPELINES").containsEntry("productCode", "P102_GAS");
+                .containsEntry("pipelineTypeCode", "R06_PIPELINES").containsEntry("productCode", "P102_GAS")
+                .containsEntry("operationalStatusCode", "R06_OPERATIONAL");
         assertMapPipelineClassifications(first, mapFixture);
         String cursor = JsonPath.read(first.body(), "$.nextAfterId");
         assertThat(cursor).isEqualTo(mapFixture.pipelineIds().get(49));
@@ -977,13 +978,17 @@ class IdentityAuthorizationIT {
                 .containsExactlyElementsOf(mapFixture.pipelineIds().subList(50, mapFixture.pipelineIds().size()));
         assertThat(JsonPath.<Object>read(last.body(), "$.nextAfterId")).isNull();
         assertMapPipelineClassifications(last, mapFixture);
-        assertThat(first.body() + last.body()).doesNotContain("P102_FOREIGN", "P102_INACTIVE", "P102_WITHHELD",
+        assertThat(JsonPath.<List<String>>read(last.body(), "$.items[*].operationalStatusCode"))
+                .contains("P104A_PIPE_STATUS", "P104A_RETIRED_STATUS");
+        assertThat(first.body() + last.body()).doesNotContain("P104A_OTHER_STATUS", "P102_FOREIGN", "P102_INACTIVE", "P102_WITHHELD",
                 "P101_OTHER", "P101_FOREIGN_SYSTEM", "R0721_RETIRED", "R0721_DECOM", "R06_FOREIGN_PIPE");
         var otherPage = get(pipelines, other);
         assertSharedMapPage(otherPage);
         assertThat(JsonPath.<List<String>>read(otherPage.body(), "$.items[*].pipelineId"))
                 .containsExactly(Long.toString(mapFixture.otherPipeline()));
         assertMapPipelineClassifications(otherPage, mapFixture);
+        assertThat(JsonPath.<List<String>>read(otherPage.body(), "$.items[*].operationalStatusCode"))
+                .containsExactly("P104A_OTHER_STATUS");
         assertThat(JsonPath.<List<String>>read(otherPage.body(), "$.items[*].code")).containsExactly("P101_OTHER");
         var otherFacilities = get(facilities, other);
         assertSharedMapPage(otherFacilities);
@@ -1077,7 +1082,7 @@ class IdentityAuthorizationIT {
         assertThat(JsonPath.<Map<String, Object>>read(openApi.body(), "$.components.schemas"))
                 .containsKeys("SharedMapPipelinePage", "SharedMapFacilityPage", "SharedMapGeometry");
         assertThat(JsonPath.<Map<String, Object>>read(openApi.body(), "$.components.schemas.SharedMapPipeline.properties"))
-                .containsOnlyKeys("pipelineId", "code", "label", "pipelineTypeCode", "productCode");
+                .containsOnlyKeys("pipelineId", "code", "label", "pipelineTypeCode", "productCode", "operationalStatusCode");
         assertThat(JsonPath.<Map<String, Object>>read(openApi.body(), "$.components.schemas.SharedMapFacility.properties"))
                 .containsOnlyKeys("assetId", "code", "label", "location", "facilityTypeCode", "productCodes");
         for (String itemSchema : List.of("SharedMapPipeline", "SharedMapFacility")) {
@@ -1085,6 +1090,11 @@ class IdentityAuthorizationIT {
             assertThat(JsonPath.<String>read(openApi.body(), schemaPath + ".properties.code.type")).isEqualTo("string");
             assertThat(JsonPath.<List<String>>read(openApi.body(), schemaPath + ".required")).contains("code");
         }
+        String pipelineSchema = "$.components.schemas.SharedMapPipeline";
+        assertThat(JsonPath.<List<String>>read(openApi.body(), pipelineSchema + ".required"))
+                .contains("operationalStatusCode");
+        assertThat(JsonPath.<Map<String, Object>>read(openApi.body(), pipelineSchema + ".properties.operationalStatusCode"))
+                .containsEntry("type", "string").doesNotContainKey("enum");
         assertThat(JsonPath.<Map<String, Object>>read(openApi.body(), "$.components.schemas.SharedMapGeometry.properties"))
                 .containsOnlyKeys("pipelineId", "horizontalReference", "segments");
         assertThat(post("/v1/auth/logout", "", observer).statusCode()).isEqualTo(204);
@@ -1130,13 +1140,19 @@ class IdentityAuthorizationIT {
             entityManager.createNativeQuery("UPDATE T_30_01_11 SET F_02=:system WHERE F_00=:id")
                     .setParameter("system", selected.getId()).setParameter("id", inconsistent.getId()).executeUpdate();
 
-            long other = inventoryPipeline("P101_OTHER", foreign, type, status, companies.second(),
+            var pipelineStatus = new OperationalStatus("P104A_PIPE_STATUS", null, null, "Synthetic pipeline status", true);
+            var retiredStatus = new OperationalStatus("P104A_RETIRED_STATUS", null, null, "Synthetic retired status", true);
+            var otherStatus = new OperationalStatus("P104A_OTHER_STATUS", null, null, "Synthetic other-company status", true);
+            for (var catalogRow : List.of(pipelineStatus, retiredStatus, otherStatus)) {
+                entityManager.persist(catalogRow);
+            }
+            long other = inventoryPipeline("P101_OTHER", foreign, type, otherStatus, companies.second(),
                     foreignStation, foreignStation, null, null).getId();
             long wrongCompanySystem = inventoryPipeline("P101_FOREIGN_SYSTEM", foreign, type, status, companies.first(),
                     station, station, null, null).getId();
             var pipelineIds = new ArrayList<>(routes.pipelineIds());
             pipelineIds.add(routes.sibling());
-            pipelineIds.add(inventoryPipeline("P101_RESTRICTED_ENDPOINTS", selected, type, status, companies.first(),
+            pipelineIds.add(inventoryPipeline("P101_RESTRICTED_ENDPOINTS", selected, type, pipelineStatus, companies.first(),
                     foreignStation, retiredStation, null, null).getId());
             long unmappedPipeline = 0;
             // Two separate references per pipeline exercise both departure and arrival queries.
@@ -1144,7 +1160,7 @@ class IdentityAuthorizationIT {
                 var departure = entityManager.find(Facility.class, network.pageIds().get(i));
                 var arrival = i + 1 < network.pageIds().size()
                         ? entityManager.find(Facility.class, network.pageIds().get(i + 1)) : station;
-                unmappedPipeline = inventoryPipeline("P101_ENDPOINTS_" + i, selected, type, status, companies.first(),
+                unmappedPipeline = inventoryPipeline("P101_ENDPOINTS_" + i, selected, type, pipelineStatus, companies.first(),
                         departure, arrival, null, null).getId();
                 pipelineIds.add(unmappedPipeline);
             }
@@ -1178,10 +1194,11 @@ class IdentityAuthorizationIT {
                     companies.first(), null);
             facilityIds.add(classifiedTerminal.getId());
             for (var system : List.of(missingSystem, inactiveSystem, unresolvedSystem)) {
-                pipelineIds.add(inventoryPipeline("P102_PIPE_" + system.getId(), system, alternateType, status,
+                pipelineIds.add(inventoryPipeline("P102_PIPE_" + system.getId(), system, alternateType, retiredStatus,
                         companies.first(), station, classifiedTerminal, null, null).getId());
             }
 
+            retiredStatus.retire();
             entityManager.persist(new FacilityProduct(oil.getId(), station));
             // More than one owner-query window and Reference ID batch, with a visible code after the boundary.
             for (int index = 0; index < 250; index++) {
@@ -1204,11 +1221,11 @@ class IdentityAuthorizationIT {
                 String productCode = routes.sibling() == id ? "P102_OIL"
                         : pipeline.getPipelineSystem().getId().equals(selected.getId()) ? "P102_GAS" : null;
                 expectedPipelines.put(Long.toString(id), new MapPipelineClassification(pipeline.getCode(), pipeline.getName(),
-                        pipeline.getPipelineType().getCode(), productCode));
+                        pipeline.getPipelineType().getCode(), productCode, pipeline.getOperationalStatus().getCode()));
             }
             var foreignPipeline = entityManager.find(Pipeline.class, other);
             expectedPipelines.put(Long.toString(other), new MapPipelineClassification(foreignPipeline.getCode(), foreignPipeline.getName(),
-                    foreignPipeline.getPipelineType().getCode(), "P102_FOREIGN"));
+                    foreignPipeline.getPipelineType().getCode(), "P102_FOREIGN", foreignPipeline.getOperationalStatus().getCode()));
             var expectedFacilities = new HashMap<String, MapFacilityClassification>();
             for (long id : facilityIds) {
                 var facility = entityManager.find(Facility.class, id);
@@ -1244,10 +1261,11 @@ class IdentityAuthorizationIT {
         for (var item : JsonPath.<List<Map<String, Object>>>read(response.body(), "$.items")) {
             var expected = fixture.pipelineClassifications().get(item.get("pipelineId"));
             assertThat(expected).isNotNull();
-            assertThat(item).containsOnlyKeys("pipelineId", "code", "label", "pipelineTypeCode", "productCode")
+            assertThat(item).containsOnlyKeys("pipelineId", "code", "label", "pipelineTypeCode", "productCode", "operationalStatusCode")
                     .containsEntry("code", expected.code()).containsEntry("label", expected.label())
                     .containsEntry("pipelineTypeCode", expected.typeCode())
-                    .containsEntry("productCode", expected.productCode());
+                    .containsEntry("productCode", expected.productCode())
+                    .containsEntry("operationalStatusCode", expected.operationalStatusCode());
         }
     }
 
@@ -1262,7 +1280,8 @@ class IdentityAuthorizationIT {
         }
     }
 
-    private record MapPipelineClassification(String code, String label, String typeCode, String productCode) {}
+    private record MapPipelineClassification(String code, String label, String typeCode, String productCode,
+            String operationalStatusCode) {}
     private record MapFacilityClassification(String code, String label, String typeCode, List<String> productCodes) {}
 
     private record CompanyMapFixture(List<String> pipelineIds, List<String> facilityIds,

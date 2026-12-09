@@ -297,7 +297,7 @@ public class NetworkReadService {
         var codes = products.activeCodes(ids);
         var items = visible.stream().map(row -> new SharedMapPipelineItem(row.getId(), row.getCode(), row.getLabel(),
                 row.getPipelineTypeCode(), row.getProductId() == null || row.getProductId() <= 0
-                        ? null : codes.get(row.getProductId()))).toList();
+                        ? null : codes.get(row.getProductId()), row.getOperationalStatusCode())).toList();
         return new SharedMapPipelinePage(items, rows.size() > PIPELINE_PAGE_LIMIT ? items.getLast().id() : null);
     }
 
@@ -371,7 +371,8 @@ public class NetworkReadService {
         return new CompanyRead(owners, date, now);
     }
 
-    public record SharedMapPipelineItem(long id, String code, String label, String pipelineTypeCode, String productCode) {}
+    public record SharedMapPipelineItem(long id, String code, String label, String pipelineTypeCode, String productCode,
+            String operationalStatusCode) {}
     public record SharedMapPipelinePage(List<SharedMapPipelineItem> items, Long nextAfterId) {}
     public record SharedMapGeometry(long pipelineId, List<RouteSegment> segments) {}
     public record SharedMapFacilityItem(FacilityItem facility, LocationCoordinates location, List<String> productCodes) {}

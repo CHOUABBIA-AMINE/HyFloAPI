@@ -120,7 +120,8 @@ public interface PipelineRepository extends Repository<Pipeline, Long> {
             @Param("owners") Set<Long> owners, @Param("date") LocalDate date);
 
     @Query("""
-            select p.id as id, p.code as code, p.name as label, p.pipelineType.code as pipelineTypeCode, s.productId as productId
+            select p.id as id, p.code as code, p.name as label, p.pipelineType.code as pipelineTypeCode,
+                s.productId as productId, p.operationalStatus.code as operationalStatusCode
             """ + COMPANY_CURRENT_PIPELINES + " and p.id > :afterId order by p.id")
     List<SharedMapPipelineSummary> findSharedMapPage(@Param("owners") Set<Long> owners,
             @Param("date") LocalDate date, @Param("afterId") long afterId, Pageable page);
@@ -131,6 +132,7 @@ public interface PipelineRepository extends Repository<Pipeline, Long> {
         String getLabel();
         String getPipelineTypeCode();
         Long getProductId();
+        String getOperationalStatusCode();
     }
 
     interface CompanyPipelineSummary extends PipelineSummary {

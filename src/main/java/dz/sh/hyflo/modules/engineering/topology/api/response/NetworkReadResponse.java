@@ -62,7 +62,8 @@ public final class NetworkReadResponse {
             String source, String horizontalReference, String elevationReference, List<RouteSegment> segments) {}
 
     public record SharedMapPipeline(String pipelineId, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String code,
-            String label, String pipelineTypeCode, String productCode) {}
+            String label, String pipelineTypeCode, String productCode,
+            @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String operationalStatusCode) {}
     public record SharedMapPipelinePage(List<SharedMapPipeline> items, String nextAfterId) {}
     public record SharedMapPoint(BigDecimal latitudeDeg, BigDecimal longitudeDeg) {}
     public record SharedMapSegment(List<SharedMapPoint> points) {}
@@ -75,7 +76,7 @@ public final class NetworkReadResponse {
     public static SharedMapPipelinePage sharedMapPipelines(NetworkReadService.SharedMapPipelinePage result) {
         return new SharedMapPipelinePage(result.items().stream()
                 .map(item -> new SharedMapPipeline(Long.toString(item.id()), item.code(), item.label(),
-                        item.pipelineTypeCode(), item.productCode())).toList(),
+                        item.pipelineTypeCode(), item.productCode(), item.operationalStatusCode())).toList(),
                 result.nextAfterId() == null ? null : Long.toString(result.nextAfterId()));
     }
 
