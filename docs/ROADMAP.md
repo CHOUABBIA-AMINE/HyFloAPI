@@ -6067,3 +6067,10 @@ Owner Next selected the [P1-01 scope and contract review](API_Roadmap_Details.md
 ### P1-01 — API company map envelope — 2026-12-08
 
 Owner Next selected the [exact API implementation envelope](API_Roadmap_Details.md#p1-01--api-implementation-envelope--2026-12-08) after [HyFloAPI #247](https://github.com/CHOUABBIA-AMINE/HyFloAPI/actions/runs/48156160773) and [HyFloWEB #109](https://github.com/CHOUABBIA-AMINE/HyFloWEB/actions/runs/48156155569) passed. It defines own-company session resolution, an explicit feature publication policy, three no-store reads, and the shared field allowlist. P1-01 remains planned at delivery level. After documentation CI, the next owner Next selects the bounded API implementation. The WEB implementation envelope follows API development acceptance and pinning.
+
+
+### P1-01 — API company map acceptance — 2026-12-09
+
+**Status: ACCEPTED for API development.** [HyFloAPI Build #249](https://github.com/CHOUABBIA-AMINE/HyFloAPI/actions/runs/48243940979) passed on `dcb8ff634fc85b336bcb338766d83dcde1b5db35`. The [acceptance record](API_Roadmap_Details.md#p1-01-api-acceptance--2026-12-09) confirms the exact nine-file scope, 48 passing unit tests and 77 passing MySQL integration cases. P1-01 remains planned at shared delivery level pending WEB development acceptance.
+
+**Publication and gate.** Record API acceptance with `docs(roadmap): record P1-01 API company map acceptance`. After documentation CI passes, the next owner `Next` selects registration of the WEB envelope against the API executable SHA above.
