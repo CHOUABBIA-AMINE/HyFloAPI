@@ -60,6 +60,34 @@ public final class NetworkReadResponse {
     public record RouteGeometry(String scopeId, LocalDate asOfDate, Revision latestPublishedRevision, PipelineItem pipeline,
             String source, String horizontalReference, String elevationReference, List<RouteSegment> segments) {}
 
+    public record SharedMapPipeline(String pipelineId, String label) {}
+    public record SharedMapPipelinePage(List<SharedMapPipeline> items, String nextAfterId) {}
+    public record SharedMapPoint(BigDecimal latitudeDeg, BigDecimal longitudeDeg) {}
+    public record SharedMapSegment(List<SharedMapPoint> points) {}
+    public record SharedMapGeometry(String pipelineId, String horizontalReference, List<SharedMapSegment> segments) {}
+    public record SharedMapFacility(String assetId, String label, AssetLocation location) {}
+    public record SharedMapFacilityPage(List<SharedMapFacility> items, String nextAfterId) {}
+
+    public static SharedMapPipelinePage sharedMapPipelines(NetworkReadService.SharedMapPipelinePage result) {
+        return new SharedMapPipelinePage(result.items().stream()
+                .map(item -> new SharedMapPipeline(Long.toString(item.id()), item.label())).toList(),
+                result.nextAfterId() == null ? null : Long.toString(result.nextAfterId()));
+    }
+
+    public static SharedMapGeometry sharedMapGeometry(NetworkReadService.SharedMapGeometry result) {
+        return new SharedMapGeometry(Long.toString(result.pipelineId()), null, result.segments().stream()
+                .map(segment -> new SharedMapSegment(segment.points().stream()
+                        .map(point -> new SharedMapPoint(point.latitudeDeg(), point.longitudeDeg())).toList())).toList());
+    }
+
+    public static SharedMapFacilityPage sharedMapFacilities(NetworkReadService.SharedMapFacilityPage result) {
+        return new SharedMapFacilityPage(result.items().stream().map(item -> {
+            var location = item.location();
+            return new SharedMapFacility(assetId(item.facility().id()), item.facility().label(),
+                    location == null ? null : new AssetLocation(location.latitudeDeg(), location.longitudeDeg()));
+        }).toList(), result.nextAfterId() == null ? null : Long.toString(result.nextAfterId()));
+    }
+
     public record SystemContext(String scopeId, String label, Revision latestPublishedRevision) {}
     public record CompanyPipelineItem(String pipelineId, String code, String label, String systemScopeId) {}
     public record CompanyAsset(String assetId, String code, String label, String facilityTypeCode,

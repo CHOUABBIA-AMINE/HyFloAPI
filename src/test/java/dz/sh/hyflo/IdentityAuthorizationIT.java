@@ -32,6 +32,9 @@ import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
+import java.util.stream.Stream;
 
 import com.jayway.jsonpath.JsonPath;
 import dz.sh.hyflo.modules.foundation.identity.domain.model.Action;
@@ -138,6 +141,23 @@ class IdentityAuthorizationIT {
         registry.add("spring.datasource.url", MYSQL::getJdbcUrl);
         registry.add("spring.datasource.username", MYSQL::getUsername);
         registry.add("spring.datasource.password", MYSQL::getPassword);
+    }
+
+    @DynamicPropertySource
+    static void sharedMapProperties(DynamicPropertyRegistry registry) {
+        String root = "hyflo.network.shared-map.companies";
+        registry.add(root + "[AUTHZ_FIRST].pipeline-codes", () -> Stream.concat(
+                IntStream.rangeClosed(0, 50).mapToObj(index -> "R0721_PIPE_" + index),
+                Stream.of("R0721_RETIRED", "R0721_DECOM", "R06_FOREIGN_PIPE", "P101_OTHER_ROUTE", "P101_ABSENT"))
+                .collect(Collectors.joining(",")));
+        registry.add(root + "[AUTHZ_FIRST].facility-codes", () -> Stream.concat(
+                IntStream.rangeClosed(0, 50).mapToObj(index -> "R06_PAGE_" + index),
+                Stream.of("R06_STATION", "R06_MAP_UNLOCATED", "R06_FOREIGN_STATION", "R06_RETIRED_STATION"))
+                .collect(Collectors.joining(",")));
+        registry.add(root + "[AUTHZ_SECOND].pipeline-codes", () -> "P101_OTHER_ROUTE");
+        registry.add(root + "[AUTHZ_THIRD].pipeline-codes", () -> "");
+        registry.add(root + "[AUTHZ_THIRD].facility-codes", () -> "");
+        registry.add(root + "[AUTHZ_EXPIRED].pipeline-codes", () -> "R0721_PIPE_0");
     }
 
     @LocalServerPort int port;
@@ -930,6 +950,152 @@ class IdentityAuthorizationIT {
                 Timestamp.from(Instant.now().minusMillis(100)), adminId, fixture.networkGrant());
         assertNetworkDenied(get(graph + selected, admin));
         assertNetworkDenied(get(station + selected, admin));
+    }
+
+    @Test
+    void readsApprovedCompanyMapWithoutGrantingDetailAccess() throws Exception {
+        var companies = createCompanies();
+        long adminId = bootstrap.initialize(companies.first(), "authz-admin", "authz-admin@example.invalid",
+                PASSWORD, "synthetic-operator");
+        long observerId = createAccount(companies.first());
+        createAccount(companies.second(), "map-other");
+        createAccount(companies.third(), "map-empty");
+        createAccount(companies.expired(), "map-expired");
+        long noPolicyCompany = new TransactionTemplate(transactions).execute(tx -> {
+            var company = entityManager.getReference(OrganizationUnit.class, companies.first());
+            return unit("P101_UNAPPROVED", company.getOrganizationUnitType(), company.getOrganizationUnitStatus(),
+                    LocalDate.now(ZoneOffset.UTC).minusDays(1), null);
+        });
+        createAccount(noPolicyCompany, "map-unapproved");
+        var network = createNetworkFixture(companies, adminId, observerId);
+        var routes = createRouteFixture(companies.first(), network);
+        long otherPipeline = new TransactionTemplate(transactions).execute(tx -> {
+            var reference = entityManager.getReference(Pipeline.class, routes.foreignOwned());
+            var foreign = entityManager.getReference(PipelineSystem.class, network.foreign());
+            var sibling = entityManager.createQuery("select s from PipelineSystem s where s.code = 'R06_SIBLING'",
+                    PipelineSystem.class).getSingleResult();
+            entityManager.persist(new PipelineSystemFacility(network.station(), sibling));
+            return routePipeline("P101_OTHER_ROUTE", foreign, companies.second(), reference, null, null).getId();
+        });
+        String observer = login("authz-user");
+        String other = login("map-other");
+        String empty = login("map-empty");
+        String pipelines = "/v1/network/map/pipelines";
+        String facilities = "/v1/network/map/facilities";
+        String firstGeometry = pipelines + "/" + routes.pipelineIds().getFirst() + "/geometry";
+
+        assertProblem(get(pipelines, null), 401, "AUTHENTICATION_REQUIRED");
+        assertNetworkDenied(get(pipelines, login("map-expired")));
+        assertNetworkDenied(get(pipelines, login("map-unapproved")));
+        assertProblem(get(pipelines + "?afterId=bad", observer), 400, "INVALID_REQUEST");
+
+        var first = get(pipelines + "?scopeId=company:" + companies.second(), observer);
+        assertSharedMapPage(first);
+        assertThat(JsonPath.<List<String>>read(first.body(), "$.items[*].pipelineId"))
+                .containsExactlyElementsOf(routes.pipelineIds().subList(0, 50).stream().map(String::valueOf).toList());
+        assertThat(JsonPath.<Map<String, Object>>read(first.body(), "$.items[0]"))
+                .containsOnlyKeys("pipelineId", "label").containsEntry("label", "Route R0721_PIPE_0");
+        String cursor = JsonPath.read(first.body(), "$.nextAfterId");
+        assertThat(cursor).isEqualTo(routes.pipelineIds().get(49).toString());
+        var last = get(pipelines + "?afterId=" + cursor, observer);
+        assertSharedMapPage(last);
+        assertThat(JsonPath.<List<String>>read(last.body(), "$.items[*].pipelineId"))
+                .containsExactly(routes.pipelineIds().getLast().toString());
+        assertThat(JsonPath.<Object>read(last.body(), "$.nextAfterId")).isNull();
+        var otherPage = get(pipelines, other);
+        assertSharedMapPage(otherPage);
+        assertThat(JsonPath.<List<String>>read(otherPage.body(), "$.items[*].pipelineId"))
+                .containsExactly(Long.toString(otherPipeline));
+        for (String path : List.of(pipelines, facilities)) {
+            var emptyPage = get(path, empty);
+            assertSharedMapPage(emptyPage);
+            assertThat(JsonPath.<List<Object>>read(emptyPage.body(), "$.items")).isEmpty();
+            assertThat(JsonPath.<Object>read(emptyPage.body(), "$.nextAfterId")).isNull();
+        }
+
+        var geometry = get(firstGeometry, observer);
+        assertThat(geometry.statusCode()).isEqualTo(200);
+        assertThat(geometry.headers().firstValue("Cache-Control")).contains("no-store");
+        assertThat(JsonPath.<Map<String, Object>>read(geometry.body(), "$"))
+                .containsOnlyKeys("pipelineId", "horizontalReference", "segments")
+                .containsEntry("pipelineId", routes.pipelineIds().getFirst().toString())
+                .containsEntry("horizontalReference", null);
+        assertThat(JsonPath.<List<Map<String, Object>>>read(geometry.body(), "$.segments"))
+                .hasSize(3).allSatisfy(segment -> assertThat(segment).containsOnlyKeys("points"));
+        assertThat(JsonPath.<Map<String, Object>>read(geometry.body(), "$.segments[0].points[0]"))
+                .containsOnlyKeys("latitudeDeg", "longitudeDeg");
+        assertDecimal(geometry.body(), "$.segments[0].points[0].latitudeDeg", "35.1250001");
+        assertDecimal(geometry.body(), "$.segments[0].points[1].latitudeDeg", "35.5");
+        assertThat(JsonPath.<List<Object>>read(geometry.body(), "$.segments[1].points")).isEmpty();
+        String blankGeometry = pipelines + "/" + routes.pipelineIds().getLast() + "/geometry";
+        var noGeometry = get(blankGeometry, observer);
+        assertThat(noGeometry.statusCode()).isEqualTo(200);
+        assertThat(JsonPath.<List<Object>>read(noGeometry.body(), "$.segments")).isEmpty();
+        for (String hidden : List.of("bad", Long.toString(Long.MAX_VALUE), Long.toString(routes.sibling()),
+                Long.toString(routes.retired()), Long.toString(routes.decommissioned()),
+                Long.toString(routes.foreignOwned()), Long.toString(otherPipeline))) {
+            assertNetworkDenied(get(pipelines + "/" + hidden + "/geometry", observer));
+        }
+        assertNetworkDenied(get(firstGeometry, other));
+        String protectedScope = "?scopeId=company:" + companies.first();
+        assertNetworkDenied(get("/v1/network/pipelines/" + routes.pipelineIds().getFirst()
+                + "/geometry" + protectedScope, observer));
+        assertNetworkDenied(get("/v1/network/assets/facility:" + network.station() + protectedScope, observer));
+
+        var firstFacilities = get(facilities, observer);
+        assertSharedMapPage(firstFacilities);
+        var markers = JsonPath.<List<Map<String, Object>>>read(firstFacilities.body(), "$.items");
+        assertThat(markers).hasSize(50).allSatisfy(marker -> assertThat(marker)
+                .containsOnlyKeys("assetId", "label", "location"));
+        assertThat(markers.getFirst()).containsEntry("assetId", "facility:" + network.station());
+        assertThat(JsonPath.<Map<String, Object>>read(firstFacilities.body(), "$.items[0].location"))
+                .containsOnlyKeys("latitudeDeg", "longitudeDeg");
+        assertThat(markers.get(1)).containsEntry("label", "R06_MAP_UNLOCATED").containsEntry("location", null);
+        String facilityCursor = JsonPath.read(firstFacilities.body(), "$.nextAfterId");
+        var lastFacilities = get(facilities + "?afterId=" + facilityCursor, observer);
+        assertSharedMapPage(lastFacilities);
+        assertThat(JsonPath.<List<String>>read(lastFacilities.body(), "$.items[*].assetId"))
+                .containsExactlyElementsOf(network.pageIds().subList(48, 51).stream().map(id -> "facility:" + id).toList());
+        assertThat(JsonPath.<Object>read(lastFacilities.body(), "$.nextAfterId")).isNull();
+        assertThat(firstFacilities.body() + lastFacilities.body()).doesNotContain(
+                "R06_MAP_TERMINAL", "R06_FOREIGN_STATION", "R06_RETIRED_STATION");
+
+        new TransactionTemplate(transactions).executeWithoutResult(tx -> {
+            var pipeline = entityManager.getReference(Pipeline.class, routes.pipelineIds().getLast());
+            for (int i = 0; i <= 500; i++) routeSegment("P101_LIMIT_" + i, pipeline, 0, 1, null, null);
+        });
+        assertSharedMapOverflow(get(blankGeometry, observer));
+        jdbc.update("""
+                insert into T_30_01_09 (F_01, F_02, F_03, F_06)
+                with recursive numbers(n) as (
+                    select 0 union all select n + 1 from numbers where n < 99
+                )
+                select 4 + a.n * 100 + b.n, 35, -1, ?
+                from numbers a cross join numbers b
+                """, routes.firstSegment());
+        assertSharedMapOverflow(get(firstGeometry, observer));
+
+        var openApi = get("/api-docs", login("authz-admin"));
+        assertThat(openApi.statusCode()).isEqualTo(200);
+        assertThat(JsonPath.<Map<String, Object>>read(openApi.body(), "$.paths")).containsKeys(
+                pipelines, facilities, pipelines + "/{pipelineId}/geometry");
+        assertThat(JsonPath.<Map<String, Object>>read(openApi.body(), "$.components.schemas"))
+                .containsKeys("SharedMapPipelinePage", "SharedMapFacilityPage", "SharedMapGeometry");
+        assertThat(post("/v1/auth/logout", "", observer).statusCode()).isEqualTo(204);
+        assertProblem(get(pipelines, observer), 401, "AUTHENTICATION_REQUIRED");
+    }
+
+    private static void assertSharedMapPage(HttpResponse<String> response) {
+        assertThat(response.statusCode()).isEqualTo(200);
+        assertThat(response.headers().firstValue("Cache-Control")).contains("no-store");
+        assertThat(JsonPath.<Map<String, Object>>read(response.body(), "$"))
+                .containsOnlyKeys("items", "nextAfterId");
+    }
+
+    private static void assertSharedMapOverflow(HttpResponse<String> response) {
+        assertProblem(response, 503, "IDENTITY_UNAVAILABLE");
+        assertThat(response.headers().firstValue("Cache-Control")).contains("no-store");
+        assertThat(response.body()).doesNotContain("pipelineId", "segments", "latitudeDeg", "longitudeDeg");
     }
 
     @Test

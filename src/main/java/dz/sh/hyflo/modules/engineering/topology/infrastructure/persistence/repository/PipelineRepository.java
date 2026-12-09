@@ -104,6 +104,19 @@ public interface PipelineRepository extends Repository<Pipeline, Long> {
             @Param("date") LocalDate date, @Param("pipelineId") long pipelineId);
 
     @Query("""
+            select p.id as id, p.code as code, p.name as label
+            """ + COMPANY_CURRENT_PIPELINES + " and p.code in :codes and p.id > :afterId order by p.id")
+    List<PipelineSummary> findSharedMapPipelinePage(@Param("owners") Set<Long> owners,
+            @Param("date") LocalDate date, @Param("codes") Set<String> codes,
+            @Param("afterId") long afterId, Pageable page);
+
+    @Query("""
+            select p.id as id, p.code as code, p.name as label
+            """ + COMPANY_CURRENT_PIPELINES + " and p.code in :codes and p.id = :pipelineId")
+    Optional<PipelineSummary> findSharedMapPipeline(@Param("owners") Set<Long> owners,
+            @Param("date") LocalDate date, @Param("codes") Set<String> codes, @Param("pipelineId") long pipelineId);
+
+    @Query("""
             select distinct s.id as systemId, p.departureFacilityId as departureId, p.arrivalFacilityId as arrivalId
             """ + COMPANY_CURRENT_PIPELINES + " and s.id in :systemIds")
     List<SystemInventoryEndpoints> findSystemInventoryEndpoints(@Param("systemIds") List<Long> systemIds,

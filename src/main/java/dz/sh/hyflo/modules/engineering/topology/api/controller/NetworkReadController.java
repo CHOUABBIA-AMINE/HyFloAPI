@@ -26,6 +26,9 @@ import dz.sh.hyflo.modules.engineering.topology.api.response.NetworkReadResponse
 import dz.sh.hyflo.modules.engineering.topology.application.service.NetworkReadService;
 import dz.sh.hyflo.modules.foundation.identity.application.service.SessionAuthenticationService.CurrentIdentity;
 import dz.sh.hyflo.platform.exception.AuthenticationProblems;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import org.springframework.dao.DataAccessException;
 import org.springframework.http.CacheControl;
 import org.springframework.http.HttpStatus;
@@ -96,6 +99,27 @@ public class NetworkReadController {
         return respond(() -> companyScope(scopeId)
                 ? NetworkReadResponse.companyGeometry(network.companyGeometry(principal, scopeId, pipelineId))
                 : NetworkReadResponse.geometry(network.geometry(principal, scopeId, pipelineId)));
+    }
+
+    @GetMapping("/v1/network/map/pipelines")
+    @ApiResponse(responseCode = "200", content = @Content(schema = @Schema(implementation = NetworkReadResponse.SharedMapPipelinePage.class)))
+    public ResponseEntity<?> sharedMapPipelines(@AuthenticationPrincipal CurrentIdentity principal,
+            @RequestParam(name = "afterId", required = false) String afterId) {
+        return respond(() -> NetworkReadResponse.sharedMapPipelines(network.sharedMapPipelines(principal, afterId)));
+    }
+
+    @GetMapping("/v1/network/map/pipelines/{pipelineId}/geometry")
+    @ApiResponse(responseCode = "200", content = @Content(schema = @Schema(implementation = NetworkReadResponse.SharedMapGeometry.class)))
+    public ResponseEntity<?> sharedMapGeometry(@AuthenticationPrincipal CurrentIdentity principal,
+            @PathVariable("pipelineId") String pipelineId) {
+        return respond(() -> NetworkReadResponse.sharedMapGeometry(network.sharedMapGeometry(principal, pipelineId)));
+    }
+
+    @GetMapping("/v1/network/map/facilities")
+    @ApiResponse(responseCode = "200", content = @Content(schema = @Schema(implementation = NetworkReadResponse.SharedMapFacilityPage.class)))
+    public ResponseEntity<?> sharedMapFacilities(@AuthenticationPrincipal CurrentIdentity principal,
+            @RequestParam(name = "afterId", required = false) String afterId) {
+        return respond(() -> NetworkReadResponse.sharedMapFacilities(network.sharedMapFacilities(principal, afterId)));
     }
 
     private static boolean companyScope(String scopeId) {

@@ -103,6 +103,7 @@
       "countsAuthorizedOverviewInventoryFromOwnerRecords",
       "readsAuthorizedCompanyNetworkWithDistinctSystemMembership",
       "readsScopedNetworkGraphAndFacilityDetails",
+      "readsApprovedCompanyMapWithoutGrantingDetailAccess",
       "readsScopedConnectedFacilitySchematics",
       "readsScopedPipelineGeometryAndElevation"
     ],

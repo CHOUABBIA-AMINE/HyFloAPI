@@ -48,6 +48,7 @@ import dz.sh.hyflo.modules.engineering.topology.infrastructure.persistence.repos
 import dz.sh.hyflo.modules.engineering.topology.infrastructure.persistence.repository.TopologyConnectionRepository;
 import dz.sh.hyflo.modules.engineering.topology.infrastructure.persistence.repository.TopologyConnectionRepository.GraphConnection;
 import dz.sh.hyflo.modules.engineering.topology.infrastructure.persistence.repository.TopologyRevisionRepository;
+import dz.sh.hyflo.modules.foundation.identity.application.service.AuthenticationService;
 import dz.sh.hyflo.modules.foundation.identity.application.service.CapabilityManifest;
 import dz.sh.hyflo.modules.engineering.topology.infrastructure.persistence.repository.PipelineSystemRepository;
 import dz.sh.hyflo.modules.foundation.identity.application.service.OperatingScopeQueryService;
@@ -84,12 +85,15 @@ public class NetworkReadService {
     private final CoordinateRepository coordinates;
     private final FacilityNetworkReadService facilities;
     private final LocationService locations;
+    private final AuthenticationService authentication;
+    private final SharedCompanyMapProperties sharedMap;
 
     public NetworkReadService(OperatingScopeQueryService scopes, PipelineSystemRepository systems,
             OrganizationUnitScopeService organization, TopologyConnectionRepository connections,
             TopologyRevisionRepository revisions, PipelineSystemFacilityRepository systemFacilities,
             PipelineRepository pipelines, PipelineSegmentRepository segments, CoordinateRepository coordinates,
-            FacilityNetworkReadService facilities, LocationService locations) {
+            FacilityNetworkReadService facilities, LocationService locations,
+            AuthenticationService authentication, SharedCompanyMapProperties sharedMap) {
         this.scopes = scopes;
         this.systems = systems;
         this.organization = organization;
@@ -101,6 +105,8 @@ public class NetworkReadService {
         this.coordinates = coordinates;
         this.facilities = facilities;
         this.locations = locations;
+        this.authentication = authentication;
+        this.sharedMap = sharedMap;
     }
 
     public Graph graph(CurrentIdentity principal, String scopeId) {
@@ -278,6 +284,73 @@ public class NetworkReadService {
                 row.getStartChainageKm(), row.getEndChainageKm(),
                 List.copyOf(bySegment.getOrDefault(row.getId(), List.of())))).toList();
     }
+
+    public SharedMapPipelinePage sharedMapPipelines(CurrentIdentity principal, String afterId) {
+        var map = authorizeSharedMap(principal);
+        long after = afterId == null ? 0 : positiveId(afterId);
+        if (map.approval().pipelineCodes().isEmpty()) return new SharedMapPipelinePage(List.of(), null);
+
+        var read = map.company();
+        var rows = pipelines.findSharedMapPipelinePage(read.owners(), read.date(), map.approval().pipelineCodes(),
+                after, PageRequest.of(0, PIPELINE_PAGE_LIMIT + 1));
+        var items = rows.stream().limit(PIPELINE_PAGE_LIMIT).map(NetworkReadService::pipelineItem).toList();
+        return new SharedMapPipelinePage(items, rows.size() > PIPELINE_PAGE_LIMIT ? items.getLast().id() : null);
+    }
+
+    public SharedMapGeometry sharedMapGeometry(CurrentIdentity principal, String pipelineId) {
+        var map = authorizeSharedMap(principal);
+        long id = protectedId(pipelineId);
+        var codes = map.approval().pipelineCodes();
+        var read = map.company();
+        if (codes.isEmpty() || pipelines.findSharedMapPipeline(read.owners(), read.date(), codes, id).isEmpty()) {
+            throw denied();
+        }
+
+        var route = routeSegments(id, read.date());
+        List<RouteSegment> drawable = route.stream().anyMatch(segment -> !segment.points().isEmpty()) ? route : List.of();
+        return new SharedMapGeometry(id, drawable);
+    }
+
+    public SharedMapFacilityPage sharedMapFacilities(CurrentIdentity principal, String afterId) {
+        var map = authorizeSharedMap(principal);
+        long after = afterId == null ? 0 : positiveId(afterId);
+        var codes = map.approval().facilityCodes();
+        if (codes.isEmpty()) return new SharedMapFacilityPage(List.of(), null);
+
+        var read = map.company();
+        var candidates = new ArrayList<>(companyFacilityMembership(read).tailMap(after, false).keySet());
+        var items = new ArrayList<FacilityItem>();
+        for (int i = 0; i < candidates.size(); i += FacilityNetworkReadService.BATCH_SIZE) {
+            var batch = facilities.currentFacilities(candidates.subList(i,
+                    Math.min(i + FacilityNetworkReadService.BATCH_SIZE, candidates.size())), read.owners(), read.date());
+            for (var item : batch) {
+                if (!codes.contains(item.code())) continue;
+                if (items.size() == ASSET_LIMIT) {
+                    return new SharedMapFacilityPage(locatedAssets(items), items.getLast().id());
+                }
+                items.add(item);
+            }
+        }
+        return new SharedMapFacilityPage(locatedAssets(items), null);
+    }
+
+    private SharedMapRead authorizeSharedMap(CurrentIdentity principal) {
+        var profile = authentication.ownProfile(principal);
+        if (!"HUMAN".equals(profile.userTypeCode())) throw denied();
+
+        Instant now = Instant.now();
+        LocalDate date = LocalDate.ofInstant(now, ZoneOffset.UTC);
+        var approval = organization.eligibleCompanyCode(profile.companyId(), date)
+                .flatMap(sharedMap::approval).orElseThrow(NetworkReadService::denied);
+        var owners = organization.eligibleOperatingOwnerIds(profile.companyId(), date);
+        if (owners.isEmpty()) throw denied();
+        return new SharedMapRead(new CompanyRead(owners, date, now), approval);
+    }
+
+    private record SharedMapRead(CompanyRead company, SharedCompanyMapProperties.Approval approval) {}
+    public record SharedMapPipelinePage(List<PipelineItem> items, Long nextAfterId) {}
+    public record SharedMapGeometry(long pipelineId, List<RouteSegment> segments) {}
+    public record SharedMapFacilityPage(List<AssetItem> items, Long nextAfterId) {}
 
     public CompanyPipelinePage companyPipelines(CurrentIdentity principal, String scopeId, String afterId) {
         var read = authorizeCompany(principal, scopeId);

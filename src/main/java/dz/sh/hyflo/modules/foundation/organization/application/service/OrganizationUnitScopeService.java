@@ -22,6 +22,7 @@ package dz.sh.hyflo.modules.foundation.organization.application.service;
 import java.time.LocalDate;
 import java.util.HashSet;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 
 import dz.sh.hyflo.modules.foundation.organization.domain.model.OrganizationUnit;
@@ -88,6 +89,12 @@ public class OrganizationUnitScopeService {
         return organizationUnits.findForEligibility(companyId).map(unit ->
                 java.util.stream.Stream.of(unit.getNameEn(), unit.getNameFr(), unit.getNameAr())
                         .filter(name -> name != null && !name.isBlank()).findFirst().orElse(unit.getCode()));
+    }
+
+    @Transactional(readOnly = true, propagation = Propagation.MANDATORY)
+    public Optional<String> eligibleCompanyCode(long companyId, LocalDate date) {
+        if (!isEligibleCompanyUnit(companyId, date)) return Optional.empty();
+        return organizationUnits.findForEligibility(companyId).map(OrganizationUnit::getCode);
     }
 
     /** Company boundary already authorized by Identity. Invalid unit branches contribute no owner IDs. */
