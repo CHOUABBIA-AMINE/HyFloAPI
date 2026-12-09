@@ -47,6 +47,7 @@ import dz.sh.hyflo.modules.foundation.organization.domain.model.Position;
 import dz.sh.hyflo.modules.foundation.infra.application.service.FileService;
 import dz.sh.hyflo.modules.foundation.infra.domain.model.File;
 import dz.sh.hyflo.modules.foundation.reference.application.service.LocationService;
+import dz.sh.hyflo.modules.foundation.reference.application.service.ProductService;
 import dz.sh.hyflo.modules.foundation.reference.domain.model.Country;
 import dz.sh.hyflo.modules.foundation.reference.domain.model.District;
 import dz.sh.hyflo.modules.foundation.reference.domain.model.Locality;
@@ -205,6 +206,25 @@ class HyFloApiIT {
                                 assertThat(method.getName()).isEqualTo("recordedCoordinates");
                                 assertThat(method.getParameterTypes()).containsExactly(Set.class);
                                 assertThat(method.getReturnType()).isEqualTo(Map.class);
+                            });
+                } else if (serviceType == ProductService.class) {
+                    // P1-02 explicitly publishes the bounded product-code owner contract.
+                    // Ignore only its compiler-generated private static lambda, not other methods.
+                    assertThat(declaredBusinessMethods.stream()
+                            .filter(method -> !(method.isSynthetic()
+                                    && java.lang.reflect.Modifier.isPrivate(method.getModifiers())
+                                    && java.lang.reflect.Modifier.isStatic(method.getModifiers())
+                                    && method.getName().startsWith("lambda$activeCodes$")))
+                            .toList())
+                            .singleElement().satisfies(method -> {
+                                assertThat(java.lang.reflect.Modifier.isPublic(method.getModifiers())).isTrue();
+                                assertThat(method.getName()).isEqualTo("activeCodes");
+                                assertThat(method.getParameterTypes()).containsExactly(Set.class);
+                                assertThat(method.getGenericParameterTypes()[0].getTypeName())
+                                        .isEqualTo("java.util.Set<java.lang.Long>");
+                                assertThat(method.getReturnType()).isEqualTo(Map.class);
+                                assertThat(method.getGenericReturnType().getTypeName())
+                                        .isEqualTo("java.util.Map<java.lang.Long, java.lang.String>");
                             });
                 } else if (serviceType == FileService.class) {
                     assertThat(declaredBusinessMethods.stream()
