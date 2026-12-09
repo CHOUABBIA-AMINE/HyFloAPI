@@ -6088,3 +6088,10 @@ Publish this decision as `docs(roadmap): make the geographic map the default lan
 **Status: COMPLETED for development.** [HyFloWEB Build #112](https://github.com/CHOUABBIA-AMINE/HyFloWEB/actions/runs/48252663163) passed on `98f1700b5147a077de6dc16dde9558f834888dca`. The [WEB acceptance record](https://github.com/CHOUABBIA-AMINE/HyFloWEB/blob/main/docs/WEB_Roadmap_Details.md#p1-01-web-acceptance--2026-12-09) gives the intercepted and live browser evidence. Live browser validation used the accepted HyFloAPI executable `dcb8ff634fc85b336bcb338766d83dcde1b5db35` against synthetic data on disposable MySQL 8.4. The shared roadmap records P1-01 as completed. Integrated GIS and operator acceptance remain under P1-07.
 
 **Publication and next selection.** Publish `docs(roadmap): close P1-01 company map development` in both repositories. After both closure documentation checks pass, owner `Next` selects the P1-02 product and type layers scope and contract review.
+
+
+### P1-02 — Product and type layers scope and contract review — 2026-12-09
+
+Owner `Next` selected the [P1-02 scope and contract review](API_Roadmap_Details.md#p1-02--product-and-type-layers-scope-and-contract-review--2026-12-09). P1-01 is accepted. Topology owns pipeline types, Assets owns facility types and facility products, and Reference owns product codes. PipelineSystem carries a product assignment and Pipeline has no direct product assignment. The review records the distinction, recommends a direct assignment for pipeline-specific classification, and records the schema-free system-product option with distinct labeling. Existing types and facility products can be delivered independently after an exact API envelope is selected. P1-02 stays planned.
+
+Publish the scope review as `docs(roadmap): record P1-02 map classification scope review` in both repositories. The next owner selection can register the exact API envelope for recorded types and facility products. A pipeline product projection requires the owner to select its meaning first.
