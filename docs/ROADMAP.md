@@ -6095,3 +6095,10 @@ Publish this decision as `docs(roadmap): make the geographic map the default lan
 Owner `Next` selected the [P1-02 scope and contract review](API_Roadmap_Details.md#p1-02--product-and-type-layers-scope-and-contract-review--2026-12-09). P1-01 is accepted. Topology owns pipeline types, Assets owns facility types and facility products, and Reference owns product codes. PipelineSystem carries a product assignment and Pipeline has no direct product assignment. The review records the distinction, recommends a direct assignment for pipeline-specific classification, and records the schema-free system-product option with distinct labeling. Existing types and facility products can be delivered independently after an exact API envelope is selected. P1-02 stays planned.
 
 Publish the scope review as `docs(roadmap): record P1-02 map classification scope review` in both repositories. The next owner selection can register the exact API envelope for recorded types and facility products. A pipeline product projection requires the owner to select its meaning first.
+
+
+### P1-01 — Owner correction to company map eligibility — 2026-12-09
+
+The owner superseded the startup publication lists with automatic company membership and recorded pipeline-to-facility connectivity. [Contract decision](API_Roadmap_Details.md#p1-01--owner-correction-to-company-map-eligibility--2026-12-09). P1-01 is reopened. Keep the previous development evidence as historical and verify the corrected behavior without publication arguments. The recorded P1-02 scope review remains valid. Its implementation selection follows the corrected P1-01 contract acceptance.
+
+Publish this decision as `docs(roadmap): derive company map from network records` in both repositories. After both documentation checks pass, owner `Next` selects registration of the exact API correction envelope.
