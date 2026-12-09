@@ -56,6 +56,7 @@ import dz.sh.hyflo.modules.foundation.identity.application.service.SessionAuthen
 import dz.sh.hyflo.modules.foundation.organization.application.service.OrganizationUnitScopeService;
 import dz.sh.hyflo.modules.foundation.reference.application.service.LocationService;
 import dz.sh.hyflo.modules.foundation.reference.application.service.LocationService.LocationCoordinates;
+import dz.sh.hyflo.modules.foundation.reference.application.service.ProductService;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
@@ -85,13 +86,14 @@ public class NetworkReadService {
     private final CoordinateRepository coordinates;
     private final FacilityNetworkReadService facilities;
     private final LocationService locations;
+    private final ProductService products;
     private final AuthenticationService authentication;
 
     public NetworkReadService(OperatingScopeQueryService scopes, PipelineSystemRepository systems,
             OrganizationUnitScopeService organization, TopologyConnectionRepository connections,
             TopologyRevisionRepository revisions, PipelineSystemFacilityRepository systemFacilities,
             PipelineRepository pipelines, PipelineSegmentRepository segments, CoordinateRepository coordinates,
-            FacilityNetworkReadService facilities, LocationService locations,
+            FacilityNetworkReadService facilities, LocationService locations, ProductService products,
             AuthenticationService authentication) {
         this.scopes = scopes;
         this.systems = systems;
@@ -104,6 +106,7 @@ public class NetworkReadService {
         this.coordinates = coordinates;
         this.facilities = facilities;
         this.locations = locations;
+        this.products = products;
         this.authentication = authentication;
     }
 
@@ -286,9 +289,15 @@ public class NetworkReadService {
     public SharedMapPipelinePage sharedMapPipelines(CurrentIdentity principal, String afterId) {
         var read = authorizeSharedMap(principal);
         long after = afterId == null ? 0 : positiveId(afterId);
-        var rows = pipelines.findCompanyNetworkPage(read.owners(), read.date(), after,
+        var rows = pipelines.findSharedMapPage(read.owners(), read.date(), after,
                 PageRequest.of(0, PIPELINE_PAGE_LIMIT + 1));
-        var items = rows.stream().limit(PIPELINE_PAGE_LIMIT).map(NetworkReadService::pipelineItem).toList();
+        var visible = rows.stream().limit(PIPELINE_PAGE_LIMIT).toList();
+        var ids = visible.stream().map(row -> row.getProductId())
+                .filter(id -> id != null && id > 0).collect(Collectors.toSet());
+        var codes = products.activeCodes(ids);
+        var items = visible.stream().map(row -> new SharedMapPipelineItem(row.getId(), row.getLabel(),
+                row.getPipelineTypeCode(), row.getProductId() == null || row.getProductId() <= 0
+                        ? null : codes.get(row.getProductId()))).toList();
         return new SharedMapPipelinePage(items, rows.size() > PIPELINE_PAGE_LIMIT ? items.getLast().id() : null);
     }
 
@@ -319,22 +328,36 @@ public class NetworkReadService {
             candidates.addAll(connections.findCompanyAttributedDestinationFacilityIds(
                     read.owners(), read.date(), after, page));
             if (candidates.isEmpty()) {
-                return new SharedMapFacilityPage(locatedAssets(items), null);
+                return new SharedMapFacilityPage(classifiedMapFacilities(items), null);
             }
 
             // Only the lowest batch is complete across all four bounded queries.
             var batch = candidates.stream().limit(batchSize).toList();
             for (var item : facilities.currentFacilities(batch, read.owners(), read.date())) {
                 if (items.size() == ASSET_LIMIT) {
-                    return new SharedMapFacilityPage(locatedAssets(items), items.getLast().id());
+                    return new SharedMapFacilityPage(classifiedMapFacilities(items), items.getLast().id());
                 }
                 items.add(item);
             }
             if (batch.size() < batchSize) {
-                return new SharedMapFacilityPage(locatedAssets(items), null);
+                return new SharedMapFacilityPage(classifiedMapFacilities(items), null);
             }
             after = batch.getLast();
         }
+    }
+
+    private List<SharedMapFacilityItem> classifiedMapFacilities(List<FacilityItem> items) {
+        var facilityIds = items.stream().map(FacilityItem::id).collect(Collectors.toSet());
+        var byFacility = facilities.recordedProductIds(facilityIds);
+        var productIds = byFacility.values().stream().flatMap(Set::stream)
+                .filter(id -> id != null && id > 0).collect(Collectors.toSet());
+        var codes = products.activeCodes(productIds);
+        return locatedAssets(items).stream().map(asset -> {
+            var productCodes = byFacility.getOrDefault(asset.facility().id(), Set.of()).stream()
+                    .filter(id -> id != null && id > 0).map(codes::get)
+                    .filter(code -> code != null).distinct().sorted().toList();
+            return new SharedMapFacilityItem(asset.facility(), asset.location(), productCodes);
+        }).toList();
     }
 
     private CompanyRead authorizeSharedMap(CurrentIdentity principal) {
@@ -348,9 +371,11 @@ public class NetworkReadService {
         return new CompanyRead(owners, date, now);
     }
 
-    public record SharedMapPipelinePage(List<PipelineItem> items, Long nextAfterId) {}
+    public record SharedMapPipelineItem(long id, String label, String pipelineTypeCode, String productCode) {}
+    public record SharedMapPipelinePage(List<SharedMapPipelineItem> items, Long nextAfterId) {}
     public record SharedMapGeometry(long pipelineId, List<RouteSegment> segments) {}
-    public record SharedMapFacilityPage(List<AssetItem> items, Long nextAfterId) {}
+    public record SharedMapFacilityItem(FacilityItem facility, LocationCoordinates location, List<String> productCodes) {}
+    public record SharedMapFacilityPage(List<SharedMapFacilityItem> items, Long nextAfterId) {}
 
     public CompanyPipelinePage companyPipelines(CurrentIdentity principal, String scopeId, String afterId) {
         var read = authorizeCompany(principal, scopeId);

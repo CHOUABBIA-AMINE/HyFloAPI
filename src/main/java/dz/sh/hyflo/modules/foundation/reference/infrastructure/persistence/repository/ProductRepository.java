@@ -19,8 +19,24 @@
 
 package dz.sh.hyflo.modules.foundation.reference.infrastructure.persistence.repository;
 
+import java.util.List;
+
 import dz.sh.hyflo.modules.foundation.reference.domain.model.Product;
+import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.Repository;
+import org.springframework.data.repository.query.Param;
 
 public interface ProductRepository extends Repository<Product, Long> {
+
+    @Query("""
+            select p.id as id, p.code as code
+            from Product p
+            where p.id in :ids and p.active = true
+            """)
+    List<ActiveProductCode> findActiveCodes(@Param("ids") List<Long> ids);
+
+    interface ActiveProductCode {
+        Long getId();
+        String getCode();
+    }
 }

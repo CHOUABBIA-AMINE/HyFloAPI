@@ -19,14 +19,40 @@
 
 package dz.sh.hyflo.modules.foundation.reference.application.service;
 
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
 import dz.sh.hyflo.modules.foundation.reference.infrastructure.persistence.repository.ProductRepository;
 import org.springframework.stereotype.Service;
 
 @Service
 public class ProductService {
+    private static final int PRODUCT_BATCH_LIMIT = 250;
+
     private final ProductRepository productRepository;
 
     public ProductService(ProductRepository productRepository) {
         this.productRepository = productRepository;
+    }
+
+    /** Resolves only explicitly supplied product references; missing or inactive rows have no code. */
+    public Map<Long, String> activeCodes(Set<Long> ids) {
+        if (ids.stream().anyMatch(id -> id == null || id <= 0)) {
+            throw new IllegalArgumentException("Invalid product reference batch");
+        }
+        if (ids.isEmpty()) {
+            return Map.of();
+        }
+        var requested = List.copyOf(ids);
+        var codes = new HashMap<Long, String>();
+        for (int start = 0; start < requested.size(); start += PRODUCT_BATCH_LIMIT) {
+            var batch = requested.subList(start, Math.min(start + PRODUCT_BATCH_LIMIT, requested.size()));
+            for (var row : productRepository.findActiveCodes(batch)) {
+                codes.put(row.getId(), row.getCode());
+            }
+        }
+        return Map.copyOf(codes);
     }
 }

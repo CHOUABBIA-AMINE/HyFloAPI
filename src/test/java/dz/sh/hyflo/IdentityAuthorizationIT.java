@@ -30,6 +30,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -64,8 +65,10 @@ import dz.sh.hyflo.modules.foundation.organization.domain.model.OrganizationUnit
 import dz.sh.hyflo.modules.foundation.organization.domain.model.OrganizationUnitStatus;
 import dz.sh.hyflo.modules.foundation.organization.domain.model.OrganizationUnitType;
 import dz.sh.hyflo.modules.foundation.reference.domain.model.Location;
+import dz.sh.hyflo.modules.foundation.reference.domain.model.Product;
 import dz.sh.hyflo.modules.engineering.assets.domain.model.AssetStatus;
 import dz.sh.hyflo.modules.engineering.assets.domain.model.Facility;
+import dz.sh.hyflo.modules.engineering.assets.domain.model.FacilityProduct;
 import dz.sh.hyflo.modules.engineering.assets.domain.model.FacilityType;
 import dz.sh.hyflo.modules.engineering.topology.domain.model.ConnectionType;
 import dz.sh.hyflo.modules.engineering.topology.domain.model.Coordinate;
@@ -962,7 +965,10 @@ class IdentityAuthorizationIT {
         assertThat(JsonPath.<List<String>>read(first.body(), "$.items[*].pipelineId"))
                 .containsExactlyElementsOf(mapFixture.pipelineIds().subList(0, 50));
         assertThat(JsonPath.<Map<String, Object>>read(first.body(), "$.items[0]"))
-                .containsOnlyKeys("pipelineId", "label").containsEntry("label", "Route R0721_PIPE_0");
+                .containsOnlyKeys("pipelineId", "label", "pipelineTypeCode", "productCode")
+                .containsEntry("label", "Route R0721_PIPE_0")
+                .containsEntry("pipelineTypeCode", "R06_PIPELINES").containsEntry("productCode", "P102_GAS");
+        assertMapPipelineClassifications(first, mapFixture);
         String cursor = JsonPath.read(first.body(), "$.nextAfterId");
         assertThat(cursor).isEqualTo(mapFixture.pipelineIds().get(49));
         var last = get(pipelines + "?afterId=" + cursor, observer);
@@ -970,14 +976,18 @@ class IdentityAuthorizationIT {
         assertThat(JsonPath.<List<String>>read(last.body(), "$.items[*].pipelineId"))
                 .containsExactlyElementsOf(mapFixture.pipelineIds().subList(50, mapFixture.pipelineIds().size()));
         assertThat(JsonPath.<Object>read(last.body(), "$.nextAfterId")).isNull();
+        assertMapPipelineClassifications(last, mapFixture);
+        assertThat(first.body() + last.body()).doesNotContain("P102_FOREIGN", "P102_INACTIVE", "P102_WITHHELD");
         var otherPage = get(pipelines, other);
         assertSharedMapPage(otherPage);
         assertThat(JsonPath.<List<String>>read(otherPage.body(), "$.items[*].pipelineId"))
                 .containsExactly(Long.toString(mapFixture.otherPipeline()));
+        assertMapPipelineClassifications(otherPage, mapFixture);
         var otherFacilities = get(facilities, other);
         assertSharedMapPage(otherFacilities);
         assertThat(JsonPath.<List<String>>read(otherFacilities.body(), "$.items[*].assetId"))
                 .containsExactly("facility:" + network.foreignFacility());
+        assertMapFacilityClassifications(otherFacilities, mapFixture);
         assertThat(get(pipelines + "/" + mapFixture.otherPipeline() + "/geometry", other).statusCode()).isEqualTo(200);
         for (String path : List.of(pipelines, facilities)) {
             var emptyPage = get(path, empty);
@@ -1022,8 +1032,10 @@ class IdentityAuthorizationIT {
                 .containsExactlyElementsOf(mapFixture.facilityIds().subList(0, 50));
         var markers = JsonPath.<List<Map<String, Object>>>read(firstFacilities.body(), "$.items");
         assertThat(markers).hasSize(50).allSatisfy(marker -> assertThat(marker)
-                .containsOnlyKeys("assetId", "label", "location"));
-        assertThat(markers.getFirst()).containsEntry("assetId", "facility:" + network.station());
+                .containsOnlyKeys("assetId", "label", "location", "facilityTypeCode", "productCodes"));
+        assertMapFacilityClassifications(firstFacilities, mapFixture);
+        assertThat(markers.getFirst()).containsEntry("assetId", "facility:" + network.station())
+                .containsEntry("productCodes", List.of("P102_CONDENSATE", "P102_OIL"));
         assertThat(JsonPath.<Map<String, Object>>read(firstFacilities.body(), "$.items[0].location"))
                 .containsOnlyKeys("latitudeDeg", "longitudeDeg");
         assertThat(markers.get(1)).containsEntry("label", "R06_MAP_UNLOCATED").containsEntry("location", null);
@@ -1034,9 +1046,10 @@ class IdentityAuthorizationIT {
         assertThat(JsonPath.<List<String>>read(lastFacilities.body(), "$.items[*].assetId"))
                 .containsExactlyElementsOf(mapFixture.facilityIds().subList(50, mapFixture.facilityIds().size()));
         assertThat(JsonPath.<Object>read(lastFacilities.body(), "$.nextAfterId")).isNull();
+        assertMapFacilityClassifications(lastFacilities, mapFixture);
         assertThat(firstFacilities.body() + lastFacilities.body()).doesNotContain(
                 "R06_MAP_TERMINAL", "R06_MAP_DANGLING", "R06_MAP_INVALID", "R06_FOREIGN_STATION",
-                "R06_RETIRED_STATION");
+                "R06_RETIRED_STATION", "P102_FOREIGN", "P102_WITHHELD", "P102_INACTIVE");
 
         new TransactionTemplate(transactions).executeWithoutResult(tx -> {
             var pipeline = entityManager.getReference(Pipeline.class, routes.pipelineIds().getLast());
@@ -1059,6 +1072,12 @@ class IdentityAuthorizationIT {
                 pipelines, facilities, pipelines + "/{pipelineId}/geometry");
         assertThat(JsonPath.<Map<String, Object>>read(openApi.body(), "$.components.schemas"))
                 .containsKeys("SharedMapPipelinePage", "SharedMapFacilityPage", "SharedMapGeometry");
+        assertThat(JsonPath.<Map<String, Object>>read(openApi.body(), "$.components.schemas.SharedMapPipeline.properties"))
+                .containsOnlyKeys("pipelineId", "label", "pipelineTypeCode", "productCode");
+        assertThat(JsonPath.<Map<String, Object>>read(openApi.body(), "$.components.schemas.SharedMapFacility.properties"))
+                .containsOnlyKeys("assetId", "label", "location", "facilityTypeCode", "productCodes");
+        assertThat(JsonPath.<Map<String, Object>>read(openApi.body(), "$.components.schemas.SharedMapGeometry.properties"))
+                .containsOnlyKeys("pipelineId", "horizontalReference", "segments");
         assertThat(post("/v1/auth/logout", "", observer).statusCode()).isEqualTo(204);
         assertProblem(get(pipelines, observer), 401, "AUTHENTICATION_REQUIRED");
     }
@@ -1122,9 +1141,79 @@ class IdentityAuthorizationIT {
             }
             var facilityIds = new ArrayList<>(network.pageIds());
             facilityIds.addAll(List.of(station.getId(), unlocated.getFacilityId(), originOnly.getFacilityId()));
+            // Classifications are recorded independently of network membership.
+            var gas = mapProduct("P102_GAS", true);
+            var oil = mapProduct("P102_OIL", true);
+            var condensate = mapProduct("P102_CONDENSATE", true);
+            var foreignProduct = mapProduct("P102_FOREIGN", true);
+            var withheld = mapProduct("P102_WITHHELD", true);
+            var inactive = mapProduct("P102_INACTIVE", false);
+            entityManager.flush();
+            for (var assignment : Map.of(selected.getId(), gas, sibling.getId(), oil,
+                    foreign.getId(), foreignProduct).entrySet()) {
+                entityManager.createNativeQuery("UPDATE T_30_01_06 SET F_07=:product WHERE F_00=:system")
+                        .setParameter("product", assignment.getValue().getId())
+                        .setParameter("system", assignment.getKey()).executeUpdate();
+            }
+            var alternateType = new PipelineType("P102_ALTERNATE", null, null, "Alternate pipeline", true);
+            entityManager.persist(alternateType);
+            var inactiveSystem = new PipelineSystem("P102_INACTIVE_SYSTEM", null, null, "Inactive product system",
+                    null, null, inactive.getId(), companies.first(), selected.getPipelineSystemType(), status);
+            var unresolvedSystem = new PipelineSystem("P102_UNRESOLVED_SYSTEM", null, null, "Unresolved product system",
+                    null, null, Long.MAX_VALUE, companies.first(), selected.getPipelineSystemType(), status);
+            entityManager.persist(inactiveSystem);
+            entityManager.persist(unresolvedSystem);
+            var missingSystem = entityManager.find(PipelineSystem.class, network.empty());
+            var terminalType = entityManager.find(Facility.class, terminal.getFacilityId()).getFacilityType();
+            var classifiedTerminal = networkFacility("P102_CONNECTED_TERMINAL", terminalType, station.getAssetStatus(),
+                    companies.first(), null);
+            facilityIds.add(classifiedTerminal.getId());
+            for (var system : List.of(missingSystem, inactiveSystem, unresolvedSystem)) {
+                pipelineIds.add(inventoryPipeline("P102_PIPE_" + system.getId(), system, alternateType, status,
+                        companies.first(), station, classifiedTerminal, null, null).getId());
+            }
+
+            entityManager.persist(new FacilityProduct(oil.getId(), station));
+            // More than one owner-query window and Reference ID batch, with a visible code after the boundary.
+            for (int index = 0; index < 250; index++) {
+                entityManager.persist(new FacilityProduct(mapProduct("P102_INACTIVE_" + index, false).getId(), station));
+            }
+            entityManager.persist(new FacilityProduct(condensate.getId(), station));
+            entityManager.persist(new FacilityProduct(inactive.getId(), classifiedTerminal));
+            entityManager.persist(new FacilityProduct(Long.MAX_VALUE, classifiedTerminal));
+            entityManager.persist(new FacilityProduct(gas.getId(),
+                    entityManager.find(Facility.class, network.pageIds().getLast())));
+            entityManager.persist(new FacilityProduct(foreignProduct.getId(), foreignStation));
+            entityManager.persist(new FacilityProduct(withheld.getId(),
+                    entityManager.find(Facility.class, terminal.getFacilityId())));
+            entityManager.persist(new FacilityProduct(withheld.getId(), retiredStation));
+            entityManager.flush();
+
+            var expectedPipelines = new HashMap<String, MapPipelineClassification>();
+            for (long id : pipelineIds) {
+                var pipeline = entityManager.find(Pipeline.class, id);
+                String productCode = routes.sibling() == id ? "P102_OIL"
+                        : pipeline.getPipelineSystem().getId().equals(selected.getId()) ? "P102_GAS" : null;
+                expectedPipelines.put(Long.toString(id), new MapPipelineClassification(pipeline.getName(),
+                        pipeline.getPipelineType().getCode(), productCode));
+            }
+            var foreignPipeline = entityManager.find(Pipeline.class, other);
+            expectedPipelines.put(Long.toString(other), new MapPipelineClassification(foreignPipeline.getName(),
+                    foreignPipeline.getPipelineType().getCode(), "P102_FOREIGN"));
+            var expectedFacilities = new HashMap<String, MapFacilityClassification>();
+            for (long id : facilityIds) {
+                var facility = entityManager.find(Facility.class, id);
+                List<String> codes = id == network.station() ? List.of("P102_CONDENSATE", "P102_OIL")
+                        : id == network.pageIds().getLast() ? List.of("P102_GAS") : List.of();
+                expectedFacilities.put("facility:" + id, new MapFacilityClassification(facility.getName(),
+                        facility.getFacilityType().getCode(), codes));
+            }
+            expectedFacilities.put("facility:" + network.foreignFacility(), new MapFacilityClassification(
+                    foreignStation.getName(), foreignStation.getFacilityType().getCode(), List.of("P102_FOREIGN")));
             return new CompanyMapFixture(pipelineIds.stream().sorted().map(String::valueOf).toList(),
                     facilityIds.stream().sorted().map(id -> "facility:" + id).toList(),
-                    other, wrongCompanySystem, unmappedPipeline);
+                    other, wrongCompanySystem, unmappedPipeline,
+                    Map.copyOf(expectedPipelines), Map.copyOf(expectedFacilities));
         });
     }
 
@@ -1136,8 +1225,39 @@ class IdentityAuthorizationIT {
         return node;
     }
 
+    private Product mapProduct(String code, boolean active) {
+        var product = new Product(code, null, null, code, null, null, null, null, null, active, null, null);
+        entityManager.persist(product);
+        return product;
+    }
+
+    private static void assertMapPipelineClassifications(HttpResponse<String> response, CompanyMapFixture fixture) {
+        for (var item : JsonPath.<List<Map<String, Object>>>read(response.body(), "$.items")) {
+            var expected = fixture.pipelineClassifications().get(item.get("pipelineId"));
+            assertThat(expected).isNotNull();
+            assertThat(item).containsOnlyKeys("pipelineId", "label", "pipelineTypeCode", "productCode")
+                    .containsEntry("label", expected.label()).containsEntry("pipelineTypeCode", expected.typeCode())
+                    .containsEntry("productCode", expected.productCode());
+        }
+    }
+
+    private static void assertMapFacilityClassifications(HttpResponse<String> response, CompanyMapFixture fixture) {
+        for (var item : JsonPath.<List<Map<String, Object>>>read(response.body(), "$.items")) {
+            var expected = fixture.facilityClassifications().get(item.get("assetId"));
+            assertThat(expected).isNotNull();
+            assertThat(item).containsOnlyKeys("assetId", "label", "location", "facilityTypeCode", "productCodes")
+                    .containsEntry("label", expected.label()).containsEntry("facilityTypeCode", expected.typeCode())
+                    .containsEntry("productCodes", expected.productCodes());
+        }
+    }
+
+    private record MapPipelineClassification(String label, String typeCode, String productCode) {}
+    private record MapFacilityClassification(String label, String typeCode, List<String> productCodes) {}
+
     private record CompanyMapFixture(List<String> pipelineIds, List<String> facilityIds,
-            long otherPipeline, long wrongCompanySystemPipeline, long unmappedPipeline) {}
+            long otherPipeline, long wrongCompanySystemPipeline, long unmappedPipeline,
+            Map<String, MapPipelineClassification> pipelineClassifications,
+            Map<String, MapFacilityClassification> facilityClassifications) {}
 
     private static void assertSharedMapPage(HttpResponse<String> response) {
         assertThat(response.statusCode()).isEqualTo(200);
