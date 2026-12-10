@@ -6245,3 +6245,7 @@ Publish with `docs(roadmap): review P1-04D facility and geographic map contracts
 ### P1-04D — Audit repository allowlist amendment — 2026-12-10
 
 **Status: IN PROGRESS (implementation scope amendment).** [API Build #283](https://github.com/CHOUABBIA-AMINE/HyFloAPI/actions/runs/48537111073) passed. At implementation entry, the existing AuditEvent and AuditFieldChange repositories had no write methods. The [bounded envelope amendment](API_Roadmap_Details.md#p1-04d--api-implementation-envelope-amendment-for-audit-repositories--2026-12-10) adds those two paths to the existing allowlist to support the approved transactional audit. Publish the documentation as `docs(roadmap): amend P1-04D API audit repository scope`. The original implementation and acceptance gates still apply after this documentation check.
+
+### P1-04D — First curator grant policy amendment — 2026-12-10
+
+**Status: IN PROGRESS (owner-approved Identity amendment).** The existing platform delegate must already possess every permission being granted. Because P1-04D leaves the curator permissions unassigned at setup, the owner selected the [one-time, audited first curator appointment](API_Roadmap_Details.md#p1-04d--api-implementation-envelope-amendment-for-the-first-curator-grant--2026-12-10) with unchanged setup defaults and ordinary delegation. Publish with `docs(roadmap): register P1-04D first curator grant policy`. After exact-SHA documentation CI passes, the next selection resumes the same API implementation under the amended allowlist.
