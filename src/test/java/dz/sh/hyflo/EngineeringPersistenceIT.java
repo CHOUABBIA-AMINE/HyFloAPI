@@ -17,6 +17,7 @@ import dz.sh.hyflo.modules.engineering.topology.domain.model.PipelineSupplier;
 import dz.sh.hyflo.modules.engineering.topology.domain.model.PipelineSystemFacility;
 import dz.sh.hyflo.modules.engineering.topology.domain.model.TopologyRevision;
 import dz.sh.hyflo.modules.engineering.assets.domain.model.FacilityType;
+import dz.sh.hyflo.modules.engineering.assets.domain.model.FacilityCategory;
 import dz.sh.hyflo.modules.engineering.assets.domain.model.EquipmentType;
 import dz.sh.hyflo.modules.engineering.assets.domain.model.AssetStatus;
 import dz.sh.hyflo.modules.engineering.assets.domain.model.Facility;
@@ -111,6 +112,7 @@ class EngineeringPersistenceIT {
         Map.entry(MaintenanceWorkOrder.class, "T_30_02_11"),
         Map.entry(FacilityProduct.class, "T_30_02_12"),
         Map.entry(FacilityParty.class, "T_30_02_13"),
+        Map.entry(FacilityCategory.class, "T_30_02_14"),
         Map.entry(PartyType.class, "T_30_03_01"),
         Map.entry(PartyStatus.class, "T_30_03_02"),
         Map.entry(PartyRole.class, "T_30_03_03"),

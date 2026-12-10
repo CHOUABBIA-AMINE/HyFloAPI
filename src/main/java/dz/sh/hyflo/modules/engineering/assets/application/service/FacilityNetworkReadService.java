@@ -40,10 +40,13 @@ public class FacilityNetworkReadService {
 
     private final FacilityRepository facilities;
     private final FacilityProductRepository facilityProducts;
+    private final FacilityClassificationService classifications;
 
-    public FacilityNetworkReadService(FacilityRepository facilities, FacilityProductRepository facilityProducts) {
+    public FacilityNetworkReadService(FacilityRepository facilities, FacilityProductRepository facilityProducts,
+            FacilityClassificationService classifications) {
         this.facilities = facilities;
         this.facilityProducts = facilityProducts;
+        this.classifications = classifications;
     }
 
     public List<FacilityItem> currentFacilities(List<Long> ids, Set<Long> owners, LocalDate date) {
@@ -57,6 +60,11 @@ public class FacilityNetworkReadService {
                 .map(row -> new FacilityItem(row.getId(), row.getCode(), row.getLabel(), row.getTypeCode(),
                         row.getLocationId()))
                 .toList();
+    }
+
+    /** Reads presentation metadata for the already eligible facilities on one shared map page. */
+    public Map<String, FacilityClassificationService.Classification> recordedClassifications(Set<String> typeCodes, String language) {
+        return classifications.classifications(typeCodes, language);
     }
 
     /** Reads product associations for the already authorized, returned company-map page only. */

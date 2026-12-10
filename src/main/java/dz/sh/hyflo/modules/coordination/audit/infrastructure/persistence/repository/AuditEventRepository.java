@@ -23,4 +23,6 @@ import dz.sh.hyflo.modules.coordination.audit.domain.model.AuditEvent;
 import org.springframework.data.repository.Repository;
 
 public interface AuditEventRepository extends Repository<AuditEvent, Long> {
+    AuditEvent save(AuditEvent event);
+    boolean existsBySourceModuleAndActionCode(String sourceModule, String actionCode);
 }

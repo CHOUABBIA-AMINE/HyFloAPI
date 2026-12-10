@@ -22,9 +22,6 @@ package dz.sh.hyflo.modules.engineering.assets.domain.model;
 import jakarta.persistence.*;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
-import java.math.BigDecimal;
-import java.time.Instant;
-import java.time.LocalDate;
 import java.util.Locale;
 import java.util.Set;
 import lombok.AccessLevel;
@@ -62,6 +59,21 @@ public class FacilityType {
     @Column(name = "F_05", nullable = false)
     private boolean active;
 
+    @Column(name = "F_06", nullable = false)
+    @org.hibernate.annotations.ColumnDefault("false")
+    private boolean station;
+
+    @Column(name = "F_07", length = 16)
+    private String markerKind;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "F_08", referencedColumnName = "F_00", foreignKey = @ForeignKey(name = "T_30_02_01_FK_01"))
+    private FacilityCategory facilityCategory;
+
+    @Version
+    @Column(name = "A_01", nullable = false)
+    private long version;
+
     public FacilityType(String code, String nameAr, String nameFr, String nameEn, boolean active) {
         if (code != null) {
             code = code.strip().toUpperCase(Locale.ROOT);
@@ -89,6 +101,18 @@ public class FacilityType {
         this.nameFr = nameFr;
         this.nameEn = nameEn;
         this.active = active;
+    }
+
+    public void classify(FacilityCategory category, boolean station, String markerKind) {
+        if (!active || (category != null && !category.isActive())
+                || (station && (category == null || !"TRANSPORT".equals(category.getCode())))
+                || (markerKind != null && (category == null
+                || !Set.of("compressor", "pump", "station", "terminal", "other").contains(markerKind)))) {
+            throw new IllegalArgumentException("Invalid facility type assignment");
+        }
+        this.facilityCategory = category;
+        this.station = station;
+        this.markerKind = markerKind;
     }
 
     public void retire() {

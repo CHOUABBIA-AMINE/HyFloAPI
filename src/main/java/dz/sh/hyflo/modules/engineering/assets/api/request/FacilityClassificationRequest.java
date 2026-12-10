@@ -1,0 +1,36 @@
+/**
+ *
+ * @Project     : HyFloAPI
+ * @Product     : HyFlo - Hydrocarbon Flow Management Platform
+ * @Author      : OpenAI Codex
+ * @Owner       : SONATRACH / TRC : Digitalization Initiative
+ *
+ * @Name        : FacilityClassificationRequest
+ * @CreatedOn   : 12-10-2026
+ * @UpdatedOn   : 12-10-2026
+ *
+ * @Type        : Class
+ * @Layer       : Request DTO
+ * @Module      : Modules / Engineering / Assets
+ * @Package     : dz.sh.hyflo.modules.engineering.assets.api.request
+ *
+ * @Description : Defines facility classification command DTOs.
+ */
+
+package dz.sh.hyflo.modules.engineering.assets.api.request;
+
+import com.fasterxml.jackson.annotation.JsonProperty;
+import io.swagger.v3.oas.annotations.media.Schema;
+
+public final class FacilityClassificationRequest {
+    private FacilityClassificationRequest() {}
+
+    public record CreateCategory(@JsonProperty(required = true) String code,
+            @Schema(nullable = true) String nameAr, @Schema(nullable = true) String nameFr,
+            @Schema(nullable = true) String nameEn) {}
+
+    public record Assignment(@JsonProperty(required = true) @Schema(nullable = true) String categoryId,
+            @JsonProperty(required = true) Boolean station,
+            @JsonProperty(required = true) @Schema(nullable = true) String markerKind,
+            @JsonProperty(required = true) String expectedVersion) {}
+}

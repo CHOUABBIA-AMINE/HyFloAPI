@@ -19,13 +19,16 @@
 
 package dz.sh.hyflo.modules.engineering.topology.api.response;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
 
 import dz.sh.hyflo.modules.engineering.topology.application.service.NetworkReadService;
+import dz.sh.hyflo.modules.foundation.reference.application.service.GeographicMapPointService;
 import dz.sh.hyflo.modules.foundation.identity.application.service.OperatingScopeQueryService;
+import io.swagger.v3.oas.annotations.media.ArraySchema;
 import io.swagger.v3.oas.annotations.media.Schema;
 
 import static io.swagger.v3.oas.annotations.media.Schema.RequiredMode.REQUIRED;
@@ -71,10 +74,31 @@ public final class NetworkReadResponse {
     public record SharedMapPoint(BigDecimal latitudeDeg, BigDecimal longitudeDeg) {}
     public record SharedMapSegment(List<SharedMapPoint> points) {}
     public record SharedMapGeometry(String pipelineId, String horizontalReference, List<SharedMapSegment> segments) {}
-    public record SharedMapFacility(String assetId, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String code,
-            String label, AssetLocation location,
-            String facilityTypeCode, List<String> productCodes) {}
-    public record SharedMapFacilityPage(List<SharedMapFacility> items, String nextAfterId) {}
+    public record FacilityCategoryLabel(@Schema(requiredMode = REQUIRED) String code, @Schema(requiredMode = REQUIRED) String label) {}
+    @JsonInclude(JsonInclude.Include.ALWAYS)
+    public record SharedMapFacility(String assetId, @Schema(requiredMode = REQUIRED) String code,
+            String label, AssetLocation location, String facilityTypeCode, List<String> productCodes,
+            @Schema(requiredMode = REQUIRED) String facilityTypeLabel,
+            @Schema(requiredMode = REQUIRED, nullable = true) FacilityCategoryLabel facilityCategory,
+            @Schema(requiredMode = REQUIRED) boolean station, @Schema(requiredMode = REQUIRED) String markerKind) {}
+    public record SharedMapFacilityPage(@ArraySchema(maxItems = 50, arraySchema = @Schema(requiredMode = REQUIRED))
+            List<SharedMapFacility> items, @Schema(nullable = true) String nextAfterId) {}
+    public record MapPlaceLocation(@Schema(requiredMode = REQUIRED) double latitudeDeg,
+            @Schema(requiredMode = REQUIRED) double longitudeDeg) {}
+    public record SharedMapPlace(@Schema(requiredMode = REQUIRED) String pointId,
+            @Schema(requiredMode = REQUIRED, allowableValues = {"CITY", "INTEREST_ZONE"}) String kind,
+            @Schema(requiredMode = REQUIRED) String label, @Schema(requiredMode = REQUIRED) MapPlaceLocation location,
+            @Schema(requiredMode = REQUIRED, minimum = "0", maximum = "100") int priority) {}
+    @JsonInclude(JsonInclude.Include.ALWAYS)
+    public record SharedMapPlaces(@ArraySchema(maxItems = 50, arraySchema = @Schema(requiredMode = REQUIRED))
+            List<SharedMapPlace> items,
+            @Schema(nullable = true) String nextAfterId) {}
+
+    public static SharedMapPlaces sharedMapPlaces(GeographicMapPointService.PublishedPage result) {
+        return new SharedMapPlaces(result.items().stream().map(point -> new SharedMapPlace(point.pointId(),
+                point.kind(), point.label(), new MapPlaceLocation(point.location().latitudeDeg(),
+                point.location().longitudeDeg()), point.priority())).toList(), result.nextAfterId());
+    }
 
     public static SharedMapPipelinePage sharedMapPipelines(NetworkReadService.SharedMapPipelinePage result) {
         return new SharedMapPipelinePage(result.items().stream()
@@ -92,9 +116,13 @@ public final class NetworkReadResponse {
     public static SharedMapFacilityPage sharedMapFacilities(NetworkReadService.SharedMapFacilityPage result) {
         return new SharedMapFacilityPage(result.items().stream().map(item -> {
             var location = item.location();
+            var classification = item.classification();
+            var category = classification.category();
             return new SharedMapFacility(assetId(item.facility().id()), item.facility().code(), item.facility().label(),
                     location == null ? null : new AssetLocation(location.latitudeDeg(), location.longitudeDeg()),
-                    item.facility().facilityTypeCode(), item.productCodes());
+                    item.facility().facilityTypeCode(), item.productCodes(), classification.typeLabel(),
+                    category == null ? null : new FacilityCategoryLabel(category.code(), category.label()),
+                    classification.station(), classification.markerKind());
         }).toList(), result.nextAfterId() == null ? null : Long.toString(result.nextAfterId()));
     }
 

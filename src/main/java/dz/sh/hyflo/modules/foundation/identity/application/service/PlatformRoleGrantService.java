@@ -23,6 +23,8 @@ import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Set;
+import java.util.stream.Collectors;
+import dz.sh.hyflo.modules.coordination.audit.application.service.MapConfigurationAuditService;
 import dz.sh.hyflo.modules.foundation.identity.domain.model.LocalCredential;
 import dz.sh.hyflo.modules.foundation.identity.domain.model.UserType;
 import dz.sh.hyflo.modules.foundation.identity.infrastructure.persistence.repository.*;
@@ -47,15 +49,18 @@ public class PlatformRoleGrantService {
     private final RoleRepository roles;
     private final RolePermissionRepository links;
     private final LocalCredentialRepository credentials;
+    private final MapConfigurationAuditService mapAudit;
 
     public PlatformRoleGrantService(PlatformRoleGrantRepository grants, PlatformAuthorizationService authorization,
-            UserRepository users, RoleRepository roles, RolePermissionRepository links, LocalCredentialRepository credentials) {
+            UserRepository users, RoleRepository roles, RolePermissionRepository links,
+            LocalCredentialRepository credentials, MapConfigurationAuditService mapAudit) {
         this.grants = grants;
         this.authorization = authorization;
         this.users = users;
         this.roles = roles;
         this.links = links;
         this.credentials = credentials;
+        this.mapAudit = mapAudit;
     }
 
     @Transactional(propagation = Propagation.MANDATORY)
@@ -96,6 +101,48 @@ public class PlatformRoleGrantService {
         requireContinuity(now, null);
         actor = authorization.requireCatalogWrite(principal, PlatformAuthorizationService.GRANT_ASSIGN);
         return projection(grants.save(new PlatformRoleGrant(target, role, now, null, reason, correlation, actor)));
+    }
+
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    public Grant initializeMapCurator(CurrentIdentity principal, long userId, long roleId, String reason, String correlation) {
+        User actor = requireFirstAppointmentAuthority(principal);
+        validate(userId, roleId, reason);
+        if (actor.getId() == userId) throw denied();
+        if (mapAudit.firstAppointmentRecorded()) throw new GrantRejected();
+
+        User target = lockTarget(userId);
+        if (!eligible(target)) throw new GrantRejected();
+        Role role = roles.findForUpdate(roleId).orElseThrow(PlatformRoleGrantService::denied);
+        if (!role.isEnabled() || !role.isPlatformRole()) throw new GrantRejected();
+
+        var bundle = links.findForRolesForWrite(Set.of(roleId));
+        var required = PlatformAuthorizationService.curatorPermissions();
+        if (bundle.size() != required.size()
+                || bundle.stream().anyMatch(link -> !link.getPermission().isPlatformPermission()
+                        || !EffectiveAuthorizationService.validPermission(link.getPermission())
+                        || !CapabilityManifest.supports(link.getPermission()))
+                || !bundle.stream().map(link -> link.getPermission().getCode()).collect(Collectors.toSet()).equals(required)) {
+            throw new GrantRejected();
+        }
+        if (grants.countByUserId(userId) >= 1000 || grants.countNonEndedForRole(roleId, now()) != 0) {
+            throw new GrantRejected();
+        }
+
+        actor = requireFirstAppointmentAuthority(principal);
+        var grant = grants.save(new PlatformRoleGrant(target, role, now(), null, reason, correlation, actor));
+        mapAudit.recordFirstAppointment(actor.getId(), actor.getUsername(), grant.getId(), userId, roleId, reason, correlation);
+        return projection(grant);
+    }
+
+    private User requireFirstAppointmentAuthority(CurrentIdentity principal) {
+        authorization.requireCatalogWrite(principal, PlatformAuthorizationService.CAPABILITY_RECONCILE);
+        User actor = authorization.requireCatalogWrite(principal, PlatformAuthorizationService.GRANT_ASSIGN);
+        if (!hasSupportedCredential(actor.getId())
+                || !authorization.durablePermissions(actor.getId(), now(), null)
+                        .containsAll(PlatformAuthorizationService.implementedPermissions())) {
+            throw denied();
+        }
+        return actor;
     }
 
     @Transactional(isolation = Isolation.READ_COMMITTED)

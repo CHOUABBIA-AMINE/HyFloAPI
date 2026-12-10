@@ -132,7 +132,7 @@ class HyFloApiIT {
                 .map(entity -> entity.getJavaType())
                 .filter(type -> type.getPackageName().startsWith("dz.sh.hyflo.modules.foundation."))
                 .toList();
-        assertThat(entities).hasSize(48);
+        assertThat(entities).hasSize(49);
         for (var entity : entities) {
             var expectedInterface = entity.getPackageName().replace(".domain.model", ".infrastructure.persistence.repository")
                     + "." + entity.getSimpleName() + "Repository";
@@ -154,7 +154,7 @@ class HyFloApiIT {
                 .map(entity -> entity.getJavaType())
                 .filter(type -> type.getPackageName().startsWith("dz.sh.hyflo.modules.foundation."))
                 .toList();
-        assertThat(entities).hasSize(48);
+        assertThat(entities).hasSize(49);
         for (var entity : entities) {
             var expectedService = entity.getPackageName().replace(".domain.model", ".application.service")
                     + "." + entity.getSimpleName() + "Service";
@@ -164,7 +164,7 @@ class HyFloApiIT {
                 var repositoryType = repositories.getRepositoryInformationFor(entity).orElseThrow().getRepositoryInterface();
                 assertThat(serviceType.getDeclaredConstructors()).hasSize(1);
                 if (entity.getSimpleName().equals("PlatformRoleGrant")) {
-                    assertThat(serviceType.getDeclaredConstructors()[0].getParameterTypes()).hasSize(6)
+                    assertThat(serviceType.getDeclaredConstructors()[0].getParameterTypes()).hasSize(7)
                             .contains(repositoryType);
                 } else if (entity.getSimpleName().equals("Group")) {
                     assertThat(serviceType.getDeclaredConstructors()[0].getParameterTypes()).hasSize(3).contains(repositoryType);
@@ -172,6 +172,8 @@ class HyFloApiIT {
                     assertThat(serviceType.getDeclaredConstructors()[0].getParameterTypes()).hasSize(6).contains(repositoryType);
                 } else if (entity.getSimpleName().equals("GroupRoleGrant")) {
                     assertThat(serviceType.getDeclaredConstructors()[0].getParameterTypes()).hasSize(9).contains(repositoryType);
+                } else if (entity.getSimpleName().equals("GeographicMapPoint")) {
+                    assertThat(serviceType.getDeclaredConstructors()[0].getParameterTypes()).hasSize(5).contains(repositoryType);
                 } else {
                     assertThat(serviceType.getDeclaredConstructors()[0].getParameterTypes()).containsExactly(repositoryType);
                 }
@@ -192,13 +194,17 @@ class HyFloApiIT {
                             .containsExactlyInAnyOrder("record", "recordPermissionChange", "recordLifecycle");
                 } else if (entity.getSimpleName().equals("PlatformRoleGrant")) {
                     assertThat(declaredBusinessMethods.stream().filter(method -> java.lang.reflect.Modifier.isPublic(method.getModifiers())).toList())
-                            .extracting(java.lang.reflect.Method::getName).containsExactlyInAnyOrder("provision", "list", "assign", "revoke");
+                            .extracting(java.lang.reflect.Method::getName).containsExactlyInAnyOrder("provision", "list", "assign", "initializeMapCurator", "revoke");
                 } else if (entity.getSimpleName().equals("Group")) {
                     assertThat(declaredBusinessMethods.stream().filter(method -> java.lang.reflect.Modifier.isPublic(method.getModifiers())).toList())
                             .extracting(java.lang.reflect.Method::getName).containsExactlyInAnyOrder("list", "read", "create", "rename", "retire");
                 } else if (entity.getSimpleName().equals("GroupMembership") || entity.getSimpleName().equals("GroupRoleGrant")) {
                     assertThat(declaredBusinessMethods.stream().filter(method -> java.lang.reflect.Modifier.isPublic(method.getModifiers())).toList())
                             .extracting(java.lang.reflect.Method::getName).containsExactlyInAnyOrder("list", "assign", "revoke");
+                } else if (entity.getSimpleName().equals("GeographicMapPoint")) {
+                    assertThat(declaredBusinessMethods.stream().filter(method -> java.lang.reflect.Modifier.isPublic(method.getModifiers())).toList())
+                            .extracting(java.lang.reflect.Method::getName).containsExactlyInAnyOrder(
+                                    "list", "published", "create", "amend", "publish", "withdraw");
                 } else if (serviceType == LocationService.class) {
                     assertThat(declaredBusinessMethods.stream()
                             .filter(method -> java.lang.reflect.Modifier.isPublic(method.getModifiers())).toList())
@@ -798,6 +804,10 @@ class HyFloApiIT {
         assertTableConstraints("T_10_03_08", "T_10_03_08_UK_01");
         assertForeignKey("T_10_03_03", "F_07", "T_10_03_08", "T_10_03_03_FK_01", false);
         assertForeignKey("T_10_03_12", "F_09", "T_10_03_08", "T_10_03_12_FK_01", true);
+        assertTableColumns("T_10_03_14", "F_00", "F_01", "F_02", "F_03", "F_04", "F_05", "F_06", "A_01");
+        assertTableConstraints("T_10_03_14", "T_10_03_14_UK_01", "T_10_03_14_UK_02", "T_10_03_14_FK_01", "T_10_03_14_FK_02");
+        assertForeignKey("T_10_03_14", "F_05", "T_10_03_07", "T_10_03_14_FK_01", false);
+        assertForeignKey("T_10_03_14", "F_06", "T_10_03_06", "T_10_03_14_FK_02", true);
         assertTableConstraints("T_10_03_07", "T_10_03_07_FK_01");
         assertForeignKey("T_10_03_07", "F_07", "T_10_03_06", "T_10_03_07_FK_01", true);
         assertTableConstraints("T_10_03_01", "T_10_03_01_UK_01");

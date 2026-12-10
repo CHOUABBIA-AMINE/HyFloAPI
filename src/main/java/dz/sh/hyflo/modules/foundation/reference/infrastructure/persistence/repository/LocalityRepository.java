@@ -20,7 +20,19 @@
 package dz.sh.hyflo.modules.foundation.reference.infrastructure.persistence.repository;
 
 import dz.sh.hyflo.modules.foundation.reference.domain.model.Locality;
+import jakarta.persistence.LockModeType;
+import java.util.Optional;
+import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.Repository;
 
 public interface LocalityRepository extends Repository<Locality, Long> {
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("""
+            select l from Locality l
+            join fetch l.district d join fetch d.state s join fetch s.country c
+            where l.id = :id and l.active = true and d.active = true and s.active = true
+              and c.active = true and c.code = 'DZA'
+            """)
+    Optional<Locality> findEligibleForPublication(long id);
 }

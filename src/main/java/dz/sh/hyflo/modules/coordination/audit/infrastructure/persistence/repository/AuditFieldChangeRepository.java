@@ -20,7 +20,9 @@
 package dz.sh.hyflo.modules.coordination.audit.infrastructure.persistence.repository;
 
 import dz.sh.hyflo.modules.coordination.audit.domain.model.AuditFieldChange;
+import java.util.List;
 import org.springframework.data.repository.Repository;
 
 public interface AuditFieldChangeRepository extends Repository<AuditFieldChange, Long> {
+    List<AuditFieldChange> saveAll(Iterable<AuditFieldChange> changes);
 }

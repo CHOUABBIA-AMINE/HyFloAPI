@@ -20,7 +20,23 @@
 package dz.sh.hyflo.modules.engineering.assets.infrastructure.persistence.repository;
 
 import dz.sh.hyflo.modules.engineering.assets.domain.model.FacilityType;
+import jakarta.persistence.LockModeType;
+import java.util.Collection;
+import java.util.List;
+import java.util.Optional;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.Repository;
 
 public interface FacilityTypeRepository extends Repository<FacilityType, Long> {
+    @Query("select t from FacilityType t left join fetch t.facilityCategory where t.id > :afterId order by t.id")
+    List<FacilityType> findClassificationPage(long afterId, Pageable page);
+
+    @Query("select t from FacilityType t left join fetch t.facilityCategory where t.code in :codes")
+    List<FacilityType> findClassifications(Collection<String> codes);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select t from FacilityType t where t.id = :id")
+    Optional<FacilityType> findForClassification(long id);
 }

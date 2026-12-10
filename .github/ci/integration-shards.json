@@ -104,6 +104,10 @@
       "readsAuthorizedCompanyNetworkWithDistinctSystemMembership",
       "readsScopedNetworkGraphAndFacilityDetails",
       "readsRecordedCompanyMapWithoutGrantingDetailAccess",
+      "configuresFacilityClassificationAndReadsConnectedMapFacilities",
+      "publishesCuratedGeographicPointsThroughDedicatedLocations",
+      "checksLiveMapConfigurationAuthorityBeforeLookup",
+      "serializesMapConfigurationAndRollsBackWhenAuditFails",
       "readsScopedConnectedFacilitySchematics",
       "readsScopedPipelineGeometryAndElevation"
     ],

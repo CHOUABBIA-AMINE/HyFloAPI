@@ -382,6 +382,7 @@ The 34 C3 models and two Reference prerequisites use generated Long identifiers,
 | T_10_03_10 | Alloy | code, nameAr?, nameFr?, nameEn?, descriptionAr?, descriptionFr?, descriptionEn?, active | code |
 | T_10_03_11 | OperationType | code, nameAr?, nameFr?, nameEn?, descriptionAr?, descriptionFr?, descriptionEn?, active | code |
 | T_10_03_12 | MeasurementMetric | code, nameAr?, nameFr?, nameEn?, descriptionAr?, descriptionFr?, descriptionEn?, active, measurementDomain? | code |
+| T_10_03_14 | GeographicMapPoint | kind, state, priority, sourceReference, location, locality? | location and published city locality independently |
 
 #### engineering/topology
 
@@ -410,7 +411,7 @@ TopologyNode identifies a graph point and may link to a Facility for site attrib
 
 | Table | Entity | Ordered fields after F_00 | Unique keys |
 |---|---|---|---|
-| T_30_02_01 | FacilityType | code, nameAr?, nameFr?, nameEn?, active | code |
+| T_30_02_01 | FacilityType | code, nameAr?, nameFr?, nameEn?, active, station, markerKind?, facilityCategory? | code |
 | T_30_02_02 | EquipmentType | code, nameAr?, nameFr?, nameEn?, active | code |
 | T_30_02_03 | AssetStatus | code, nameAr?, nameFr?, nameEn?, active | code |
 | T_30_02_04 | Facility | code, name, nominalCapacity?, installationDate?, commissioningDate?, decommissioningDate?, retirementDate?, locationId?, ownerOrganizationUnitId, managerOrganizationUnitId?, supplierPartyId?, facilityType, assetStatus, parentFacility? | code |
@@ -423,6 +424,7 @@ TopologyNode identifies a graph point and may link to a Facility for site attrib
 | T_30_02_11 | MaintenanceWorkOrder | code, description, plannedAt?, startedAt?, completedAt?, statusCode, assignedOrganizationUnitId?, assignedActorId?, workflowInstanceId?, equipment | code |
 | T_30_02_12 | FacilityProduct | productId, facility | facility+productId |
 | T_30_02_13 | FacilityParty | partyId, partyRoleId, facility | facility+partyId+partyRoleId |
+| T_30_02_14 | FacilityCategory | code, nameAr?, nameFr?, nameEn?, active | code |
 
 Facility.nominalCapacity is optional nominal volumetric throughput in m³/h (`CUBIC_METRE_PER_HOUR`). Facility keeps a required owner and can identify a managing organization unit independently. The revised node, connection and Facility mappings require a fresh development schema.
 
@@ -702,3 +704,10 @@ Documents verifies an exact version, company, target and retained file content b
 Incident reads the impact's pinned document version and checks its incident, assessment timestamp and affected-target context. The original loss text and reported uncertainty are available even when the source lacks a usable measurement basis. Numeric comparison requires matching persisted loss and unit, a resolved historical Reference metric/unit pair, and equal measurement bases and applicable reference conditions. The domain model continues to pair qualified loss with its unit.
 
 Risk verifies the selected assessment cells, effective and approved matrix versions, retained definitions and predecessor path. Direct comparability requires the same verified matrix version. Each assessment retains its own method, ranks, rating, subject and predecessor evidence. All three services join the caller's transaction and check current company permission. The selected scope is internal and read-only. Retained bytes come from the caller and are verified against persisted metadata.
+
+
+### P1-04D map classifications and public geographic points
+
+Assets adds FacilityCategory T_30_02_14 with immutable code F_01 (T_30_02_14_UK_01), localized names F_02–F_04 and active F_05. FacilityType appends station F_06 (default false), markerKind F_07, nullable category F_08 (T_30_02_01_FK_01 to T_30_02_14.F_00) and optimistic version A_01. F_00–F_05 retain their existing meanings. No classification rows are seeded.
+
+Reference allocates T_10_03_14 to GeographicMapPoint. T_10_03_13 remains reserved for LocationHorizontalProvenance. F_01 kind is immutable, F_02 state, F_03 priority and F_04 public-source reference. F_05 is the immutable dedicated Location association (T_10_03_14_UK_01 and T_10_03_14_FK_01 to T_10_03_07.F_00). F_06 is the nullable published CITY locality reservation (T_10_03_14_UK_02 and T_10_03_14_FK_02 to T_10_03_06.F_00). A_01 guards competing updates including Location-only amendments. Withdrawal clears F_06 and retains the point, reference location and history. The Location table and both Audit tables retain their existing layouts.

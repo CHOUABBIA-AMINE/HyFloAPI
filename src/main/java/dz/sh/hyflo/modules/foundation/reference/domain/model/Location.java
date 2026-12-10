@@ -78,6 +78,15 @@ public class Location {
 
     public Location(String nameAr, String nameFr, String nameEn,
             Double latitude, Double longitude, Double elevation, Locality locality) {
+        if (elevation != null && !Double.isFinite(elevation)) {
+            throw new IllegalArgumentException("Elevation must be finite when supplied");
+        }
+        updatePublicMapCoordinates(nameAr, nameFr, nameEn, latitude, longitude);
+        this.elevation = elevation;
+        this.locality = locality;
+    }
+
+    void updatePublicMapCoordinates(String nameAr, String nameFr, String nameEn, Double latitude, Double longitude) {
         if (Stream.of(nameAr, nameFr, nameEn).noneMatch(value -> value != null && !value.isBlank())) {
             throw new IllegalArgumentException("At least one localized name is required");
         }
@@ -90,15 +99,10 @@ public class Location {
         if (longitude == null || !Double.isFinite(longitude) || longitude < -180.0 || longitude > 180.0) {
             throw new IllegalArgumentException("Longitude must be finite and between -180 and 180 degrees");
         }
-        if (elevation != null && !Double.isFinite(elevation)) {
-            throw new IllegalArgumentException("Elevation must be finite when supplied");
-        }
         this.nameAr = nameAr;
         this.nameFr = nameFr;
         this.nameEn = nameEn;
         this.latitude = latitude;
         this.longitude = longitude;
-        this.elevation = elevation;
-        this.locality = locality;
     }
 }

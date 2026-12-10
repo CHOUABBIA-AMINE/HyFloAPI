@@ -64,7 +64,11 @@ import dz.sh.hyflo.modules.foundation.organization.domain.model.PositionStatus;
 import dz.sh.hyflo.modules.foundation.organization.domain.model.OrganizationUnit;
 import dz.sh.hyflo.modules.foundation.organization.domain.model.OrganizationUnitStatus;
 import dz.sh.hyflo.modules.foundation.organization.domain.model.OrganizationUnitType;
+import dz.sh.hyflo.modules.foundation.reference.domain.model.Country;
+import dz.sh.hyflo.modules.foundation.reference.domain.model.District;
+import dz.sh.hyflo.modules.foundation.reference.domain.model.Locality;
 import dz.sh.hyflo.modules.foundation.reference.domain.model.Location;
+import dz.sh.hyflo.modules.foundation.reference.domain.model.State;
 import dz.sh.hyflo.modules.foundation.reference.domain.model.Product;
 import dz.sh.hyflo.modules.engineering.assets.domain.model.AssetStatus;
 import dz.sh.hyflo.modules.engineering.assets.domain.model.Facility;
@@ -1152,7 +1156,8 @@ class IdentityAuthorizationIT {
                 .containsExactlyElementsOf(mapFixture.facilityIds().subList(0, 50));
         var markers = JsonPath.<List<Map<String, Object>>>read(firstFacilities.body(), "$.items");
         assertThat(markers).hasSize(50).allSatisfy(marker -> assertThat(marker)
-                .containsOnlyKeys("assetId", "code", "label", "location", "facilityTypeCode", "productCodes"));
+                .containsOnlyKeys("assetId", "code", "label", "location", "facilityTypeCode", "productCodes",
+                        "facilityTypeLabel", "facilityCategory", "station", "markerKind"));
         assertMapFacilityClassifications(firstFacilities, mapFixture);
         assertThat(markers.getFirst()).containsEntry("assetId", "facility:" + network.station())
                 .containsEntry("productCodes", List.of("P102_CONDENSATE", "P102_OIL"));
@@ -1199,7 +1204,8 @@ class IdentityAuthorizationIT {
         assertThat(JsonPath.<Map<String, Object>>read(openApi.body(), "$.components.schemas.SharedMapPipeline.properties"))
                 .containsOnlyKeys("pipelineId", "code", "label", "pipelineTypeCode", "productCode", "operationalStatusCode");
         assertThat(JsonPath.<Map<String, Object>>read(openApi.body(), "$.components.schemas.SharedMapFacility.properties"))
-                .containsOnlyKeys("assetId", "code", "label", "location", "facilityTypeCode", "productCodes");
+                .containsOnlyKeys("assetId", "code", "label", "location", "facilityTypeCode", "productCodes",
+                        "facilityTypeLabel", "facilityCategory", "station", "markerKind");
         for (String itemSchema : List.of("SharedMapPipeline", "SharedMapFacility")) {
             String schemaPath = "$.components.schemas." + itemSchema;
             assertThat(JsonPath.<String>read(openApi.body(), schemaPath + ".properties.code.type")).isEqualTo("string");
@@ -1401,6 +1407,433 @@ class IdentityAuthorizationIT {
         return product;
     }
 
+    private static final String MAP_CATEGORIES = "/v1/platform/facility-classification/categories";
+    private static final String MAP_TYPES = "/v1/platform/facility-classification/types";
+    private static final String ADMIN_PLACES = "/v1/platform/map-places";
+    private static final String SHARED_PLACES = "/v1/network/map/places";
+    private static final String SHARED_FACILITIES = "/v1/network/map/facilities";
+    private static final List<String> MAP_CURATOR_PERMISSIONS = List.of("platform-facility-classification.read",
+            "platform-facility-classification.configure", "platform-map-place.read", "platform-map-place.configure");
+
+    @Test
+    void configuresFacilityClassificationAndReadsConnectedMapFacilities() throws Exception {
+        var fixture = mapCuratorFixture();
+        createAccount(fixture.companies().second(), "foreign-map");
+        var network = createNetworkFixture(fixture.companies(), fixture.administrator(), fixture.curator(), true);
+        var routes = createRouteFixture(fixture.companies().first(), network);
+        var map = connectCompanyMapFixtures(fixture.companies(), network, routes);
+        var production = createCategory(fixture.token(), " production ", "Production publique", "Production");
+        var transport = createCategory(fixture.token(), "TRANSPORT", "Transport public", "Transport");
+        var transformation = createCategory(fixture.token(), "TRANSFORMATION", null, "Transformation");
+        assertProblem(post(MAP_CATEGORIES, categoryBody("TRANSPORT", null, "Duplicate"), fixture.token()),
+                409, "CONFIGURATION_CONFLICT");
+        assertThat(JsonPath.<List<String>>read(get(MAP_CATEGORIES, fixture.token()).body(), "$.items[*].code"))
+                .containsExactly("PRODUCTION", "TRANSPORT", "TRANSFORMATION");
+
+        var ids = map.facilityIds().subList(0, 7);
+        var kinds = List.of("compressor", "pump", "station", "terminal", "other", "other", "other");
+        var typeIds = new TransactionTemplate(transactions).execute(tx -> {
+            var result = new ArrayList<Long>();
+            for (int i = 0; i < ids.size(); i++) {
+                var type = new FacilityType("D_MAP_" + i, null, i == 0 ? "Compression" : null, "Map type " + i, true);
+                entityManager.persist(type);
+                result.add(type.getId());
+            }
+            return result;
+        });
+        for (int i = 0; i < ids.size(); i++) {
+            jdbc.update("UPDATE T_30_02_04 SET F_12=? WHERE F_00=?", typeIds.get(i), Long.parseLong(ids.get(i).substring(9)));
+        }
+        for (int i = 0; i < 6; i++) {
+            String selected = i == 4 ? production : i == 5 ? transformation : transport;
+            assertConfigured(putConfiguration(typeAssignment(typeIds.get(i)), assignment(selected, i < 3, kinds.get(i), "0"),
+                    fixture.token()), 204);
+        }
+        assertProblem(putConfiguration(typeAssignment(typeIds.get(6)), assignment(production, true, "compressor", "0"),
+                fixture.token()), 400, "INVALID_REQUEST");
+        assertProblem(putConfiguration(typeAssignment(typeIds.get(6)), "{\"station\":false,\"expectedVersion\":\"0\"}",
+                fixture.token()), 400, "INVALID_REQUEST");
+
+        var first = get(SHARED_FACILITIES + "?language=fr", fixture.token());
+        assertSharedMapPage(first);
+        var markers = JsonPath.<List<Map<String, Object>>>read(first.body(), "$.items");
+        assertThat(markers).hasSize(50);
+        for (int i = 0; i < ids.size(); i++) {
+            var item = markers.get(i);
+            assertThat(item).containsEntry("assetId", ids.get(i)).containsEntry("station", i < 3)
+                    .containsEntry("markerKind", kinds.get(i));
+            if (i < 6) {
+                String code = i == 4 ? "PRODUCTION" : i == 5 ? "TRANSFORMATION" : "TRANSPORT";
+                String label = i == 4 ? "Production publique" : i == 5 ? "Transformation" : "Transport public";
+                assertThat(item).containsEntry("facilityCategory", Map.of("code", code, "label", label));
+            } else {
+                assertThat(item).containsEntry("facilityCategory", null);
+            }
+        }
+        assertThat(markers.getFirst()).containsEntry("facilityTypeLabel", "Compression")
+                .containsEntry("productCodes", List.of("P102_CONDENSATE", "P102_OIL"));
+        assertThat(first.body()).doesNotContain("R06_MAP_TERMINAL", "R06_MAP_DANGLING", "R06_FOREIGN_STATION", "R06_RETIRED_STATION");
+        String next = JsonPath.read(first.body(), "$.nextAfterId");
+        assertThat(JsonPath.<List<String>>read(get(SHARED_FACILITIES + "?afterId=" + next, fixture.token()).body(), "$.items[*].assetId"))
+                .containsExactlyElementsOf(map.facilityIds().subList(50, map.facilityIds().size()));
+        assertThat(JsonPath.<List<String>>read(get(SHARED_FACILITIES, login("foreign-map")).body(), "$.items[*].assetId"))
+                .containsExactly("facility:" + network.foreignFacility());
+        assertNetworkDenied(get("/v1/workspace/network/assets/" + ids.getFirst(), fixture.token()));
+
+        assertConfigured(putConfiguration(typeAssignment(typeIds.get(4)), assignment(transport, false, "other", "1"),
+                fixture.token()), 204);
+        assertConfigured(putConfiguration(typeAssignment(typeIds.get(4)), assignment(null, false, null, "2"), fixture.token()), 204);
+        jdbc.update("UPDATE T_30_02_01 SET F_05=FALSE WHERE F_00=?", typeIds.get(3));
+        var updated = JsonPath.<List<Map<String, Object>>>read(get(SHARED_FACILITIES + "?language=ar", fixture.token()).body(), "$.items");
+        assertThat(updated.get(3)).containsEntry("facilityCategory", null).containsEntry("facilityTypeLabel", "Map type 3");
+        assertThat(updated.get(4)).containsEntry("facilityCategory", null).containsEntry("markerKind", "other");
+        assertProblem(get(SHARED_FACILITIES + "?language=de", fixture.token()), 400, "INVALID_REQUEST");
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM T_20_02_01 WHERE F_02='facility-type.unclassify' AND F_10=?",
+                Long.class, fixture.curator())).isEqualTo(1L);
+
+        var api = get("/api-docs", fixture.token());
+        assertThat(JsonPath.<Map<String, Object>>read(api.body(), "$.paths")).containsKeys(MAP_CATEGORIES, MAP_TYPES,
+                MAP_TYPES + "/{typeId}/assignment", SHARED_FACILITIES);
+        assertThat(JsonPath.<List<String>>read(api.body(), "$.components.schemas.SharedMapFacility.required"))
+                .contains("facilityTypeLabel", "facilityCategory", "station", "markerKind");
+    }
+
+    @Test
+    void publishesCuratedGeographicPointsThroughDedicatedLocations() throws Exception {
+        var fixture = mapCuratorFixture();
+        long locality = mapLocality();
+        String token = fixture.token();
+        assertProblem(get(SHARED_PLACES, null), 401, "AUTHENTICATION_REQUIRED");
+        assertProblem(get(SHARED_PLACES + "?afterId=0", token), 400, "INVALID_REQUEST");
+        assertProblem(get(SHARED_PLACES + "?language=DE", token), 400, "INVALID_REQUEST");
+        assertProblem(post(ADMIN_PLACES, placeBody("CITY", "Coordinates", null, "90.1"), token), 400, "INVALID_REQUEST");
+        assertProblem(post(ADMIN_PLACES, placeBody("CITY", "Coordinates", locality, "90.1"), token), 400, "INVALID_REQUEST");
+
+        var city = createPlace(token, "CITY", "City fallback", locality);
+        var zone = createPlace(token, "INTEREST_ZONE", "Public Zone", null);
+        assertThat(JsonPath.<List<Object>>read(get(SHARED_PLACES, token).body(), "$.items")).isEmpty();
+        assertConfigured(post(ADMIN_PLACES + "/" + city + "/publish", version("0"), token), 204);
+        assertConfigured(post(ADMIN_PLACES + "/" + zone + "/publish", version("0"), token), 204);
+        var page = get(SHARED_PLACES + "?language=fr", token);
+        assertSharedMapPage(page);
+        assertThat(JsonPath.<Map<String, Object>>read(page.body(), "$.items[0]"))
+                .containsOnlyKeys("pointId", "kind", "label", "location", "priority")
+                .containsEntry("pointId", city).containsEntry("label", "Ville synthétique").containsEntry("kind", "CITY");
+        assertThat(JsonPath.<List<String>>read(page.body(), "$.items[*].label")).containsExactly("Ville synthétique", "Public Zone");
+        assertThat(page.body()).doesNotContain("Synthetic source", "localityId", "locationId", "Ordinary private point");
+        assertThat(JsonPath.<List<Object>>read(get("/v1/network/map/pipelines", token).body(), "$.items")).isEmpty();
+        assertConfigured(post(ADMIN_PLACES + "/" + zone + "/withdraw", version("1"), token), 204);
+        assertThat(JsonPath.<List<String>>read(get(SHARED_PLACES, token).body(), "$.items[*].pointId")).containsExactly(city);
+        for (String table : List.of("T_10_03_06", "T_10_03_05", "T_10_03_04", "T_10_03_01")) {
+            jdbc.update("UPDATE " + table + " SET F_05=FALSE");
+            assertThat(JsonPath.<List<Object>>read(get(SHARED_PLACES, token).body(), "$.items")).isEmpty();
+            assertProblem(post(ADMIN_PLACES, placeBody("CITY", "Unavailable chain", locality, "35.25"), token), 400, "INVALID_REQUEST");
+            jdbc.update("UPDATE " + table + " SET F_05=TRUE");
+        }
+
+        var expected = new ArrayList<>(List.of(city));
+        for (int i = 0; i < 50; i++) {
+            String point = createPlace(token, "INTEREST_ZONE", "Page zone " + i, null);
+            assertConfigured(post(ADMIN_PLACES + "/" + point + "/publish", version("0"), token), 204);
+            expected.add(point);
+        }
+        var first = get(SHARED_PLACES, token);
+        assertSharedMapPage(first);
+        assertThat(JsonPath.<List<String>>read(first.body(), "$.items[*].pointId")).containsExactlyElementsOf(expected.subList(0, 50));
+        String cursor = JsonPath.read(first.body(), "$.nextAfterId");
+        assertThat(cursor).isEqualTo(expected.get(49));
+        var last = get(SHARED_PLACES + "?afterId=" + cursor, token);
+        assertThat(JsonPath.<List<String>>read(last.body(), "$.items[*].pointId")).containsExactly(expected.getLast());
+        assertThat(JsonPath.<Object>read(last.body(), "$.nextAfterId")).isNull();
+        var adminPage = get(ADMIN_PLACES, token);
+        assertSharedMapPage(adminPage);
+        assertThat(JsonPath.<List<Object>>read(adminPage.body(), "$.items")).hasSize(50);
+        String adminAfter = JsonPath.read(adminPage.body(), "$.nextAfterId");
+        assertThat(JsonPath.<List<Object>>read(get(ADMIN_PLACES + "?afterId=" + adminAfter, token).body(), "$.items")).hasSize(2);
+        var api = get("/api-docs", token);
+        assertThat(JsonPath.<Map<String, Object>>read(api.body(), "$.paths")).containsKeys(ADMIN_PLACES, ADMIN_PLACES + "/{pointId}",
+                ADMIN_PLACES + "/{pointId}/publish", ADMIN_PLACES + "/{pointId}/withdraw", SHARED_PLACES);
+        assertThat(JsonPath.<Map<String, Object>>read(api.body(), "$.components.schemas"))
+                .containsKeys("SharedMapPlaces", "SharedMapPlace", "CreatePoint", "AmendPoint", "Transition");
+        assertThat(JsonPath.<Integer>read(api.body(), "$.components.schemas.SharedMapPlaces.properties.items.maxItems")).isEqualTo(50);
+        assertThat(JsonPath.<Integer>read(api.body(), "$.components.schemas.SharedMapFacilityPage.properties.items.maxItems")).isEqualTo(50);
+    }
+
+    @Test
+    void checksLiveMapConfigurationAuthorityBeforeLookup() throws Exception {
+        var setup = mapCuratorSetup();
+        long curatorId = createAccount(setup.companies().first(), "map-curator");
+        long ordinaryId = createAccount(setup.companies().first(), "ordinary-map");
+        long delegateId = createAccount(setup.companies().first(), "limited-delegate");
+        String ordinary = login("ordinary-map");
+        String bootstrapAdmin = setup.token();
+        long role = createMapPlatformRole(bootstrapAdmin, "TEST_MAP_CURATOR", MAP_CURATOR_PERMISSIONS);
+        long partial = createMapPlatformRole(bootstrapAdmin, "PARTIAL_MAP_CURATOR", MAP_CURATOR_PERMISSIONS.subList(0, 3));
+        var mixedPermissions = new ArrayList<>(MAP_CURATOR_PERMISSIONS);
+        mixedPermissions.add("platform-role.read");
+        long mixed = createMapPlatformRole(bootstrapAdmin, "MIXED_MAP_CURATOR", mixedPermissions);
+        long limitedRole = createMapPlatformRole(bootstrapAdmin, "LIMITED_DELEGATE",
+                List.of("platform-capability.reconcile", "platform-user-role-grant.assign"));
+        assertConfigured(post(platformGrants(delegateId), appointmentBody(limitedRole), bootstrapAdmin), 201);
+        String limited = login("limited-delegate");
+        String request = appointmentBody(role);
+
+        assertProblem(post(firstAppointment(curatorId), request, null), 401, "AUTHENTICATION_REQUIRED");
+        assertProblem(post(firstAppointment(curatorId), request, ordinary), 403, "ACCESS_DENIED");
+        assertProblem(post(firstAppointment(curatorId), request, limited), 403, "ACCESS_DENIED");
+        assertProblem(post(firstAppointment(Long.MAX_VALUE), request, limited), 403, "ACCESS_DENIED");
+        assertProblem(post(firstAppointment(setup.administrator()), request, bootstrapAdmin), 403, "ACCESS_DENIED");
+        assertProblem(post(firstAppointment(Long.MAX_VALUE), request, bootstrapAdmin), 403, "ACCESS_DENIED");
+        assertProblem(post(firstAppointment(curatorId), appointmentBody(Long.MAX_VALUE), bootstrapAdmin), 403, "ACCESS_DENIED");
+        assertProblem(post(firstAppointment(curatorId), "{}", bootstrapAdmin), 400, "INVALID_REQUEST");
+        assertProblem(post(firstAppointment(curatorId), appointmentBody(partial), bootstrapAdmin), 409, "ACCOUNT_OPERATION_REJECTED");
+        assertProblem(post(firstAppointment(curatorId), appointmentBody(mixed), bootstrapAdmin), 409, "ACCOUNT_OPERATION_REJECTED");
+        assertProblem(post(platformGrants(curatorId), request, bootstrapAdmin), 403, "ACCESS_DENIED");
+
+        var adminReads = List.of(MAP_TYPES, MAP_CATEGORIES, ADMIN_PLACES);
+        String curator = login("map-curator");
+        for (String path : adminReads) {
+            assertProblem(get(path, null), 401, "AUTHENTICATION_REQUIRED");
+            assertProblem(get(path, ordinary), 403, "ACCESS_DENIED");
+            assertProblem(get(path, bootstrapAdmin), 403, "ACCESS_DENIED");
+            assertProblem(get(path, curator), 403, "ACCESS_DENIED");
+        }
+        assertSharedMapPage(get(SHARED_PLACES, ordinary));
+        var appointment = post(firstAppointment(curatorId), request, bootstrapAdmin);
+        assertConfigured(appointment, 201);
+        Number grantId = JsonPath.read(appointment.body(), "$.id");
+        assertThat(JsonPath.<Number>read(appointment.body(), "$.userId").longValue()).isEqualTo(curatorId);
+        assertThat(JsonPath.<Number>read(appointment.body(), "$.roleId").longValue()).isEqualTo(role);
+        assertProblem(post(firstAppointment(ordinaryId), request, bootstrapAdmin), 409, "ACCOUNT_OPERATION_REJECTED");
+        assertProblem(get("/v1/platform/roles", curator), 403, "ACCESS_DENIED");
+        assertProblem(post(platformGrants(ordinaryId), request, curator), 403, "ACCESS_DENIED");
+        for (String path : adminReads) assertConfigured(get(path, curator), 200);
+        createCategory(curator, "CURATOR_ACCESS", null, "Curator access");
+        String existing = createPlace(curator, "INTEREST_ZONE", "Configured place", null);
+        assertProblem(putConfiguration(ADMIN_PLACES + "/9223372036854775807", amendBody("0"), curator), 404, "RESOURCE_NOT_FOUND");
+
+        var docs = get("/api-docs", bootstrapAdmin);
+        String path = "$.paths['/v1/identity/users/{userId}/platform-role-grants/map-curator-initialize'].post";
+        assertThat(JsonPath.<String>read(docs.body(), path + ".requestBody.content['application/json'].schema['$ref']"))
+                .endsWith("/AssignPlatformRoleGrantRequest");
+        assertThat(JsonPath.<Map<String, Object>>read(docs.body(), path + ".responses['201'].content"))
+                .values().anySatisfy(schema -> assertThat(schema.toString()).contains("PlatformRoleGrantResponse"));
+
+        assertConfigured(post(platformGrants(curatorId) + "/" + grantId + "/revoke",
+                "{\"reason\":\"Synthetic revocation\"}", bootstrapAdmin), 204);
+        assertProblem(post(firstAppointment(ordinaryId), request, bootstrapAdmin), 409, "ACCOUNT_OPERATION_REJECTED");
+        for (String adminPath : adminReads) {
+            assertProblem(get(adminPath, curator), 403, "ACCESS_DENIED");
+        }
+        for (String denied : List.of(existing, "9223372036854775807")) {
+            assertProblem(putConfiguration(ADMIN_PLACES + "/" + denied, amendBody("0"), curator), 403, "ACCESS_DENIED");
+            assertProblem(post(ADMIN_PLACES + "/" + denied + "/publish", version("0"), curator), 403, "ACCESS_DENIED");
+            assertProblem(post(ADMIN_PLACES + "/" + denied + "/withdraw", version("0"), curator), 403, "ACCESS_DENIED");
+            assertProblem(putConfiguration(MAP_TYPES + "/" + denied + "/assignment", assignment(null, false, null, "0"), curator),
+                    403, "ACCESS_DENIED");
+        }
+        assertProblem(post(MAP_CATEGORIES, categoryBody("HIDDEN", null, "Hidden"), curator), 403, "ACCESS_DENIED");
+        assertProblem(post(ADMIN_PLACES, placeBody("INTEREST_ZONE", "Hidden", null, "35"), curator), 403, "ACCESS_DENIED");
+        assertSharedMapPage(get(SHARED_PLACES, curator));
+    }
+
+    @Test
+    void serializesMapConfigurationAndRollsBackWhenAuditFails() throws Exception {
+        var setup = mapCuratorSetup();
+        long firstUser = createAccount(setup.companies().first(), "map-candidate-first");
+        long secondUser = createAccount(setup.companies().first(), "map-candidate-second");
+        long role = createMapPlatformRole(setup.token(), "TEST_MAP_CURATOR", MAP_CURATOR_PERMISSIONS);
+        String request = appointmentBody(role);
+        jdbc.execute("CREATE TRIGGER hyflo_test_appointment_audit_failure BEFORE INSERT ON T_20_02_02 FOR EACH ROW "
+                + "SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='synthetic appointment audit failure'");
+        try {
+            assertProblem(post(firstAppointment(firstUser), request, setup.token()), 503, "IDENTITY_UNAVAILABLE");
+        } finally {
+            jdbc.execute("DROP TRIGGER hyflo_test_appointment_audit_failure");
+        }
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM T_10_01_20 WHERE F_09=?", Long.class, role)).isZero();
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM T_20_02_01 WHERE F_02='map-curator.initialize'", Long.class)).isZero();
+
+        var appointOne = client.sendAsync(postRequest(firstAppointment(firstUser), request, setup.token()),
+                HttpResponse.BodyHandlers.ofString());
+        var appointTwo = client.sendAsync(postRequest(firstAppointment(secondUser), request, setup.token()),
+                HttpResponse.BodyHandlers.ofString());
+        var firstReply = appointOne.get(25, java.util.concurrent.TimeUnit.SECONDS);
+        var secondReply = appointTwo.get(25, java.util.concurrent.TimeUnit.SECONDS);
+        assertThat(List.of(firstReply.statusCode(), secondReply.statusCode())).containsExactlyInAnyOrder(201, 409);
+        boolean firstWon = firstReply.statusCode() == 201;
+        var appointed = firstWon ? firstReply : secondReply;
+        var rejected = firstWon ? secondReply : firstReply;
+        assertProblem(rejected, 409, "ACCOUNT_OPERATION_REJECTED");
+        long curatorId = firstWon ? firstUser : secondUser;
+        long otherId = firstWon ? secondUser : firstUser;
+        String curator = login(firstWon ? "map-candidate-first" : "map-candidate-second");
+        String concurrentToken = login(firstWon ? "map-candidate-second" : "map-candidate-first");
+        Number grantId = JsonPath.read(appointed.body(), "$.id");
+        String correlation = JsonPath.read(appointed.body(), "$.correlationId");
+        assertThat(jdbc.queryForList("""
+                SELECT CONCAT(d.F_01, '=', d.F_03) FROM T_20_02_01 e JOIN T_20_02_02 d ON d.F_05=e.F_00
+                WHERE e.F_01='identity' AND e.F_02='map-curator.initialize'
+                  AND e.F_06=? AND e.F_09=? AND e.F_10=?
+                """, String.class, grantId.longValue(), correlation, setup.administrator()))
+                .containsExactlyInAnyOrder("userId=" + curatorId, "roleId=" + role, "reason=Synthetic curator appointment");
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM T_10_01_20 WHERE F_09=?", Long.class, role)).isEqualTo(1L);
+        assertProblem(get(ADMIN_PLACES, concurrentToken), 403, "ACCESS_DENIED");
+
+        long delegation = createMapPlatformRole(setup.token(), "CURATOR_DELEGATION", List.of("platform-user-role-grant.assign"));
+        assertConfigured(post(platformGrants(curatorId), appointmentBody(delegation), setup.token()), 201);
+        assertConfigured(post(platformGrants(otherId), request, curator), 201);
+        assertConfigured(get(ADMIN_PLACES, concurrentToken), 200);
+
+        long locality = mapLocality();
+        String first = createPlace(curator, "CITY", "First", locality);
+        String second = createPlace(curator, "CITY", "Second", locality);
+        var publishOne = client.sendAsync(postRequest(ADMIN_PLACES + "/" + first + "/publish", version("0"), curator),
+                HttpResponse.BodyHandlers.ofString());
+        var publishTwo = client.sendAsync(postRequest(ADMIN_PLACES + "/" + second + "/publish", version("0"), concurrentToken),
+                HttpResponse.BodyHandlers.ofString());
+        var one = publishOne.get(20, java.util.concurrent.TimeUnit.SECONDS);
+        var two = publishTwo.get(20, java.util.concurrent.TimeUnit.SECONDS);
+        assertThat(List.of(one.statusCode(), two.statusCode())).containsExactlyInAnyOrder(204, 409);
+        assertProblem(one.statusCode() == 409 ? one : two, 409, "CONFIGURATION_CONFLICT");
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM T_10_03_14 WHERE F_06=?", Long.class, locality)).isEqualTo(1L);
+        String draft = one.statusCode() == 409 ? first : second;
+        var amendOne = client.sendAsync(configurationRequest("PUT", ADMIN_PLACES + "/" + draft, amendBody("0"), curator),
+                HttpResponse.BodyHandlers.ofString());
+        var amendTwo = client.sendAsync(configurationRequest("PUT", ADMIN_PLACES + "/" + draft, amendBody("0"), concurrentToken),
+                HttpResponse.BodyHandlers.ofString());
+        assertThat(List.of(amendOne.get().statusCode(), amendTwo.get().statusCode())).containsExactlyInAnyOrder(204, 409);
+
+        long beforeLocations = jdbc.queryForObject("SELECT COUNT(*) FROM T_10_03_07", Long.class);
+        long beforeAudit = jdbc.queryForObject("SELECT COUNT(*) FROM T_20_02_01", Long.class);
+        assertThat(jdbc.queryForObject("""
+                SELECT COUNT(*) FROM T_20_02_01 e JOIN T_20_02_02 d ON d.F_05=e.F_00
+                WHERE e.F_02='map-place.publish' AND d.F_01='state' AND d.F_03='PUBLISHED'
+                """, Long.class)).isEqualTo(1L);
+        jdbc.execute("CREATE TRIGGER hyflo_test_map_audit_failure BEFORE INSERT ON T_20_02_02 FOR EACH ROW "
+                + "SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='synthetic audit failure'");
+        try {
+            assertProblem(post(ADMIN_PLACES, placeBody("INTEREST_ZONE", "Rollback point", null, "34"), curator),
+                    503, "IDENTITY_UNAVAILABLE");
+            assertProblem(post(MAP_CATEGORIES, categoryBody("ROLLBACK", null, "Rollback category"), curator),
+                    503, "IDENTITY_UNAVAILABLE");
+        } finally {
+            jdbc.execute("DROP TRIGGER hyflo_test_map_audit_failure");
+        }
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM T_10_03_07", Long.class)).isEqualTo(beforeLocations);
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM T_10_03_14", Long.class)).isEqualTo(2L);
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM T_20_02_01", Long.class)).isEqualTo(beforeAudit);
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM T_30_02_14", Long.class)).isZero();
+    }
+
+    private MapCuratorSetup mapCuratorSetup() throws Exception {
+        var companies = createCompanies();
+        long admin = bootstrap.initializeWithPlatform(companies.first(), "map-bootstrap", "map-bootstrap@example.invalid",
+                PASSWORD, "synthetic-operator", "MAP_BOOTSTRAP", "Map test bootstrap");
+        return new MapCuratorSetup(companies, admin, login("map-bootstrap"));
+    }
+
+    private MapCuratorFixture mapCuratorFixture() throws Exception {
+        var setup = mapCuratorSetup();
+        long curator = createAccount(setup.companies().first(), "map-curator");
+        long role = createMapPlatformRole(setup.token(), "TEST_MAP_CURATOR", MAP_CURATOR_PERMISSIONS);
+        assertConfigured(post(firstAppointment(curator), appointmentBody(role), setup.token()), 201);
+        return new MapCuratorFixture(setup.companies(), setup.administrator(), curator, login("map-curator"));
+    }
+
+    private long createMapPlatformRole(String token, String code, List<String> permissionCodes) throws Exception {
+        String input = "{\"code\":\"" + code + "\",\"displayName\":\"Synthetic platform role\","
+                + "\"platformRole\":true,\"reason\":\"Synthetic map setup\"}";
+        var response = post("/v1/platform/roles", input, token);
+        assertConfigured(response, 201);
+        Number id = JsonPath.read(response.body(), "$.id");
+        var permissions = get("/v1/platform/permissions", token);
+        assertConfigured(permissions, 200);
+        var rows = JsonPath.<List<Map<String, Object>>>read(permissions.body(), "$");
+        for (String codeToAdd : permissionCodes) {
+            var definition = rows.stream().filter(row -> codeToAdd.equals(row.get("code"))).findFirst().orElseThrow();
+            assertConfigured(post("/v1/platform/roles/" + id + "/permissions/" + definition.get("id") + "/associate",
+                    "{\"reason\":\"Synthetic role setup\"}", token), 204);
+        }
+        return id.longValue();
+    }
+
+    private static String platformGrants(long userId) {
+        return "/v1/identity/users/" + userId + "/platform-role-grants";
+    }
+
+    private static String firstAppointment(long userId) { return platformGrants(userId) + "/map-curator-initialize"; }
+    private static String appointmentBody(long roleId) {
+        return "{\"roleId\":" + roleId + ",\"reason\":\"Synthetic curator appointment\"}";
+    }
+
+    private long mapLocality() {
+        return new TransactionTemplate(transactions).execute(tx -> {
+            var country = new Country("DZA", null, null, "Synthetic Algeria");
+            var state = new State("TEST_STATE", null, null, "Synthetic state", country);
+            var district = new District("TEST_DISTRICT", null, null, "Synthetic district", state);
+            var locality = new Locality("TEST_LOCALITY", null, "Ville synthétique", "Synthetic city", district);
+            for (Object item : List.of(country, state, district, locality)) entityManager.persist(item);
+            entityManager.persist(new Location(null, null, "Ordinary private point", 31.0, 4.0, null, locality));
+            return locality.getId();
+        });
+    }
+
+    private String createCategory(String token, String code, String fr, String en) throws Exception {
+        var response = post(MAP_CATEGORIES, categoryBody(code, fr, en), token);
+        assertConfigured(response, 201);
+        return JsonPath.read(response.body(), "$.categoryId");
+    }
+
+    private String createPlace(String token, String kind, String label, Long locality) throws Exception {
+        var response = post(ADMIN_PLACES, placeBody(kind, label, locality, "35.25"), token);
+        assertConfigured(response, 201);
+        assertThat(JsonPath.<String>read(response.body(), "$.state")).isEqualTo("DRAFT");
+        return JsonPath.read(response.body(), "$.pointId");
+    }
+
+    private static String categoryBody(String code, String fr, String en) {
+        return "{\"code\":\"" + code + "\",\"nameAr\":null,\"nameFr\":" + jsonString(fr) + ",\"nameEn\":" + jsonString(en) + "}";
+    }
+
+    private static String placeBody(String kind, String label, Long locality, String lat) {
+        return "{\"kind\":\"" + kind + "\",\"nameEn\":" + jsonString(label) + ",\"latitudeDeg\":" + lat
+                + ",\"longitudeDeg\":2.25,\"localityId\":" + jsonString(locality == null ? null : locality.toString())
+                + ",\"priority\":30,\"sourceReference\":\"Synthetic source\"}";
+    }
+
+    private static String amendBody(String version) {
+        return "{\"nameEn\":\"Amended point\",\"latitudeDeg\":35.26,\"longitudeDeg\":2.25,\"priority\":30,"
+                + "\"sourceReference\":\"Synthetic source\",\"expectedVersion\":\"" + version + "\"}";
+    }
+
+    private static String typeAssignment(long id) { return MAP_TYPES + "/" + id + "/assignment"; }
+    private static String version(String version) { return "{\"expectedVersion\":\"" + version + "\"}"; }
+    private static String jsonString(String value) { return value == null ? "null" : "\"" + value + "\""; }
+
+    private static String assignment(String category, boolean station, String marker, String version) {
+        return "{\"categoryId\":" + jsonString(category) + ",\"station\":" + station
+                + ",\"markerKind\":" + jsonString(marker) + ",\"expectedVersion\":\"" + version + "\"}";
+    }
+
+    private HttpResponse<String> putConfiguration(String path, String body, String token) throws Exception {
+        return client.send(configurationRequest("PUT", path, body, token), HttpResponse.BodyHandlers.ofString());
+    }
+
+    private HttpRequest configurationRequest(String method, String path, String body, String token) {
+        return HttpRequest.newBuilder(uri(path)).timeout(Duration.ofSeconds(15))
+                .header("Authorization", "Bearer " + token).header("Content-Type", "application/json")
+                .method(method, HttpRequest.BodyPublishers.ofString(body)).build();
+    }
+
+    private static void assertConfigured(HttpResponse<String> response, int status) {
+        assertThat(response.statusCode()).isEqualTo(status);
+        assertThat(response.headers().firstValue("Cache-Control")).contains("no-store");
+    }
+
+    private record MapCuratorSetup(Companies companies, long administrator, String token) {}
+    private record MapCuratorFixture(Companies companies, long administrator, long curator, String token) {}
+
     private static void assertMapPipelineClassifications(HttpResponse<String> response, CompanyMapFixture fixture) {
         for (var item : JsonPath.<List<Map<String, Object>>>read(response.body(), "$.items")) {
             var expected = fixture.pipelineClassifications().get(item.get("pipelineId"));
@@ -1417,7 +1850,8 @@ class IdentityAuthorizationIT {
         for (var item : JsonPath.<List<Map<String, Object>>>read(response.body(), "$.items")) {
             var expected = fixture.facilityClassifications().get(item.get("assetId"));
             assertThat(expected).isNotNull();
-            assertThat(item).containsOnlyKeys("assetId", "code", "label", "location", "facilityTypeCode", "productCodes")
+            assertThat(item).containsOnlyKeys("assetId", "code", "label", "location", "facilityTypeCode", "productCodes",
+                        "facilityTypeLabel", "facilityCategory", "station", "markerKind")
                     .containsEntry("code", expected.code()).containsEntry("label", expected.label())
                     .containsEntry("facilityTypeCode", expected.typeCode())
                     .containsEntry("productCodes", expected.productCodes());

@@ -76,6 +76,14 @@ public class IdentitySecurityConfiguration {
                                 "/v1/platform/groups/{groupId}/role-grants", "/v1/platform/groups/{groupId}/role-grants/{grantId}/revoke").authenticated()
                         .requestMatchers(HttpMethod.POST, "/v1/auth/logout", "/v1/auth/password/change",
                                 "/v1/auth/sessions/{sessionId}/revoke", "/v1/me/profile/email").authenticated()
+                        .requestMatchers(HttpMethod.GET, "/v1/platform/facility-classification/categories",
+                                "/v1/platform/facility-classification/types", "/v1/platform/map-places",
+                                "/v1/network/map/places").authenticated()
+                        .requestMatchers(HttpMethod.POST, "/v1/platform/facility-classification/categories",
+                                "/v1/platform/map-places", "/v1/platform/map-places/{pointId}/publish",
+                                "/v1/platform/map-places/{pointId}/withdraw").authenticated()
+                        .requestMatchers(HttpMethod.PUT, "/v1/platform/facility-classification/types/{typeId}/assignment",
+                                "/v1/platform/map-places/{pointId}").authenticated()
                         .requestMatchers(HttpMethod.GET, "/actuator/health", "/actuator/health/**").permitAll()
                         .requestMatchers(HttpMethod.GET, "/v1/me", "/v1/me/profile", "/v1/me/permissions", "/v1/me/operating-scopes", "/v1/me/company-operating-scopes",
                                 "/v1/workspace/network/contexts", "/v1/workspace/overview/inventory",
@@ -102,6 +110,7 @@ public class IdentitySecurityConfiguration {
                                 "/v1/identity/users/{userId}/role-grants",
                                 "/v1/identity/users/{userId}/role-grants/{grantId}/revoke",
                                 "/v1/identity/users/{userId}/platform-role-grants",
+                                "/v1/identity/users/{userId}/platform-role-grants/map-curator-initialize",
                                 "/v1/identity/users/{userId}/platform-role-grants/{grantId}/revoke",
                                 "/v1/identity/users/{userId}/platform-account/suspend",
                                 "/v1/identity/users/{userId}/platform-account/reactivate",

@@ -56,6 +56,8 @@ import dz.sh.hyflo.modules.foundation.identity.application.service.SessionAuthen
 import dz.sh.hyflo.modules.foundation.organization.application.service.OrganizationUnitScopeService;
 import dz.sh.hyflo.modules.foundation.reference.application.service.LocationService;
 import dz.sh.hyflo.modules.foundation.reference.application.service.LocationService.LocationCoordinates;
+import dz.sh.hyflo.modules.foundation.reference.application.service.GeographicMapPointService;
+import dz.sh.hyflo.modules.engineering.assets.application.service.FacilityClassificationService.Classification;
 import dz.sh.hyflo.modules.foundation.reference.application.service.ProductService;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.security.access.AccessDeniedException;
@@ -88,13 +90,14 @@ public class NetworkReadService {
     private final LocationService locations;
     private final ProductService products;
     private final AuthenticationService authentication;
+    private final GeographicMapPointService mapPoints;
 
     public NetworkReadService(OperatingScopeQueryService scopes, PipelineSystemRepository systems,
             OrganizationUnitScopeService organization, TopologyConnectionRepository connections,
             TopologyRevisionRepository revisions, PipelineSystemFacilityRepository systemFacilities,
             PipelineRepository pipelines, PipelineSegmentRepository segments, CoordinateRepository coordinates,
             FacilityNetworkReadService facilities, LocationService locations, ProductService products,
-            AuthenticationService authentication) {
+            AuthenticationService authentication, GeographicMapPointService mapPoints) {
         this.scopes = scopes;
         this.systems = systems;
         this.organization = organization;
@@ -108,6 +111,7 @@ public class NetworkReadService {
         this.locations = locations;
         this.products = products;
         this.authentication = authentication;
+        this.mapPoints = mapPoints;
     }
 
     public Graph graph(CurrentIdentity principal, String scopeId) {
@@ -313,8 +317,14 @@ public class NetworkReadService {
         return new SharedMapGeometry(id, drawable);
     }
 
-    public SharedMapFacilityPage sharedMapFacilities(CurrentIdentity principal, String afterId) {
+    public GeographicMapPointService.PublishedPage sharedMapPlaces(CurrentIdentity principal, String afterId, String language) {
+        authorizeSharedMap(principal);
+        return mapPoints.published(afterId, mapLanguage(language));
+    }
+
+    public SharedMapFacilityPage sharedMapFacilities(CurrentIdentity principal, String afterId, String language) {
         var read = authorizeSharedMap(principal);
+        String requestedLanguage = mapLanguage(language);
         long after = afterId == null ? 0 : positiveId(afterId);
         var items = new ArrayList<FacilityItem>(ASSET_LIMIT);
         int batchSize = FacilityNetworkReadService.BATCH_SIZE;
@@ -328,25 +338,33 @@ public class NetworkReadService {
             candidates.addAll(connections.findCompanyAttributedDestinationFacilityIds(
                     read.owners(), read.date(), after, page));
             if (candidates.isEmpty()) {
-                return new SharedMapFacilityPage(classifiedMapFacilities(items), null);
+                return new SharedMapFacilityPage(classifiedMapFacilities(items, requestedLanguage), null);
             }
 
             // Only the lowest batch is complete across all four bounded queries.
             var batch = candidates.stream().limit(batchSize).toList();
             for (var item : facilities.currentFacilities(batch, read.owners(), read.date())) {
                 if (items.size() == ASSET_LIMIT) {
-                    return new SharedMapFacilityPage(classifiedMapFacilities(items), items.getLast().id());
+                    return new SharedMapFacilityPage(classifiedMapFacilities(items, requestedLanguage), items.getLast().id());
                 }
                 items.add(item);
             }
             if (batch.size() < batchSize) {
-                return new SharedMapFacilityPage(classifiedMapFacilities(items), null);
+                return new SharedMapFacilityPage(classifiedMapFacilities(items, requestedLanguage), null);
             }
             after = batch.getLast();
         }
     }
 
-    private List<SharedMapFacilityItem> classifiedMapFacilities(List<FacilityItem> items) {
+    private static String mapLanguage(String language) {
+        if (language == null) return "en";
+        if (!Set.of("en", "fr", "ar").contains(language)) throw new IllegalArgumentException("Invalid map language");
+        return language;
+    }
+
+    private List<SharedMapFacilityItem> classifiedMapFacilities(List<FacilityItem> items, String language) {
+        var typeCodes = items.stream().map(FacilityItem::facilityTypeCode).collect(Collectors.toSet());
+        var classification = facilities.recordedClassifications(typeCodes, language);
         var facilityIds = items.stream().map(FacilityItem::id).collect(Collectors.toSet());
         var byFacility = facilities.recordedProductIds(facilityIds);
         var productIds = byFacility.values().stream().flatMap(Set::stream)
@@ -356,7 +374,9 @@ public class NetworkReadService {
             var productCodes = byFacility.getOrDefault(asset.facility().id(), Set.of()).stream()
                     .filter(id -> id != null && id > 0).map(codes::get)
                     .filter(code -> code != null).distinct().sorted().toList();
-            return new SharedMapFacilityItem(asset.facility(), asset.location(), productCodes);
+            String typeCode = asset.facility().facilityTypeCode();
+            return new SharedMapFacilityItem(asset.facility(), asset.location(), productCodes,
+                    classification.getOrDefault(typeCode, Classification.unclassified(typeCode)));
         }).toList();
     }
 
@@ -375,7 +395,8 @@ public class NetworkReadService {
             String operationalStatusCode) {}
     public record SharedMapPipelinePage(List<SharedMapPipelineItem> items, Long nextAfterId) {}
     public record SharedMapGeometry(long pipelineId, List<RouteSegment> segments) {}
-    public record SharedMapFacilityItem(FacilityItem facility, LocationCoordinates location, List<String> productCodes) {}
+    public record SharedMapFacilityItem(FacilityItem facility, LocationCoordinates location, List<String> productCodes,
+            Classification classification) {}
     public record SharedMapFacilityPage(List<SharedMapFacilityItem> items, Long nextAfterId) {}
 
     public OperatingScopeQueryService.WorkspaceContextPage workspaceContexts(CurrentIdentity principal, String afterId) {

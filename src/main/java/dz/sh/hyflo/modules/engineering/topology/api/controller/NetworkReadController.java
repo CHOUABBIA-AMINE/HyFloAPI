@@ -118,8 +118,17 @@ public class NetworkReadController {
     @GetMapping("/v1/network/map/facilities")
     @ApiResponse(responseCode = "200", content = @Content(schema = @Schema(implementation = NetworkReadResponse.SharedMapFacilityPage.class)))
     public ResponseEntity<?> sharedMapFacilities(@AuthenticationPrincipal CurrentIdentity principal,
-            @RequestParam(name = "afterId", required = false) String afterId) {
-        return respond(() -> NetworkReadResponse.sharedMapFacilities(network.sharedMapFacilities(principal, afterId)));
+            @RequestParam(name = "afterId", required = false) String afterId,
+            @RequestParam(name = "language", required = false) String language) {
+        return respond(() -> NetworkReadResponse.sharedMapFacilities(network.sharedMapFacilities(principal, afterId, language)));
+    }
+
+    @GetMapping("/v1/network/map/places")
+    @ApiResponse(responseCode = "200", content = @Content(schema = @Schema(implementation = NetworkReadResponse.SharedMapPlaces.class)))
+    public ResponseEntity<?> sharedMapPlaces(@AuthenticationPrincipal CurrentIdentity principal,
+            @RequestParam(name = "afterId", required = false) String afterId,
+            @RequestParam(name = "language", required = false) String language) {
+        return respond(() -> NetworkReadResponse.sharedMapPlaces(network.sharedMapPlaces(principal, afterId, language)));
     }
 
     @GetMapping("/v1/workspace/network/contexts")

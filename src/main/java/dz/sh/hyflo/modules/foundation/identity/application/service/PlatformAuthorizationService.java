@@ -64,10 +64,16 @@ public class PlatformAuthorizationService {
     public static final String ACCOUNT_DISABLE = "platform-user.disable";
     public static final String ACCOUNT_RESET = "platform-credential.reset";
     public static final String ACCOUNT_SESSIONS_REVOKE = "platform-login-session.revoke";
+    public static final String FACILITY_CLASSIFICATION_READ = "platform-facility-classification.read";
+    public static final String FACILITY_CLASSIFICATION_CONFIGURE = "platform-facility-classification.configure";
+    public static final String MAP_PLACE_READ = "platform-map-place.read";
+    public static final String MAP_PLACE_CONFIGURE = "platform-map-place.configure";
     private static final Set<String> IMPLEMENTED = Set.of(ROLE_READ, ROLE_CREATE, CAPABILITY_RECONCILE,
             PERMISSION_READ, PERMISSION_ASSOCIATE, PERMISSION_REMOVE, ROLE_RENAME, ROLE_RETIRE, GRANT_READ, GRANT_ASSIGN, GRANT_REVOKE,
             GROUP_READ, GROUP_CREATE, GROUP_RENAME, GROUP_RETIRE, MEMBERSHIP_READ, MEMBERSHIP_ASSIGN, MEMBERSHIP_REVOKE, GROUP_GRANT_READ, GROUP_GRANT_ASSIGN, GROUP_GRANT_REVOKE, SECURITY_HISTORY_READ,
             ACCOUNT_SUSPEND, ACCOUNT_REACTIVATE, ACCOUNT_DISABLE, ACCOUNT_RESET, ACCOUNT_SESSIONS_REVOKE);
+    private static final Set<String> CURATOR_PERMISSIONS = Set.of(
+            FACILITY_CLASSIFICATION_READ, FACILITY_CLASSIFICATION_CONFIGURE, MAP_PLACE_READ, MAP_PLACE_CONFIGURE);
     private static final Set<String> CATALOG_WRITES = Set.of(CAPABILITY_RECONCILE, PERMISSION_ASSOCIATE, PERMISSION_REMOVE, ROLE_RENAME, ROLE_RETIRE, GRANT_ASSIGN, GRANT_REVOKE,
             GROUP_CREATE, GROUP_RENAME, GROUP_RETIRE, MEMBERSHIP_ASSIGN, MEMBERSHIP_REVOKE, GROUP_GRANT_ASSIGN, GROUP_GRANT_REVOKE,
             ACCOUNT_SUSPEND, ACCOUNT_REACTIVATE, ACCOUNT_DISABLE, ACCOUNT_RESET, ACCOUNT_SESSIONS_REVOKE);
@@ -166,11 +172,14 @@ public class PlatformAuthorizationService {
                         && java.util.Objects.equals(link.getPermission().getId(), permissionId)))
                 .filter(link -> roleIds.contains(link.getRole().getId()) && link.getRole().isPlatformRole()
                         && link.getRole().isEnabled() && EffectiveAuthorizationService.validPermission(link.getPermission())
-                        && link.getPermission().isPlatformPermission() && IMPLEMENTED.contains(link.getPermission().getCode()))
+                        && link.getPermission().isPlatformPermission() && supportsOperation(link.getPermission().getCode()))
                 .map(link -> link.getPermission().getCode()).collect(Collectors.toSet());
     }
 
+    // Continuity covers the existing platform administration capabilities. Curator grants are optional.
     static Set<String> implementedPermissions() { return IMPLEMENTED; }
+
+    static Set<String> curatorPermissions() { return CURATOR_PERMISSIONS; }
 
     private static void requirePrincipal(CurrentIdentity principal) {
         var security = SecurityContextHolder.getContext().getAuthentication();
@@ -179,7 +188,11 @@ public class PlatformAuthorizationService {
     }
 
     private static void requireImplemented(String permission) {
-        if (permission == null || !IMPLEMENTED.contains(permission)) throw denied();
+        if (!supportsOperation(permission)) throw denied();
+    }
+
+    private static boolean supportsOperation(String permission) {
+        return permission != null && (IMPLEMENTED.contains(permission) || CURATOR_PERMISSIONS.contains(permission));
     }
 
     private static void checkLive(CurrentIdentity principal, User actor, LoginSession session,

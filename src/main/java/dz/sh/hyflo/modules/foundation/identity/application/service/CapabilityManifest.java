@@ -29,7 +29,7 @@ import java.util.Objects;
 
 /** Reviewed executable capabilities, not customer role configuration. */
 public final class CapabilityManifest {
-    public static final String ID = "hyflo-identity-capabilities-v12";
+    public static final String ID = "hyflo-identity-capabilities-v13";
     public static final String NETWORK_READ = "network.read";
     public static final String OVERVIEW_INVENTORY_READ = "overview-inventory.read";
     public static final String NETWORK_GLOBAL_READ = "network.global-read";
@@ -55,7 +55,11 @@ public final class CapabilityManifest {
             entry(PlatformAuthorizationService.MEMBERSHIP_ASSIGN),
             entry(PlatformAuthorizationService.MEMBERSHIP_REVOKE),
             entry(PlatformAuthorizationService.GROUP_GRANT_READ), entry(PlatformAuthorizationService.GROUP_GRANT_ASSIGN), entry(PlatformAuthorizationService.GROUP_GRANT_REVOKE),
-            entry(PlatformAuthorizationService.ACCOUNT_SUSPEND), entry(PlatformAuthorizationService.ACCOUNT_REACTIVATE), entry(PlatformAuthorizationService.ACCOUNT_DISABLE), entry(PlatformAuthorizationService.ACCOUNT_RESET), entry(PlatformAuthorizationService.ACCOUNT_SESSIONS_REVOKE))
+            entry(PlatformAuthorizationService.ACCOUNT_SUSPEND), entry(PlatformAuthorizationService.ACCOUNT_REACTIVATE), entry(PlatformAuthorizationService.ACCOUNT_DISABLE), entry(PlatformAuthorizationService.ACCOUNT_RESET), entry(PlatformAuthorizationService.ACCOUNT_SESSIONS_REVOKE),
+            entry(PlatformAuthorizationService.FACILITY_CLASSIFICATION_READ),
+            entry(PlatformAuthorizationService.FACILITY_CLASSIFICATION_CONFIGURE),
+            entry(PlatformAuthorizationService.MAP_PLACE_READ),
+            entry(PlatformAuthorizationService.MAP_PLACE_CONFIGURE))
             .stream().sorted(Comparator.comparing(Entry::permissionCode)).toList();
     private static final String DIGEST = calculateDigest();
 
