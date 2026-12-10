@@ -20,7 +20,18 @@
 package dz.sh.hyflo.modules.safety.alarm.infrastructure.persistence.repository;
 
 import dz.sh.hyflo.modules.safety.alarm.domain.model.AlarmLifecycleEvent;
+import java.util.Collection;
+import java.util.List;
+import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.Repository;
 
 public interface AlarmLifecycleEventRepository extends Repository<AlarmLifecycleEvent, Long> {
+    @Query("""
+            select event from AlarmLifecycleEvent event
+            join fetch event.resultingStatusAlarmClassification
+            where event.alarm.id in :alarmIds
+              and event.sequence = (select max(previous.sequence) from AlarmLifecycleEvent previous
+                                    where previous.alarm.id = event.alarm.id)
+            """)
+    List<AlarmLifecycleEvent> findLatestForAlarms(Collection<Long> alarmIds);
 }

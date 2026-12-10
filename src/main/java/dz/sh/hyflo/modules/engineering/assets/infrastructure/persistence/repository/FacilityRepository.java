@@ -21,9 +21,11 @@ package dz.sh.hyflo.modules.engineering.assets.infrastructure.persistence.reposi
 
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 
 import dz.sh.hyflo.modules.engineering.assets.domain.model.Facility;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.Repository;
 import org.springframework.data.repository.query.Param;
@@ -66,4 +68,23 @@ public interface FacilityRepository extends Repository<Facility, Long> {
         LocalDate getRetirementDate();
         LocalDate getDecommissioningDate();
     }
+
+    @Query("""
+            select f from Facility f where f.id = :id and f.ownerOrganizationUnitId in :owners
+              and (f.retirementDate is null or f.retirementDate > :date)
+              and (f.decommissioningDate is null or f.decommissioningDate > :date)
+            """)
+    Optional<Facility> findCurrentWorkspaceFacility(long id, Set<Long> owners, LocalDate date);
+
+    @Query("""
+            select f from Facility f join fetch f.facilityType join fetch f.assetStatus
+            where f.parentFacility.id = :id and f.ownerOrganizationUnitId in :owners and f.id > :afterId
+              and (f.retirementDate is null or f.retirementDate > :date)
+              and (f.decommissioningDate is null or f.decommissioningDate > :date)
+              and (f.installationDate is null or f.installationDate <= :date)
+            order by f.id
+            """)
+    List<Facility> findCurrentChildren(long id, Set<Long> owners, LocalDate date, long afterId,
+            Pageable page);
+
 }

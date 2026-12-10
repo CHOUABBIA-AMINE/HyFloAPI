@@ -240,3 +240,10 @@ Reference owns GeographicMapPoint and its dedicated Location. Topology calls Geo
 The two configuration owners call Identity's MapConfigurationAuthorizationService for operation-specific live platform access. The locked write guard returns scalar actor attribution. Each owner writes field evidence through Coordination Audit’s MapConfigurationAuditService in the same transaction. Audit owns its repositories, field deltas, timestamp and correlation. Network grants and shared map visibility convey no configuration permission.
 
 Identity owns the one-time first curator appointment under its locked platform grant service. It requires an existing platform role containing exactly the four curator capabilities. Coordination Audit records and checks the global appointment marker and attributed grant evidence within the same transaction. Setup and ordinary role delegation retain their existing authority.
+
+### P1-05 workspace asset reads
+
+- Topology admits exact pipeline and facility IDs against the caller's current authorized workspace systems. Its scalar admission contract gives Safety only the admitted asset ID, company ID, eligible owner IDs, admitted systems and read date/time. Topology also classifies recorded revision metadata against this admission.
+- Assets supplies owner-scoped facility information, direct child facilities and current direct equipment installations. Foundation Reference resolves recorded active product codes.
+- Safety reads only recorded alarms for the admitted subject and independently requires `alarm.read` in its company. The revision check qualifies recorded metadata against currently admitted systems. Historical subject membership remains unqualified.
+- Identity performs the audited first company alarm-reader appointment through the existing grant model. Audit owns its permanent company marker and field changes in the same transaction.

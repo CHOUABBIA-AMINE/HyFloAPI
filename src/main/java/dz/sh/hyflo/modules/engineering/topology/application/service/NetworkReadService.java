@@ -20,6 +20,10 @@
 package dz.sh.hyflo.modules.engineering.topology.application.service;
 
 import java.math.BigDecimal;
+import dz.sh.hyflo.modules.engineering.assets.application.service.FacilityNetworkReadService.CatalogLabel;
+import dz.sh.hyflo.modules.engineering.assets.application.service.FacilityNetworkReadService.FacilityInformation;
+import dz.sh.hyflo.modules.engineering.assets.application.service.FacilityNetworkReadService.Composition;
+import dz.sh.hyflo.modules.engineering.topology.domain.model.Pipeline;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
@@ -63,6 +67,7 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
@@ -126,6 +131,10 @@ public class NetworkReadService {
         SchematicPipeline selected = pipelineId == null ? null
                 : pipelines.findCurrentSchematicPipeline(read.systemId(), read.owners(), read.date(),
                         protectedId(pipelineId)).orElseThrow(NetworkReadService::denied);
+        return schematic(read, scopeId, selected);
+    }
+
+    private Schematic schematic(ScopeRead read, String scopeId, SchematicPipeline selected) {
         var rows = graphRows(read, selected == null ? null : selected.getId());
         var endpointPipelines = selected == null
                 ? pipelines.findCurrentSchematicEndpoints(read.systemId(), read.owners(), read.date(),
@@ -403,61 +412,133 @@ public class NetworkReadService {
         return scopes.workspaceContexts(principal, CapabilityManifest.NETWORK_READ, Instant.now(), afterId);
     }
 
-    public WorkspaceRouteGeometry workspaceGeometry(CurrentIdentity principal, String pipelineId) {
+    public WorkspaceRouteGeometry workspaceGeometry(CurrentIdentity principal, String pipelineId, String language) {
+        var match = findWorkspacePipeline(principal, pipelineId);
+        var read = match.admission();
+        var item = match.pipeline();
+        String locale = mapLanguage(language);
+        var type = item.getPipelineType();
+        var status = item.getOperationalStatus();
+        Long product = item.getPipelineSystem().getProductId();
+        var information = new PipelineInformation(
+                CatalogLabel.localized(type.getCode(), type.getNameEn(), type.getNameFr(), type.getNameAr(), locale),
+                CatalogLabel.localized(status.getCode(), status.getNameEn(), status.getNameFr(), status.getNameAr(), locale),
+                product == null ? null : products.activeCodes(Set.of(product)).get(product),
+                item.getLengthKm(), item.getNominalDiameter(), item.getNominalThickness(), item.getNominalRoughness(),
+                item.getNominalConstructionMaterial(), item.getDesignMaxPressureBarAbsolute(), item.getDesignMinPressureBarAbsolute(),
+                item.getOperatingMaxPressureBarAbsolute(), item.getOperatingMinPressureBarAbsolute(),
+                item.getDesignCapacity(), item.getOperatingCapacity(), item.getInstallationDate(), item.getCommissioningDate());
+        long system = item.getPipelineSystem().getId();
+        return new WorkspaceRouteGeometry(read.date(), new CompanyPipelineItem(item.getId(), item.getCode(), item.getName(), system),
+                routeSegments(read.id(), read.date()), workspaceContexts(read), information);
+    }
+
+    public Schematic workspaceSchematic(CurrentIdentity principal, String pipelineId) {
+        var match = findWorkspacePipeline(principal, pipelineId);
+        var read = match.admission();
+        long system = match.pipeline().getPipelineSystem().getId();
+        var selected = pipelines.findCurrentSchematicPipeline(system, read.owners(), read.date(), read.id())
+                .orElseThrow(NetworkReadService::denied);
+        return schematic(new ScopeRead(system, read.owners(), read.date(), read.now()), "pipeline-system:" + system, selected);
+    }
+
+    public WorkspaceAssetDetail workspaceAsset(CurrentIdentity principal, String assetId, String language) {
+        var match = findWorkspaceFacility(principal, assetId);
+        var read = match.admission();
+        var item = new CompanyAssetItem(locatedAssets(List.of(match.item())).getFirst(), read.systems().stream().sorted().toList());
+        var info = facilities.workspaceInformation(read.id(), read.owners(), read.date(), mapLanguage(language));
+        var productIds = facilities.recordedProductIds(Set.of(read.id())).getOrDefault(read.id(), Set.of());
+        var productCodes = products.activeCodes(productIds).values().stream().distinct().sorted().toList();
+        return new WorkspaceAssetDetail(read.date(), item, workspaceContexts(read), info, productCodes);
+    }
+
+    public WorkspaceComposition workspaceComposition(CurrentIdentity principal, String assetId, String language,
+            String afterFacilityId, String afterInstallationId) {
+        var read = findWorkspaceFacility(principal, assetId).admission();
+        var result = facilities.workspaceComposition(read.id(), read.owners(), read.date(), mapLanguage(language),
+                afterFacilityId == null ? 0 : positiveId(afterFacilityId),
+                afterInstallationId == null ? 0 : positiveId(afterInstallationId));
+        return new WorkspaceComposition("facility:" + read.id(), read.date(), result);
+    }
+
+    @Transactional(readOnly = true, propagation = Propagation.MANDATORY)
+    public AssetAdmission admitWorkspacePipeline(CurrentIdentity principal, String pipelineId) {
+        return findWorkspacePipeline(principal, pipelineId).admission();
+    }
+
+    @Transactional(readOnly = true, propagation = Propagation.MANDATORY)
+    public AssetAdmission admitWorkspaceFacility(CurrentIdentity principal, String assetId) {
+        return findWorkspaceFacility(principal, assetId).admission();
+    }
+
+    private WorkspacePipelineMatch findWorkspacePipeline(CurrentIdentity principal, String pipelineId) {
         long id = protectedId(pipelineId);
         Instant now = Instant.now();
         LocalDate date = LocalDate.ofInstant(now, ZoneOffset.UTC);
         var matches = new ArrayList<WorkspacePipelineMatch>(1);
         scopes.forEachNetworkWorkspaceSystem(principal, now, context -> {
-            var owners = context.owner().ownerIds();
-            var row = pipelines.findCurrentNetworkPipeline(context.systemId(), owners, date, id);
+            var owner = context.owner();
+            var row = pipelines.findCurrentWorkspacePipeline(context.systemId(), owner.ownerIds(), date, id);
             if (row.isPresent()) {
                 if (!matches.isEmpty()) throw denied();
-                var item = row.get();
-                matches.add(new WorkspacePipelineMatch(new CompanyPipelineItem(item.getId(), item.getCode(),
-                        item.getLabel(), context.systemId()), owners));
+                matches.add(new WorkspacePipelineMatch(row.get(), new AssetAdmission(id, owner.companyId(),
+                        owner.ownerIds(), Set.of(context.systemId()), date, now)));
             }
         });
         if (matches.isEmpty()) throw denied();
-        var match = matches.getFirst();
-        return new WorkspaceRouteGeometry(date, match.item(), routeSegments(id, date),
-                systemContexts(new CompanyRead(match.owners(), date, now), Set.of(match.item().systemId())));
+        return matches.getFirst();
     }
 
-    public WorkspaceAssetDetail workspaceAsset(CurrentIdentity principal, String assetId) {
+    private WorkspaceFacilityMatch findWorkspaceFacility(CurrentIdentity principal, String assetId) {
         long id = facilityId(assetId);
         Instant now = Instant.now();
         LocalDate date = LocalDate.ofInstant(now, ZoneOffset.UTC);
-        var matches = new ArrayList<WorkspaceFacilityMatch>(1);
+        var matches = new ArrayList<FacilityCandidate>(1);
         scopes.forEachNetworkWorkspaceSystem(principal, now, context -> {
-            var owners = context.owner().ownerIds();
-            var read = new ScopeRead(context.systemId(), owners, date, now);
+            var owner = context.owner();
+            var read = new ScopeRead(context.systemId(), owner.ownerIds(), date, now);
             if (!facilityMembership(read).contains(id)) return;
             var match = matches.isEmpty() ? null : matches.getFirst();
-            if (match != null && match.owner().companyId() == context.owner().companyId()) {
+            if (match != null && match.owner().companyId() == owner.companyId()) {
                 match.systemIds().add(context.systemId());
                 return;
             }
-            var item = facilities.currentFacilities(List.of(id), owners, date).stream().findFirst();
+            var item = facilities.currentFacilities(List.of(id), owner.ownerIds(), date).stream().findFirst();
             if (item.isEmpty()) return;
             if (match != null) throw denied();
-            var systems = new TreeSet<Long>();
-            systems.add(context.systemId());
-            matches.add(new WorkspaceFacilityMatch(item.get(), context.owner(), systems));
+            var systemIds = new TreeSet<Long>();
+            systemIds.add(context.systemId());
+            matches.add(new FacilityCandidate(item.get(), owner, systemIds));
         });
         if (matches.isEmpty()) throw denied();
         var match = matches.getFirst();
-        var item = new CompanyAssetItem(locatedAssets(List.of(match.item())).getFirst(), List.copyOf(match.systemIds()));
-        return new WorkspaceAssetDetail(date, item,
-                systemContexts(new CompanyRead(match.owner().ownerIds(), date, now), match.systemIds()));
+        var read = new AssetAdmission(id, match.owner().companyId(), match.owner().ownerIds(), match.systemIds(), date, now);
+        return new WorkspaceFacilityMatch(match.item(), read);
     }
 
-    private record WorkspacePipelineMatch(CompanyPipelineItem item, Set<Long> owners) {}
-    private record WorkspaceFacilityMatch(FacilityItem item, OperatingScopeQueryService.WorkspaceOwner owner,
-            Set<Long> systemIds) {}
+    private List<SystemContext> workspaceContexts(AssetAdmission read) {
+        return systemContexts(new CompanyRead(read.owners(), read.date(), read.now()), read.systems());
+    }
+
+    public record AssetAdmission(long id, long companyId, Set<Long> owners, Set<Long> systems, LocalDate date, Instant now) {
+        public AssetAdmission {
+            owners = Set.copyOf(owners);
+            systems = Set.copyOf(systems);
+        }
+    }
+    private record WorkspacePipelineMatch(Pipeline pipeline, AssetAdmission admission) {}
+    private record FacilityCandidate(FacilityItem item, OperatingScopeQueryService.WorkspaceOwner owner, Set<Long> systemIds) {}
+    private record WorkspaceFacilityMatch(FacilityItem item, AssetAdmission admission) {}
+    public record PipelineInformation(CatalogLabel pipelineType, CatalogLabel operationalStatus, String productCode,
+            BigDecimal lengthKm, String nominalDiameter, String nominalThickness, String nominalRoughness,
+            String nominalConstructionMaterial, BigDecimal designMaxPressureBarAbsolute, BigDecimal designMinPressureBarAbsolute,
+            BigDecimal operatingMaxPressureBarAbsolute, BigDecimal operatingMinPressureBarAbsolute,
+            BigDecimal designCapacity, BigDecimal operatingCapacity, LocalDate installationDate, LocalDate commissioningDate) {}
     public record WorkspaceRouteGeometry(LocalDate asOfDate, CompanyPipelineItem pipeline,
-            List<RouteSegment> segments, List<SystemContext> systemContexts) {}
-    public record WorkspaceAssetDetail(LocalDate asOfDate, CompanyAssetItem asset, List<SystemContext> systemContexts) {}
+            List<RouteSegment> segments, List<SystemContext> systemContexts, PipelineInformation information) {}
+    public record WorkspaceAssetDetail(LocalDate asOfDate, CompanyAssetItem asset, List<SystemContext> systemContexts,
+            FacilityInformation information, List<String> productCodes) {}
+    public record WorkspaceComposition(String assetId, LocalDate asOfDate, Composition composition) {}
 
     public CompanyPipelinePage companyPipelines(CurrentIdentity principal, String scopeId, String afterId) {
         var read = authorizeCompany(principal, scopeId);

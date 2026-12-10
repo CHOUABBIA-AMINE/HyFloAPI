@@ -19,7 +19,10 @@
 
 package dz.sh.hyflo.modules.engineering.assets.application.service;
 
+import dz.sh.hyflo.modules.engineering.assets.infrastructure.persistence.repository.EquipmentInstallationRepository;
+import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.function.Function;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -41,12 +44,14 @@ public class FacilityNetworkReadService {
     private final FacilityRepository facilities;
     private final FacilityProductRepository facilityProducts;
     private final FacilityClassificationService classifications;
+    private final EquipmentInstallationRepository installations;
 
     public FacilityNetworkReadService(FacilityRepository facilities, FacilityProductRepository facilityProducts,
-            FacilityClassificationService classifications) {
+            FacilityClassificationService classifications, EquipmentInstallationRepository installations) {
         this.facilities = facilities;
         this.facilityProducts = facilityProducts;
         this.classifications = classifications;
+        this.installations = installations;
     }
 
     public List<FacilityItem> currentFacilities(List<Long> ids, Set<Long> owners, LocalDate date) {
@@ -93,4 +98,63 @@ public class FacilityNetworkReadService {
     }
 
     public record FacilityItem(long id, String code, String label, String facilityTypeCode, Long locationId) {}
+
+    public FacilityInformation workspaceInformation(long id, Set<Long> owners, LocalDate date, String language) {
+        var row = facilities.findCurrentWorkspaceFacility(id, owners, date)
+                .orElseThrow(() -> new IllegalStateException("Admitted facility is unavailable"));
+        var type = row.getFacilityType();
+        var status = row.getAssetStatus();
+        var classification = classifications.classifications(Set.of(type.getCode()), language).get(type.getCode());
+        if (classification == null) throw new IllegalStateException("Admitted facility type is unavailable");
+        return new FacilityInformation(classification,
+                CatalogLabel.localized(status.getCode(), status.getNameEn(), status.getNameFr(), status.getNameAr(), language),
+                row.getNominalCapacity(), row.getInstallationDate(), row.getCommissioningDate());
+    }
+
+    public Composition workspaceComposition(long id, Set<Long> owners, LocalDate date, String language,
+            long afterFacility, long afterInstallation) {
+        var page = PageRequest.of(0, MAP_PAGE_LIMIT + 1);
+        var children = facilities.findCurrentChildren(id, owners, date, afterFacility, page);
+        var equipment = installations.findCurrentFacilityInstallations(id, owners, date, afterInstallation, page);
+        return new Composition(slice(children, row -> {
+            var type = row.getFacilityType();
+            var status = row.getAssetStatus();
+            return new Child("facility:" + row.getId(), row.getCode(), row.getName(),
+                    CatalogLabel.localized(type.getCode(), type.getNameEn(), type.getNameFr(), type.getNameAr(), language),
+                    CatalogLabel.localized(status.getCode(), status.getNameEn(), status.getNameFr(), status.getNameAr(), language));
+        }, row -> row.getId()), slice(equipment, row -> {
+            var item = row.getEquipment();
+            var model = item.getEquipmentModel();
+            var type = model.getEquipmentType();
+            var status = item.getAssetStatus();
+            return new Installation(row.getId().toString(), item.getId().toString(), item.getCode(), item.getName(),
+                    CatalogLabel.localized(type.getCode(), type.getNameEn(), type.getNameFr(), type.getNameAr(), language),
+                    model.getCode(), model.getName(),
+                    CatalogLabel.localized(status.getCode(), status.getNameEn(), status.getNameFr(), status.getNameAr(), language),
+                    row.getInstallationDate(), row.getCommissioningDate());
+        }, row -> row.getId()));
+    }
+
+    private static <E, R> Page<R> slice(List<E> rows, Function<E, R> project, Function<E, Long> id) {
+        String next = rows.size() > MAP_PAGE_LIMIT ? id.apply(rows.get(MAP_PAGE_LIMIT - 1)).toString() : null;
+        return new Page<>(rows.stream().limit(MAP_PAGE_LIMIT).map(project).toList(), next);
+    }
+
+    public record CatalogLabel(String code, String label) {
+        public static CatalogLabel localized(String code, String en, String fr, String ar, String language) {
+            String requested = switch (language) { case "fr" -> fr; case "ar" -> ar; default -> en; };
+            for (var name : new String[] {requested, en, fr, ar}) {
+                if (name != null && !name.isBlank()) return new CatalogLabel(code, name);
+            }
+            return new CatalogLabel(code, code);
+        }
+    }
+    public record FacilityInformation(FacilityClassificationService.Classification classification, CatalogLabel assetStatus,
+            BigDecimal nominalCapacity, LocalDate installationDate, LocalDate commissioningDate) {}
+    public record Page<T>(List<T> items, String nextAfterId) {}
+    public record Child(String assetId, String code, String label, CatalogLabel facilityType, CatalogLabel assetStatus) {}
+    public record Installation(String installationId, String equipmentId, String code, String label, CatalogLabel equipmentType,
+            String modelCode, String modelLabel, CatalogLabel assetStatus, LocalDate installationDate, LocalDate commissioningDate) {}
+    public record Composition(Page<Child> children, Page<Installation> equipment) {}
+
 }

@@ -57,4 +57,11 @@ public interface GroupRoleGrantRepository extends Repository<GroupRoleGrant, Lon
     java.util.Optional<GroupRoleGrant> findSelectedForUpdate(@org.springframework.data.repository.query.Param("id") long id,
             @org.springframework.data.repository.query.Param("groupId") long groupId,
             @org.springframework.data.repository.query.Param("companyId") long companyId);
+
+    @org.springframework.data.jpa.repository.Query("""
+            select count(g) from GroupRoleGrant g where g.role.id = :roleId
+              and g.authorizationScope.organizationUnitId = :companyId
+              and (g.validTo is null or g.validTo > :now) and (g.revokedAt is null or g.revokedAt > :now)
+            """)
+    long countNonEndedForCompanyRole(long companyId, long roleId, java.time.Instant now);
 }

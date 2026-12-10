@@ -20,7 +20,24 @@
 package dz.sh.hyflo.modules.engineering.assets.infrastructure.persistence.repository;
 
 import dz.sh.hyflo.modules.engineering.assets.domain.model.EquipmentInstallation;
+import java.time.LocalDate;
+import java.util.List;
+import java.util.Set;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.Repository;
 
 public interface EquipmentInstallationRepository extends Repository<EquipmentInstallation, Long> {
+
+    @Query("""
+            select i from EquipmentInstallation i join fetch i.equipment e
+            join fetch e.equipmentModel m join fetch m.equipmentType join fetch e.assetStatus
+            where i.facility.id = :id and e.ownerOrganizationUnitId in :owners and i.id > :afterId
+              and i.installationDate <= :date and (i.removalDate is null or i.removalDate > :date)
+              and (e.retirementDate is null or e.retirementDate > :date)
+              and (e.decommissioningDate is null or e.decommissioningDate > :date)
+            order by i.id
+            """)
+    List<EquipmentInstallation> findCurrentFacilityInstallations(long id, Set<Long> owners, LocalDate date,
+            long afterId, Pageable page);
 }

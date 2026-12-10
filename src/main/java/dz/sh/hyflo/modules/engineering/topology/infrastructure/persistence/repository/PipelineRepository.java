@@ -161,4 +161,8 @@ public interface PipelineRepository extends Repository<Pipeline, Long> {
         Long getDepartureId();
         Long getArrivalId();
     }
+
+    @Query("select p " + CURRENT_PIPELINES + " and p.id = :pipelineId")
+    Optional<Pipeline> findCurrentWorkspacePipeline(long systemId, Set<Long> owners, LocalDate date, long pipelineId);
+
 }

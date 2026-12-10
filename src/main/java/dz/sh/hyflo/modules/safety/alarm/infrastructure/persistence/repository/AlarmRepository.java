@@ -20,7 +20,20 @@
 package dz.sh.hyflo.modules.safety.alarm.infrastructure.persistence.repository;
 
 import dz.sh.hyflo.modules.safety.alarm.domain.model.Alarm;
+import java.util.List;
+import java.util.Set;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.Repository;
 
 public interface AlarmRepository extends Repository<Alarm, Long> {
+    @Query("""
+            select alarm from Alarm alarm
+            join fetch alarm.typeAlarmClassification
+            join fetch alarm.severityAlarmClassification
+            where alarm.subjectTypeCode = :subjectType and alarm.subjectId = :subjectId
+              and alarm.ownerOrganizationUnitId in :owners and alarm.id > :after
+            order by alarm.id
+            """)
+    List<Alarm> findRecordedSubjectPage(String subjectType, long subjectId, Set<Long> owners, long after, Pageable page);
 }

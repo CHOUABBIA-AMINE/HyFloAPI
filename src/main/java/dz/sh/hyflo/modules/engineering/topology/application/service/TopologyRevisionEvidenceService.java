@@ -27,6 +27,7 @@ import dz.sh.hyflo.modules.foundation.infra.application.service.FileService;
 import java.nio.ByteBuffer;
 import java.nio.charset.CharacterCodingException;
 import java.nio.charset.StandardCharsets;
+import java.time.Instant;
 import java.util.HashSet;
 import java.util.Objects;
 import java.util.Set;
@@ -94,6 +95,29 @@ public class TopologyRevisionEvidenceService {
         }
         return new PublishedRevision(revision.getId(), revision.getRevisionNumber(), system.getId(),
                 verified.fileId(), verified.sha256(), members);
+    }
+
+    public enum RecordedRevision { ADMITTED, OUTSIDE_SCOPE, INVALID }
+
+    public RecordedRevision recordedAlarmRevision(NetworkReadService.AssetAdmission admission, Long revisionId,
+            Instant raisedAt) {
+        if (revisionId == null || revisionId <= 0) return RecordedRevision.INVALID;
+        var revision = revisions.findById(revisionId).orElse(null);
+        if (revision == null) return RecordedRevision.INVALID;
+        var system = revision.getPipelineSystem();
+        if (!admission.systems().contains(system.getId())
+                || !admission.owners().contains(system.getOwnerOrganizationUnitId())) {
+            return RecordedRevision.OUTSIDE_SCOPE;
+        }
+        if (raisedAt == null || revision.getPublishedAt() == null || revision.getPublishedAt().isAfter(raisedAt)
+                || revision.getSnapshotFileId() == null || revision.getSnapshotFileId() <= 0
+                || revision.getRevisionNumber() <= 0 || revision.getPublishedByActorId() == null
+                || revision.getPublishedByActorId() <= 0 || revision.getWorkflowInstanceId() == null
+                || revision.getWorkflowInstanceId() <= 0 || revision.getContentHash() == null
+                || !revision.getContentHash().matches("[0-9a-f]{64}")) {
+            return RecordedRevision.INVALID;
+        }
+        return RecordedRevision.ADMITTED;
     }
 
     private static Set<Subject> readMembers(byte[] bytes, long systemId) {

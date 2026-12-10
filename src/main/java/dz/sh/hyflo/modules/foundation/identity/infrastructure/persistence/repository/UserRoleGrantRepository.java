@@ -89,4 +89,11 @@ public interface UserRoleGrantRepository extends Repository<UserRoleGrant, Long>
             + "and (g.validTo is null or g.validTo > :now) and (g.revokedAt is null or g.revokedAt > :now) "
             + "and g.grantedBy.username = 'hyflo-bootstrap'")
     long countNonEndedBootstrapGrants(@Param("roleId") long roleId, @Param("now") java.time.Instant now);
+
+    @org.springframework.data.jpa.repository.Query("""
+            select count(g) from UserRoleGrant g where g.role.id = :roleId
+              and g.authorizationScope.organizationUnitId = :companyId
+              and (g.validTo is null or g.validTo > :now) and (g.revokedAt is null or g.revokedAt > :now)
+            """)
+    long countNonEndedForCompanyRole(long companyId, long roleId, java.time.Instant now);
 }

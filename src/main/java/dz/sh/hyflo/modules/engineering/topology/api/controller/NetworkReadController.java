@@ -141,15 +141,35 @@ public class NetworkReadController {
     @GetMapping("/v1/workspace/network/pipelines/{pipelineId}/geometry")
     @ApiResponse(responseCode = "200", content = @Content(schema = @Schema(implementation = NetworkReadResponse.WorkspaceRouteGeometry.class)))
     public ResponseEntity<?> workspaceGeometry(@AuthenticationPrincipal CurrentIdentity principal,
-            @PathVariable("pipelineId") String pipelineId) {
-        return respond(() -> NetworkReadResponse.workspaceGeometry(network.workspaceGeometry(principal, pipelineId)));
+            @PathVariable("pipelineId") String pipelineId,
+            @RequestParam(name = "language", required = false) String language) {
+        return respond(() -> NetworkReadResponse.workspaceGeometry(network.workspaceGeometry(principal, pipelineId, language)));
     }
 
     @GetMapping("/v1/workspace/network/assets/{assetId}")
     @ApiResponse(responseCode = "200", content = @Content(schema = @Schema(implementation = NetworkReadResponse.WorkspaceAssetDetail.class)))
     public ResponseEntity<?> workspaceAsset(@AuthenticationPrincipal CurrentIdentity principal,
-            @PathVariable("assetId") String assetId) {
-        return respond(() -> NetworkReadResponse.workspaceAsset(network.workspaceAsset(principal, assetId)));
+            @PathVariable("assetId") String assetId,
+            @RequestParam(name = "language", required = false) String language) {
+        return respond(() -> NetworkReadResponse.workspaceAsset(network.workspaceAsset(principal, assetId, language)));
+    }
+
+    @GetMapping("/v1/workspace/network/pipelines/{pipelineId}/schematic")
+    @ApiResponse(responseCode = "200", content = @Content(schema = @Schema(implementation = NetworkReadResponse.Schematic.class)))
+    public ResponseEntity<?> workspaceSchematic(@AuthenticationPrincipal CurrentIdentity principal,
+            @PathVariable("pipelineId") String pipelineId) {
+        return respond(() -> NetworkReadResponse.schematic(network.workspaceSchematic(principal, pipelineId)));
+    }
+
+    @GetMapping("/v1/workspace/network/assets/{assetId}/composition")
+    @ApiResponse(responseCode = "200", content = @Content(schema = @Schema(implementation = NetworkReadResponse.WorkspaceComposition.class)))
+    public ResponseEntity<?> workspaceComposition(@AuthenticationPrincipal CurrentIdentity principal,
+            @PathVariable("assetId") String assetId,
+            @RequestParam(name = "language", required = false) String language,
+            @RequestParam(name = "afterFacilityId", required = false) String afterFacilityId,
+            @RequestParam(name = "afterInstallationId", required = false) String afterInstallationId) {
+        return respond(() -> NetworkReadResponse.workspaceComposition(
+                network.workspaceComposition(principal, assetId, language, afterFacilityId, afterInstallationId)));
     }
 
     private static boolean companyScope(String scopeId) {

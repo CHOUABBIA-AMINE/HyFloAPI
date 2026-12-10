@@ -19,6 +19,7 @@
 
 package dz.sh.hyflo.modules.foundation.identity.application.service;
 
+import dz.sh.hyflo.modules.coordination.audit.application.service.AlarmReaderAppointmentAuditService;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -51,6 +52,9 @@ public class UserAdministrationService {
     private final LoginSessionRepository sessions;
     private final IdentityProviderRepository providers;
     private final UserRoleGrantRepository grants;
+    private final RoleRepository roles;
+    private final GroupRoleGrantRepository groupGrants;
+    private final AlarmReaderAppointmentAuditService alarmReaderAudit;
     private final PlatformRoleGrantRepository platformGrants;
     private final PlatformAuthorizationService platformAuthorization;
     private final PlatformRoleGrantService platformGrantService;
@@ -71,13 +75,17 @@ public class UserAdministrationService {
             IdentityPasswordEncoder encoder, EmployeeAssignmentService employeeAssignments,
             UserEmployeeAssociationEventService employeeEvents, PlatformRoleGrantRepository platformGrants,
             PlatformAuthorizationService platformAuthorization, PlatformRoleGrantService platformGrantService,
-            OperatingScopeQueryService operatingScopes) {
+            OperatingScopeQueryService operatingScopes, RoleRepository roles, GroupRoleGrantRepository groupGrants,
+            AlarmReaderAppointmentAuditService alarmReaderAudit) {
         this.authorization = authorization;
         this.operatingScopes = operatingScopes;
         this.users = users;
         this.sessions = sessions;
         this.providers = providers;
         this.grants = grants;
+        this.roles = roles;
+        this.groupGrants = groupGrants;
+        this.alarmReaderAudit = alarmReaderAudit;
         this.platformGrants = platformGrants;
         this.platformAuthorization = platformAuthorization;
         this.platformGrantService = platformGrantService;
@@ -589,6 +597,43 @@ public class UserAdministrationService {
 
         var scope = systemId == null ? AuthorizationScope.global(companyId) : AuthorizationScope.pipelineSystem(companyId, systemId);
         return grantProjection(grants.save(new UserRoleGrant(target, role, scope, reason, now, end, actor)));
+    }
+
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    public Grant initializeAlarmReader(CurrentIdentity principal, long companyId, long userId, long roleId,
+            String reason, String correlationId) {
+        User actor = lockAlarmAppointmentAuthority(principal, companyId);
+        if (roleId <= 0 || userId <= 0 || reason == null || reason.isBlank() || reason.length() > 255) {
+            throw new IllegalArgumentException("Invalid grant input");
+        }
+        User target = lockGrantTarget(actor, userId);
+        if (target.getOwningOrganizationUnitId() != companyId
+                || !target.getUserType().hasCode(UserType.HUMAN_CODE)
+                || !SessionAuthenticationService.eligible(target)
+                || !platformGrantService.hasSupportedCredential(userId)) throw denied();
+        Role role = roles.findForUpdate(roleId).orElseThrow(UserAdministrationService::denied);
+        var bundle = permissions.findForRolesForWrite(Set.of(roleId));
+        if (!role.isEnabled() || role.isPlatformRole() || bundle.size() != 1) throw rejected();
+        var permission = bundle.getFirst().getPermission();
+        if (!CapabilityManifest.ALARM_READ.equals(permission.getCode())
+                || !EffectiveAuthorizationService.validCompanyPermission(permission)
+                || !CapabilityManifest.supports(permission)) throw rejected();
+
+        Instant now = Instant.now().truncatedTo(ChronoUnit.MICROS);
+        if (alarmReaderAudit.exists(companyId)
+                || grants.countNonEndedForCompanyRole(companyId, roleId, now) != 0
+                || groupGrants.countNonEndedForCompanyRole(companyId, roleId, now) != 0) throw rejected();
+        actor = lockAlarmAppointmentAuthority(principal, companyId);
+        now = Instant.now().truncatedTo(ChronoUnit.MICROS);
+        var grant = grants.save(new UserRoleGrant(target, role, AuthorizationScope.global(companyId), reason, now, null, actor));
+        alarmReaderAudit.record(companyId, actor.getId(), actor.getUsername(), userId, roleId, grant.getId(), reason, now, correlationId);
+        return grantProjection(grant);
+    }
+
+    private User lockAlarmAppointmentAuthority(CurrentIdentity principal, long companyId) {
+        User actor = platformAuthorization.requireCatalogWrite(principal, PlatformAuthorizationService.GRANT_ASSIGN);
+        if (actor.getOwningOrganizationUnitId() != companyId) throw denied();
+        return lockAuthority(principal, companyId, "user-role-grant.assign");
     }
 
     @Transactional(isolation = Isolation.READ_COMMITTED)

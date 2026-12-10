@@ -25,6 +25,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
 
+import dz.sh.hyflo.modules.engineering.assets.application.service.FacilityNetworkReadService.CatalogLabel;
 import dz.sh.hyflo.modules.engineering.topology.application.service.NetworkReadService;
 import dz.sh.hyflo.modules.foundation.reference.application.service.GeographicMapPointService;
 import dz.sh.hyflo.modules.foundation.identity.application.service.OperatingScopeQueryService;
@@ -134,10 +135,77 @@ public final class NetworkReadResponse {
             @Schema(requiredMode = REQUIRED) CompanyPipelineItem pipeline, @Schema(requiredMode = REQUIRED) String source,
             @Schema(nullable = true) String horizontalReference, @Schema(nullable = true) String elevationReference,
             @Schema(requiredMode = REQUIRED) List<RouteSegment> segments,
-            @Schema(requiredMode = REQUIRED) List<SystemContext> systemContexts) {}
+            @Schema(requiredMode = REQUIRED) List<SystemContext> systemContexts,
+            @Schema(requiredMode = REQUIRED) PipelineInformation information) {}
     public record WorkspaceAssetDetail(@Schema(requiredMode = REQUIRED) LocalDate asOfDate,
             @Schema(requiredMode = REQUIRED) CompanyAsset asset,
-            @Schema(requiredMode = REQUIRED) List<SystemContext> systemContexts) {}
+            @Schema(requiredMode = REQUIRED) List<SystemContext> systemContexts,
+            @Schema(requiredMode = REQUIRED) FacilityInformation information) {}
+
+    public record CatalogValue(
+            @Schema(requiredMode = REQUIRED) String code,
+            @Schema(requiredMode = REQUIRED) String label) {}
+
+    public record PipelineInformation(
+            @Schema(requiredMode = REQUIRED) CatalogValue pipelineType,
+            @Schema(requiredMode = REQUIRED) CatalogValue operationalStatus,
+            @Schema(requiredMode = REQUIRED, nullable = true) String productCode,
+            @Schema(requiredMode = REQUIRED, nullable = true) BigDecimal lengthKm,
+            @Schema(requiredMode = REQUIRED, nullable = true) String nominalDiameter,
+            @Schema(requiredMode = REQUIRED, nullable = true) String nominalThickness,
+            @Schema(requiredMode = REQUIRED, nullable = true) String nominalRoughness,
+            @Schema(requiredMode = REQUIRED, nullable = true) String nominalConstructionMaterial,
+            @Schema(requiredMode = REQUIRED, nullable = true) BigDecimal designMaxPressureBarAbsolute,
+            @Schema(requiredMode = REQUIRED, nullable = true) BigDecimal designMinPressureBarAbsolute,
+            @Schema(requiredMode = REQUIRED, nullable = true) BigDecimal operatingMaxPressureBarAbsolute,
+            @Schema(requiredMode = REQUIRED, nullable = true) BigDecimal operatingMinPressureBarAbsolute,
+            @Schema(requiredMode = REQUIRED, nullable = true) BigDecimal designCapacity,
+            @Schema(requiredMode = REQUIRED, nullable = true) BigDecimal operatingCapacity,
+            @Schema(requiredMode = REQUIRED) String capacityUnitCode,
+            @Schema(requiredMode = REQUIRED, nullable = true) LocalDate installationDate,
+            @Schema(requiredMode = REQUIRED, nullable = true) LocalDate commissioningDate) {}
+
+    public record FacilityInformation(
+            @Schema(requiredMode = REQUIRED) String facilityTypeLabel,
+            @Schema(requiredMode = REQUIRED, nullable = true) CatalogValue facilityCategory,
+            @Schema(requiredMode = REQUIRED) boolean station,
+            @Schema(requiredMode = REQUIRED) String markerKind,
+            @Schema(requiredMode = REQUIRED) CatalogValue assetStatus,
+            @Schema(requiredMode = REQUIRED) List<String> productCodes,
+            @Schema(requiredMode = REQUIRED, nullable = true) BigDecimal nominalCapacity,
+            @Schema(requiredMode = REQUIRED) String capacityUnitCode,
+            @Schema(requiredMode = REQUIRED, nullable = true) LocalDate installationDate,
+            @Schema(requiredMode = REQUIRED, nullable = true) LocalDate commissioningDate) {}
+
+    public record ChildFacility(
+            @Schema(requiredMode = REQUIRED) String assetId,
+            @Schema(requiredMode = REQUIRED) String code,
+            @Schema(requiredMode = REQUIRED) String label,
+            @Schema(requiredMode = REQUIRED) CatalogValue facilityType,
+            @Schema(requiredMode = REQUIRED) CatalogValue assetStatus) {}
+
+    public record InstalledEquipment(
+            @Schema(requiredMode = REQUIRED) String installationId,
+            @Schema(requiredMode = REQUIRED) String equipmentId,
+            @Schema(requiredMode = REQUIRED) String code,
+            @Schema(requiredMode = REQUIRED) String label,
+            @Schema(requiredMode = REQUIRED) CatalogValue equipmentType,
+            @Schema(requiredMode = REQUIRED) String modelCode,
+            @Schema(requiredMode = REQUIRED) String modelLabel,
+            @Schema(requiredMode = REQUIRED) CatalogValue assetStatus,
+            @Schema(requiredMode = REQUIRED) LocalDate installationDate,
+            @Schema(requiredMode = REQUIRED, nullable = true) LocalDate commissioningDate) {}
+
+    public record ChildFacilityPage(@ArraySchema(maxItems = 50, arraySchema = @Schema(requiredMode = REQUIRED))
+            List<ChildFacility> items, @Schema(requiredMode = REQUIRED, nullable = true) String nextAfterId) {}
+    public record InstalledEquipmentPage(@ArraySchema(maxItems = 50, arraySchema = @Schema(requiredMode = REQUIRED))
+            List<InstalledEquipment> items, @Schema(requiredMode = REQUIRED, nullable = true) String nextAfterId) {}
+
+    public record WorkspaceComposition(
+            @Schema(requiredMode = REQUIRED) String assetId,
+            @Schema(requiredMode = REQUIRED) LocalDate asOfDate,
+            @Schema(requiredMode = REQUIRED) ChildFacilityPage children,
+            @Schema(requiredMode = REQUIRED) InstalledEquipmentPage equipment) {}
 
     public static WorkspaceContextPage workspaceContexts(OperatingScopeQueryService.WorkspaceContextPage result) {
         return new WorkspaceContextPage(result.items().stream()
@@ -145,12 +213,43 @@ public final class NetworkReadResponse {
     }
 
     public static WorkspaceRouteGeometry workspaceGeometry(NetworkReadService.WorkspaceRouteGeometry result) {
+        var info = result.information();
+        var body = new PipelineInformation(catalog(info.pipelineType()), catalog(info.operationalStatus()),
+                info.productCode(), info.lengthKm(), info.nominalDiameter(), info.nominalThickness(),
+                info.nominalRoughness(), info.nominalConstructionMaterial(), info.designMaxPressureBarAbsolute(),
+                info.designMinPressureBarAbsolute(), info.operatingMaxPressureBarAbsolute(),
+                info.operatingMinPressureBarAbsolute(), info.designCapacity(), info.operatingCapacity(),
+                "CUBIC_METRE_PER_HOUR", info.installationDate(), info.commissioningDate());
         return new WorkspaceRouteGeometry(result.asOfDate(), companyPipeline(result.pipeline()), "CURRENT_RECORDS",
-                null, null, routeSegments(result.segments()), contexts(result.systemContexts()));
+                null, null, routeSegments(result.segments()), contexts(result.systemContexts()), body);
     }
 
     public static WorkspaceAssetDetail workspaceAsset(NetworkReadService.WorkspaceAssetDetail result) {
-        return new WorkspaceAssetDetail(result.asOfDate(), companyAsset(result.asset()), contexts(result.systemContexts()));
+        var info = result.information();
+        var classification = info.classification();
+        var category = classification.category();
+        var body = new FacilityInformation(classification.typeLabel(),
+                category == null ? null : new CatalogValue(category.code(), category.label()), classification.station(),
+                classification.markerKind(), catalog(info.assetStatus()), result.productCodes(), info.nominalCapacity(),
+                "CUBIC_METRE_PER_HOUR", info.installationDate(), info.commissioningDate());
+        return new WorkspaceAssetDetail(result.asOfDate(), companyAsset(result.asset()), contexts(result.systemContexts()), body);
+    }
+
+    public static WorkspaceComposition workspaceComposition(NetworkReadService.WorkspaceComposition result) {
+        var children = result.composition().children();
+        var equipment = result.composition().equipment();
+        return new WorkspaceComposition(result.assetId(), result.asOfDate(),
+                new ChildFacilityPage(children.items().stream().map(child -> new ChildFacility(child.assetId(),
+                        child.code(), child.label(), catalog(child.facilityType()), catalog(child.assetStatus()))).toList(),
+                        children.nextAfterId()),
+                new InstalledEquipmentPage(equipment.items().stream().map(item -> new InstalledEquipment(
+                        item.installationId(), item.equipmentId(), item.code(), item.label(), catalog(item.equipmentType()),
+                        item.modelCode(), item.modelLabel(), catalog(item.assetStatus()), item.installationDate(),
+                        item.commissioningDate())).toList(), equipment.nextAfterId()));
+    }
+
+    private static CatalogValue catalog(CatalogLabel value) {
+        return new CatalogValue(value.code(), value.label());
     }
 
     public record SystemContext(@Schema(requiredMode = REQUIRED) String scopeId,

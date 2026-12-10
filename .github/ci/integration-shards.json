@@ -109,7 +109,9 @@
       "checksLiveMapConfigurationAuthorityBeforeLookup",
       "serializesMapConfigurationAndRollsBackWhenAuditFails",
       "readsScopedConnectedFacilitySchematics",
-      "readsScopedPipelineGeometryAndElevation"
+      "readsScopedPipelineGeometryAndElevation",
+      "readsAuthorizedAssetPagesAndRecordedAlarms",
+      "serializesFirstCompanyAlarmReaderAppointmentAndRollsBackAuditFailure"
     ],
     "IdentityBootstrapIT": [
       "initializesExactlyOnceWithCompanyScopeAndAtomicRollback",

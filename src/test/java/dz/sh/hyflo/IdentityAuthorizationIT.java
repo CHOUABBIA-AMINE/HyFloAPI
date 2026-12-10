@@ -71,7 +71,14 @@ import dz.sh.hyflo.modules.foundation.reference.domain.model.Location;
 import dz.sh.hyflo.modules.foundation.reference.domain.model.State;
 import dz.sh.hyflo.modules.foundation.reference.domain.model.Product;
 import dz.sh.hyflo.modules.engineering.assets.domain.model.AssetStatus;
+import dz.sh.hyflo.modules.engineering.assets.domain.model.Equipment;
+import dz.sh.hyflo.modules.engineering.assets.domain.model.EquipmentInstallation;
+import dz.sh.hyflo.modules.engineering.assets.domain.model.EquipmentModel;
+import dz.sh.hyflo.modules.engineering.assets.domain.model.EquipmentType;
 import dz.sh.hyflo.modules.engineering.assets.domain.model.Facility;
+import dz.sh.hyflo.modules.safety.alarm.domain.model.Alarm;
+import dz.sh.hyflo.modules.safety.alarm.domain.model.AlarmClassification;
+import dz.sh.hyflo.modules.safety.alarm.domain.model.AlarmLifecycleEvent;
 import dz.sh.hyflo.modules.engineering.assets.domain.model.FacilityProduct;
 import dz.sh.hyflo.modules.engineering.assets.domain.model.FacilityType;
 import dz.sh.hyflo.modules.engineering.topology.domain.model.ConnectionType;
@@ -1226,7 +1233,11 @@ class IdentityAuthorizationIT {
         var schemas = Map.of("/v1/workspace/network/contexts", "WorkspaceContextPage",
                 "/v1/workspace/overview/inventory", "WorkspaceInventoryPage",
                 "/v1/workspace/network/pipelines/{pipelineId}/geometry", "WorkspaceRouteGeometry",
-                "/v1/workspace/network/assets/{assetId}", "WorkspaceAssetDetail");
+                "/v1/workspace/network/assets/{assetId}", "WorkspaceAssetDetail",
+                "/v1/workspace/network/pipelines/{pipelineId}/schematic", "Schematic",
+                "/v1/workspace/network/assets/{assetId}/composition", "WorkspaceComposition",
+                "/v1/workspace/network/pipelines/{pipelineId}/alarms", "AssetAlarmPage",
+                "/v1/workspace/network/assets/{assetId}/alarms", "AssetAlarmPage");
         var paths = JsonPath.<Map<String, Object>>read(document, "$.paths");
         assertThat(paths.keySet().stream().filter(path -> path.startsWith("/v1/workspace/")).toList())
                 .containsExactlyInAnyOrderElementsOf(schemas.keySet());
@@ -1234,8 +1245,15 @@ class IdentityAuthorizationIT {
             String path = "$.paths['" + entry.getKey() + "']";
             assertThat(JsonPath.<Map<String, Object>>read(document, path)).containsOnlyKeys("get");
             assertThat(JsonPath.<List<String>>read(document, path + ".get.parameters[*].name"))
-                    .containsExactly(entry.getKey().contains("{pipelineId}") ? "pipelineId"
-                            : entry.getKey().contains("{assetId}") ? "assetId" : "afterId");
+                    .containsExactlyInAnyOrderElementsOf(switch (entry.getValue()) {
+                        case "WorkspaceRouteGeometry" -> List.of("pipelineId", "language");
+                        case "WorkspaceAssetDetail" -> List.of("assetId", "language");
+                        case "Schematic" -> List.of("pipelineId");
+                        case "WorkspaceComposition" -> List.of("assetId", "language", "afterFacilityId", "afterInstallationId");
+                        case "AssetAlarmPage" -> List.of(entry.getKey().contains("{pipelineId}") ? "pipelineId" : "assetId",
+                                "language", "afterId");
+                        default -> List.of("afterId");
+                    });
             assertThat(JsonPath.<List<String>>read(document, path + ".get.responses['200'].content.*.schema['$ref']"))
                     .contains("#/components/schemas/" + entry.getValue());
         }
@@ -1724,6 +1742,305 @@ class IdentityAuthorizationIT {
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM T_10_03_14", Long.class)).isEqualTo(2L);
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM T_20_02_01", Long.class)).isEqualTo(beforeAudit);
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM T_30_02_14", Long.class)).isZero();
+    }
+
+    @Test
+    void readsAuthorizedAssetPagesAndRecordedAlarms() throws Exception {
+        var setup = mapCuratorSetup();
+        var companies = setup.companies();
+        long reader = createAccount(companies.first(), "asset-reader");
+        long restricted = createAccount(companies.first(), "asset-restricted");
+        long mapOnly = createAccount(companies.first(), "asset-map-only");
+        String access = login("asset-reader");
+        String mapAccess = login("asset-map-only");
+        var network = createNetworkFixture(companies, setup.administrator(), reader, true);
+        var routes = createRouteFixture(companies.first(), network);
+        long pipeline = routes.pipelineIds().getFirst();
+        String workspace = "/v1/workspace/network";
+        String pipe = workspace + "/pipelines/" + pipeline;
+        String facility = workspace + "/assets/facility:" + network.station();
+        String alarms = pipe + "/alarms";
+        String composition = facility + "/composition";
+        long role = createAlarmReaderRole(setup.token());
+        assertProblem(get(alarms + "?afterId=bad", setup.token()), 403, "ACCESS_DENIED");
+        assertProblem(post(alarmAppointment(reader, companies.second()), appointmentBody(role), setup.token()),
+                403, "ACCESS_DENIED");
+        assertProblem(post(alarmAppointment(reader, companies.first()), appointmentBody(role), access),
+                403, "ACCESS_DENIED");
+        var appointed = post(alarmAppointment(reader, companies.first()), appointmentBody(role), setup.token());
+        assertConfigured(appointed, 201);
+        long firstGrant = JsonPath.<Number>read(appointed.body(), "$.id").longValue();
+        assertThat(JsonPath.<String>read(appointed.body(), "$.scopeType")).isEqualTo("GLOBAL");
+        assertThat(JsonPath.<Object>read(appointed.body(), "$.validTo")).isNull();
+        assertProblem(get(alarms, access), 403, "ACCESS_DENIED");
+        assertProblem(get(pipe + "/geometry", access), 403, "ACCESS_DENIED");
+
+        var compositionIds = new TransactionTemplate(transactions).execute(tx -> {
+            var actor = entityManager.find(User.class, setup.administrator());
+            var holder = entityManager.find(User.class, reader);
+            var restrictedAccount = entityManager.find(User.class, restricted);
+            var mapAccount = entityManager.find(User.class, mapOnly);
+            Instant now = Instant.now();
+            var companyScope = AuthorizationScope.global(companies.first());
+            var selectedScope = AuthorizationScope.pipelineSystem(companies.first(), network.selected());
+            var networkRole = role("ASSET_NETWORK_ROLE", permission(CapabilityManifest.NETWORK_READ));
+            entityManager.persist(new RolePermission(networkRole, permission(OperatingScopeQueryService.READ)));
+            grant(holder, networkRole, companyScope, now.minusSeconds(10), null, actor);
+            grant(restrictedAccount, networkRole, selectedScope, now.minusSeconds(10), now.plusSeconds(3600), actor);
+            grant(restrictedAccount, entityManager.find(Role.class, role), companyScope, now.minusSeconds(10), null, holder);
+            grant(holder, role("ASSET_DELEGATION_ROLE", permission("user-role-grant.assign")),
+                    companyScope, now.minusSeconds(10), null, actor);
+            grant(mapAccount, role("ASSET_MAP_ONLY_ROLE", permission("network.global-read")),
+                    companyScope, now.minusSeconds(10), null, actor);
+
+            var route = entityManager.find(PipelineSegment.class, routes.firstSegment());
+            entityManager.persist(new TopologyConnection("P105_SELECTED_EDGE", route.getPipeline().getPipelineSystem(),
+                    entityManager.find(TopologyNode.class, network.from()), entityManager.find(TopologyNode.class, network.to()),
+                    route, entityManager.find(ConnectionType.class, network.connectionType()),
+                    entityManager.find(FlowDirection.class, network.flowDirection())));
+            return assetCompositionRows(companies, network.station());
+        });
+        String restrictedAccess = login("asset-restricted");
+        long delegate = createAccount(companies.first(), "asset-delegate");
+        assertConfigured(post(alarmGrants(delegate) + "?companyId=" + companies.first(),
+                grantBody(role, Instant.now().truncatedTo(java.time.temporal.ChronoUnit.SECONDS).plusSeconds(1200)), access), 201);
+        assertProblem(get(alarms, mapAccess), 403, "ACCESS_DENIED");
+        assertProblem(get(workspace + "/pipelines/" + routes.sibling() + "/alarms", restrictedAccess), 403, "ACCESS_DENIED");
+        assertProblem(get(workspace + "/assets/facility:" + network.foreignFacility() + "/alarms", access), 403, "ACCESS_DENIED");
+        assertProblem(get(pipe + "/telemetry", access), 403, "ACCESS_DENIED");
+
+        var geometry = get(pipe + "/geometry?language=fr", restrictedAccess);
+        assertWorkspaceRead(geometry);
+        assertThat(JsonPath.<String>read(geometry.body(), "$.information.nominalDiameter")).isEqualTo("DN500");
+        assertThat(JsonPath.<String>read(geometry.body(), "$.information.pipelineType.label")).isEqualTo("Pipelines");
+        assertThat(JsonPath.<String>read(geometry.body(), "$.information.capacityUnitCode")).isEqualTo("CUBIC_METRE_PER_HOUR");
+        assertDecimal(geometry.body(), "$.segments[0].points[0].elevationM", "-12.625125");
+        var detail = get(facility + "?language=fr", access);
+        assertWorkspaceRead(detail);
+        assertThat(JsonPath.<String>read(detail.body(), "$.information.assetStatus.code")).isEqualTo("R06_CURRENT");
+        assertThat(JsonPath.<List<String>>read(detail.body(), "$.information.productCodes")).isEmpty();
+        var schematic = get(pipe + "/schematic", restrictedAccess);
+        assertSchematic(schematic, "pipeline-system:" + network.selected());
+        assertThat(JsonPath.<List<String>>read(schematic.body(), "$.connections[*].code")).containsExactly("P105_SELECTED_EDGE");
+
+        var contents = get(composition + "?language=fr", access);
+        assertWorkspaceRead(contents);
+        assertThat(JsonPath.<List<String>>read(contents.body(), "$.children.items[*].assetId")).hasSize(50);
+        assertThat(JsonPath.<List<String>>read(contents.body(), "$.equipment.items[*].installationId")).hasSize(50);
+        String afterFacility = JsonPath.read(contents.body(), "$.children.nextAfterId");
+        String afterInstallation = JsonPath.read(contents.body(), "$.equipment.nextAfterId");
+        var childTail = get(composition + "?afterFacilityId=" + afterFacility, access);
+        assertWorkspaceRead(childTail);
+        assertThat(JsonPath.<List<String>>read(childTail.body(), "$.children.items[*].assetId"))
+                .containsExactly("facility:" + compositionIds.child());
+        assertThat(JsonPath.<String>read(childTail.body(), "$.equipment.nextAfterId")).isEqualTo(afterInstallation);
+        var equipmentTail = get(composition + "?afterInstallationId=" + afterInstallation, access);
+        assertWorkspaceRead(equipmentTail);
+        assertThat(JsonPath.<List<String>>read(equipmentTail.body(), "$.equipment.items[*].installationId"))
+                .containsExactly(Long.toString(compositionIds.installation()));
+        assertThat(JsonPath.<String>read(equipmentTail.body(), "$.children.nextAfterId")).isEqualTo(afterFacility);
+        assertThat(JsonPath.<Object>read(equipmentTail.body(), "$.equipment.nextAfterId")).isNull();
+        assertProblem(get(composition + "?afterFacilityId=0", access), 400, "INVALID_REQUEST");
+        assertProblem(get(workspace + "/assets/facility:" + compositionIds.child(), access), 403, "ACCESS_DENIED");
+
+        var before = get(alarms, access);
+        assertWorkspaceRead(before);
+        assertThat(JsonPath.<List<?>>read(before.body(), "$.items")).isEmpty();
+        assertProblem(get(alarms + "?afterId=9223372036854775808", access), 400, "INVALID_REQUEST");
+        new TransactionTemplate(transactions).executeWithoutResult(tx -> recordWorkspaceAlarms(companies, network, routes));
+        var page = get(alarms + "?language=fr", access);
+        assertWorkspaceRead(page);
+        assertThat(JsonPath.<String>read(page.body(), "$.subjectId")).isEqualTo(Long.toString(pipeline));
+        assertThat(JsonPath.<List<String>>read(page.body(), "$.items[*].alarmId")).hasSize(50);
+        assertThat(JsonPath.<String>read(page.body(), "$.items[0].status.label")).isEqualTo("Clôturée");
+        assertThat(JsonPath.<String>read(page.body(), "$.items[0].type.label")).isEqualTo("Procédé");
+        assertThat(JsonPath.<Object>read(page.body(), "$.items[1].status")).isNull();
+        assertThat(JsonPath.<String>read(page.body(), "$.items[0].topologyRevisionId")).isEqualTo(Long.toString(network.revision()));
+        assertThat(JsonPath.<String>read(page.body(), "$.items[0].provenance")).isEqualTo("RECORDED_SUBJECT");
+        assertThat(page.body()).doesNotContain("SECRET", "sourceEventKey", "description");
+        String after = JsonPath.read(page.body(), "$.nextAfterId");
+        assertThat(after).isEqualTo(JsonPath.<String>read(page.body(), "$.items[49].alarmId"));
+        var tail = get(alarms + "?afterId=" + after, access);
+        assertWorkspaceRead(tail);
+        assertThat(JsonPath.<List<String>>read(tail.body(), "$.items[*].alarmNumber")).containsExactly("P105_ALARM_50");
+        assertThat(JsonPath.<Object>read(tail.body(), "$.nextAfterId")).isNull();
+        assertThat(JsonPath.<String>read(tail.body(), "$.items[0].type.label")).isEqualTo("Process");
+        var facilityAlarms = get(facility + "/alarms", access);
+        assertWorkspaceRead(facilityAlarms);
+        assertThat(JsonPath.<String>read(facilityAlarms.body(), "$.subjectTypeCode")).isEqualTo("FACILITY");
+        assertThat(JsonPath.<List<String>>read(facilityAlarms.body(), "$.items[*].alarmNumber")).containsExactly("P105_FACILITY");
+
+        new TransactionTemplate(transactions).executeWithoutResult(tx -> {
+            var type = entityManager.createQuery("from AlarmClassification where scopeCode='TYPE'", AlarmClassification.class).getSingleResult();
+            var severity = entityManager.createQuery("from AlarmClassification where scopeCode='SEVERITY'", AlarmClassification.class).getSingleResult();
+            workspaceAlarm("P105_INVALID", companies.first(), "PIPELINE", pipeline, Long.MAX_VALUE,
+                    network.publishedAt().plusSeconds(10), type, severity);
+        });
+        assertProblem(get(alarms + "?afterId=" + after, access), 503, "IDENTITY_UNAVAILABLE");
+        assertConfigured(post(alarmGrants(reader) + "/" + firstGrant + "/revoke?companyId=" + companies.first(), "", setup.token()), 204);
+        assertProblem(get(alarms + "?afterId=" + after, access), 403, "ACCESS_DENIED");
+        assertWorkspaceRead(get(pipe + "/geometry", access));
+        var openApi = get("/api-docs", setup.token());
+        assertThat(openApi.statusCode()).isEqualTo(200);
+        assertWorkspaceOpenApi(openApi.body());
+        String appointment = "$.paths['/v1/identity/users/{userId}/role-grants/alarm-reader-initialize']";
+        assertThat(JsonPath.<Map<String, Object>>read(openApi.body(), appointment)).containsOnlyKeys("post");
+        assertThat(JsonPath.<List<String>>read(openApi.body(), appointment + ".post.parameters[*].name"))
+                .containsExactlyInAnyOrder("userId", "companyId");
+        assertThat(JsonPath.<List<String>>read(openApi.body(), appointment + ".post.responses['201'].content.*.schema['$ref']"))
+                .contains("#/components/schemas/UserRoleGrantResponse");
+        var schema = "$.components.schemas.AssetAlarmPage";
+        assertThat(JsonPath.<List<String>>read(openApi.body(), schema + ".required"))
+                .containsExactlyInAnyOrder("subjectTypeCode", "subjectId", "items", "nextAfterId");
+        assertThat(JsonPath.<String>read(openApi.body(), schema + ".properties.subjectId.type")).isEqualTo("string");
+    }
+
+    @Test
+    void serializesFirstCompanyAlarmReaderAppointmentAndRollsBackAuditFailure() throws Exception {
+        var setup = mapCuratorSetup();
+        long company = setup.companies().first();
+        long first = createAccount(company, "alarm-first");
+        long second = createAccount(company, "alarm-second");
+        long foreign = createAccount(setup.companies().second(), "alarm-foreign");
+        long managed = createAccount(company, "alarm-managed");
+        long readerRole = createAlarmReaderRole(setup.token());
+        long platformRole = createMapPlatformRole(setup.token(), "TEST_ALARM_PLATFORM", List.of("platform-role.read"));
+        assertConfigured(post(platformGrants(managed), appointmentBody(platformRole), setup.token()), 201);
+        String body = appointmentBody(readerRole);
+        assertProblem(post(alarmAppointment(managed, company), body, setup.token()), 403, "ACCESS_DENIED");
+        assertProblem(post(alarmAppointment(foreign, company), body, setup.token()), 403, "ACCESS_DENIED");
+        assertProblem(post(alarmAppointment(setup.administrator(), company), body, setup.token()), 403, "ACCESS_DENIED");
+        assertProblem(post(alarmAppointment(first, company), appointmentBody(platformRole), setup.token()),
+                409, "ACCOUNT_OPERATION_REJECTED");
+        jdbc.execute("CREATE TRIGGER hyflo_test_alarm_appointment_failure BEFORE INSERT ON T_20_02_02 FOR EACH ROW "
+                + "SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='synthetic appointment audit failure'");
+        try {
+            assertProblem(post(alarmAppointment(first, company), body, setup.token()), 503, "IDENTITY_UNAVAILABLE");
+        } finally {
+            jdbc.execute("DROP TRIGGER hyflo_test_alarm_appointment_failure");
+        }
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM T_10_01_15 WHERE F_09=?", Long.class, readerRole)).isZero();
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM T_20_02_01 WHERE F_02='alarm-reader.initialize'", Long.class)).isZero();
+        var appointFirst = client.sendAsync(postRequest(alarmAppointment(first, company), body, setup.token()),
+                HttpResponse.BodyHandlers.ofString());
+        var appointSecond = client.sendAsync(postRequest(alarmAppointment(second, company), body, setup.token()),
+                HttpResponse.BodyHandlers.ofString());
+        var firstReply = appointFirst.get(25, java.util.concurrent.TimeUnit.SECONDS);
+        var secondReply = appointSecond.get(25, java.util.concurrent.TimeUnit.SECONDS);
+        assertThat(List.of(firstReply.statusCode(), secondReply.statusCode())).containsExactlyInAnyOrder(201, 409);
+        var winner = firstReply.statusCode() == 201 ? firstReply : secondReply;
+        long userId = firstReply.statusCode() == 201 ? first : second;
+        long grantId = JsonPath.<Number>read(winner.body(), "$.id").longValue();
+        String correlation = jdbc.queryForObject("SELECT F_09 FROM T_20_02_01 WHERE F_02='alarm-reader.initialize' AND F_06=?",
+                String.class, company);
+        assertThat(correlation).matches("[0-9a-f-]{36}");
+        assertThat(jdbc.queryForList("""
+                SELECT CONCAT(d.F_01, '=', d.F_03) FROM T_20_02_01 e JOIN T_20_02_02 d ON d.F_05=e.F_00
+                WHERE e.F_01='identity' AND e.F_02='alarm-reader.initialize' AND e.F_04='identity'
+                  AND e.F_05='CompanyAlarmReaderAppointment' AND e.F_06=? AND e.F_07='SUCCESS' AND e.F_09=? AND e.F_10=?
+                """, String.class, company, correlation, setup.administrator()))
+                .containsExactlyInAnyOrder("companyId=" + company, "userId=" + userId, "grantId=" + grantId,
+                        "roleId=" + readerRole, "reason=Synthetic curator appointment");
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM T_10_01_15 WHERE F_09=?", Long.class, readerRole)).isEqualTo(1L);
+        assertConfigured(post(alarmGrants(userId) + "/" + grantId + "/revoke?companyId=" + company, "", setup.token()), 204);
+        assertProblem(post(alarmAppointment(first == userId ? second : first, company), body, setup.token()),
+                409, "ACCOUNT_OPERATION_REJECTED");
+    }
+
+    private long createAlarmReaderRole(String access) throws Exception {
+        var response = post("/v1/platform/roles", """
+                {"code":"P105_ALARM_READER","displayName":"Synthetic alarm reader","platformRole":false,"reason":"Test role"}
+                """, access);
+        assertConfigured(response, 201);
+        long role = JsonPath.<Number>read(response.body(), "$.id").longValue();
+        long permission = jdbc.queryForObject("SELECT F_00 FROM T_10_01_09 WHERE F_01='alarm.read'", Long.class);
+        assertConfigured(post("/v1/platform/roles/" + role + "/permissions/" + permission + "/associate",
+                "{\"reason\":\"Test alarm reader bundle\"}", access), 204);
+        return role;
+    }
+
+    private static String alarmGrants(long userId) {
+        return "/v1/identity/users/" + userId + "/role-grants";
+    }
+
+    private static String alarmAppointment(long userId, long companyId) {
+        return alarmGrants(userId) + "/alarm-reader-initialize?companyId=" + companyId;
+    }
+
+    private record CompositionTail(long child, long installation) {}
+
+    private CompositionTail assetCompositionRows(Companies companies, long stationId) {
+        var station = entityManager.find(Facility.class, stationId);
+        var type = new EquipmentType("P105_PUMP", null, "Pompe", "Pump", true);
+        entityManager.persist(type);
+        var model = new EquipmentModel("P105_MODEL", "Synthetic pump model", "MOD-P105", null, 1L, type);
+        entityManager.persist(model);
+        LocalDate today = LocalDate.now(ZoneOffset.UTC);
+        var childStatus = station.getAssetStatus();
+        Facility child = null;
+        EquipmentInstallation installation = null;
+        for (int i = 0; i < 56; i++) {
+            boolean foreign = i == 0;
+            boolean future = i == 1;
+            boolean ended = i == 2;
+            boolean nested = i == 3;
+            boolean equipmentRetired = i == 4;
+            long owner = foreign ? companies.second() : companies.first();
+            var start = future ? today.plusDays(1) : today.minusDays(2);
+            var end = ended ? today.minusDays(1) : null;
+            var row = new Facility("P105_CHILD_" + i, "Synthetic child " + i, null, start, null, null, equipmentRetired ? today.minusDays(1) : end,
+                    null, owner, null, null, station.getFacilityType(), childStatus, nested ? child : station);
+            entityManager.persist(row);
+            var equipment = new Equipment("P105_EQUIPMENT_" + i, "Synthetic pump " + i, null, null,
+                    today.minusDays(10), null, equipmentRetired ? today.minusDays(1) : null, owner, model, childStatus);
+            entityManager.persist(equipment);
+            var placement = new EquipmentInstallation(start, null, end, null, null, null, equipment, nested ? child : station);
+            entityManager.persist(placement);
+            if (i >= 5) {
+                child = row;
+                installation = placement;
+            } else if (i == 2) {
+                child = row;
+            }
+        }
+        return new CompositionTail(child.getId(), installation.getId());
+    }
+
+    private void recordWorkspaceAlarms(Companies companies, NetworkFixture network, RouteFixture routes) {
+        var type = new AlarmClassification("TYPE", "PROCESS", null, "Procédé", "Process", null, null, true);
+        var severity = new AlarmClassification("SEVERITY", "SERIOUS", null, "Grave", "Serious", null, 2, true);
+        var open = new AlarmClassification("STATUS", "RAISED", null, "Levée", "Raised", null, null, true);
+        var closed = new AlarmClassification("STATUS", "CLOSED", null, "Clôturée", "Closed", null, null, true);
+        for (var value : List.of(type, severity, open, closed)) entityManager.persist(value);
+        var evidence = entityManager.find(TopologyRevision.class, network.revision());
+        Instant raised = network.publishedAt().plusSeconds(10);
+        var outside = new TopologyRevision(1, "a".repeat(64), raised.minusSeconds(5), evidence.getSnapshotFileId(),
+                1L, evidence.getPublishedByActorId(), entityManager.find(PipelineSystem.class, network.foreign()));
+        entityManager.persist(outside);
+        long pipelineId = routes.pipelineIds().getFirst();
+        workspaceAlarm("P105_SECRET_OWNER", companies.second(), "PIPELINE", pipelineId, network.revision(), raised, type, severity);
+        workspaceAlarm("P105_SECRET_REVISION", companies.first(), "PIPELINE", pipelineId, outside.getId(), raised, type, severity);
+        workspaceAlarm("P105_SECRET_SEGMENT", companies.first(), "PIPELINE_SEGMENT", pipelineId, network.revision(), raised, type, severity);
+        workspaceAlarm("P105_SECRET_SYSTEM", companies.first(), "PIPELINE_SYSTEM", pipelineId, network.revision(), raised, type, severity);
+        workspaceAlarm("P105_SECRET_EQUIPMENT", companies.first(), "EQUIPMENT", pipelineId, network.revision(), raised, type, severity);
+        workspaceAlarm("P105_FACILITY", companies.first(), "FACILITY", network.station(), network.revision(), raised, type, severity);
+        for (int i = 0; i <= 50; i++) {
+            var alarm = workspaceAlarm("P105_ALARM_" + i, companies.first(), "PIPELINE", pipelineId,
+                    network.revision(), raised, type, severity);
+            if (i == 0) {
+                entityManager.persist(new AlarmLifecycleEvent(1, "RAISED", raised.plusSeconds(2), null, null, open, alarm));
+                entityManager.persist(new AlarmLifecycleEvent(2, "CLOSED", raised.plusSeconds(1), null,
+                        evidence.getPublishedByActorId(), closed, alarm));
+            }
+        }
+    }
+
+    private Alarm workspaceAlarm(String code, long owner, String subject, long subjectId, long revision, Instant raised,
+            AlarmClassification type, AlarmClassification severity) {
+        var alarm = new Alarm(code, "Recorded synthetic alarm", null, "MONITORING", code, raised, raised,
+                "synthetic-alarm-evidence", owner, 1L, null, revision, subject, subjectId, type, severity);
+        entityManager.persist(alarm);
+        return alarm;
     }
 
     private MapCuratorSetup mapCuratorSetup() throws Exception {
@@ -2319,7 +2636,7 @@ class IdentityAuthorizationIT {
         var resourceDetail = get(workspaceAsset, admin);
         assertWorkspaceRead(resourceDetail);
         assertThat(JsonPath.<Map<String, Object>>read(resourceDetail.body(), "$"))
-                .containsOnlyKeys("asOfDate", "asset", "systemContexts");
+                .containsOnlyKeys("asOfDate", "asset", "systemContexts", "information");
         for (String field : List.of("asset", "systemContexts")) {
             assertThat(JsonPath.<Object>read(resourceDetail.body(), "$." + field))
                     .isEqualTo(JsonPath.<Object>read(detail.body(), "$." + field));
@@ -2359,7 +2676,7 @@ class IdentityAuthorizationIT {
         var resourceRoute = get(workspaceGeometry, admin);
         assertWorkspaceRead(resourceRoute);
         assertThat(JsonPath.<Map<String, Object>>read(resourceRoute.body(), "$")).containsOnlyKeys("asOfDate",
-                "pipeline", "source", "horizontalReference", "elevationReference", "segments", "systemContexts");
+                "pipeline", "source", "horizontalReference", "elevationReference", "segments", "systemContexts", "information");
         for (String field : List.of("pipeline", "source", "horizontalReference", "elevationReference", "segments", "systemContexts")) {
             assertThat(JsonPath.<Object>read(resourceRoute.body(), "$." + field))
                     .isEqualTo(JsonPath.<Object>read(routeResponse.body(), "$." + field));

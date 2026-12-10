@@ -206,6 +206,15 @@ public class UserAdministrationController {
                 positive(company), positive(userId), request.roleId(), request.validTo(), request.reason(), systemId == null ? null : positive(systemId))), false);
     }
 
+    @ApiResponse(responseCode = "201", content = @Content(schema = @Schema(implementation = UserRoleGrantResponse.class)))
+    @PostMapping(path = "/{userId}/role-grants/alarm-reader-initialize", consumes = MediaType.APPLICATION_JSON_VALUE)
+    public ResponseEntity<?> initializeAlarmReader(@AuthenticationPrincipal CurrentIdentity principal,
+            @RequestParam(name = "companyId") String company, @PathVariable("userId") String userId,
+            @Valid @RequestBody AssignPlatformRoleGrantRequest request) {
+        return execute(HttpStatus.CREATED, correlation -> grantResponse(accounts.initializeAlarmReader(principal,
+                positive(company), positive(userId), request.roleId(), request.reason(), correlation)), false);
+    }
+
     @PostMapping("/{userId}/role-grants/{grantId}/revoke")
     public ResponseEntity<?> revokeRoleGrant(@AuthenticationPrincipal CurrentIdentity principal,
             @RequestParam(name = "companyId", required = false) String company, @PathVariable("userId") String userId,

@@ -378,7 +378,7 @@ class IdentityBootstrapIT {
         assertThat(codes("T_10_01_01")).containsExactly("LOCAL");
         assertThat(codes("T_10_01_09")).containsExactlyInAnyOrderElementsOf(
                 java.util.stream.Stream.concat(EXPECTED_PERMISSIONS.stream(),
-                        java.util.stream.Stream.of("operating-scope.read", "overview-inventory.read", "network.read",
+                        java.util.stream.Stream.of("alarm.read", "operating-scope.read", "overview-inventory.read", "network.read",
                                  "network.global-read", "overview-inventory.global-read",
                                 "platform-role.read", "platform-role.create",
                                 "platform-capability.reconcile", "platform-permission.read",
@@ -392,7 +392,7 @@ class IdentityBootstrapIT {
                         "platform-user.disable", "platform-credential.reset", "platform-login-session.revoke",
                         "platform-facility-classification.read", "platform-facility-classification.configure",
                         "platform-map-place.read", "platform-map-place.configure")).toList());
-        assertGlobalReadDefinitionsUnassigned();
+        assertNewCompanyDefinitionsUnassigned();
         assertThat(count("T_10_01_20")).isEqualTo(1L);
         assertThat(count("T_10_01_21")).isZero();
         assertThat(jdbc.queryForList("SELECT F_01 FROM T_10_01_04 WHERE F_04=TRUE", String.class))
@@ -677,12 +677,12 @@ class IdentityBootstrapIT {
         assertSafe(send(port, endpoint + "/unregistered", requestBody, access), 403);
         assertThat(count("T_10_01_22")).isZero();
 
-        assertGlobalReadDefinitionsUnassigned();
+        assertNewCompanyDefinitionsUnassigned();
         var initial = send(port, endpoint, requestBody, access);
         assertSafe(initial, 200);
         String manifestId = JsonPath.read(initial.body(), "$.manifestId");
         String digest = JsonPath.read(initial.body(), "$.manifestDigest");
-        assertThat(manifestId).isEqualTo("hyflo-identity-capabilities-v13");
+        assertThat(manifestId).isEqualTo("hyflo-identity-capabilities-v14");
         assertThat(jdbc.queryForList("""
                 SELECT p.F_01 FROM T_10_01_09 p LEFT JOIN T_10_01_14 link ON link.F_02 = p.F_00
                 WHERE (p.F_01 LIKE 'platform-facility-classification.%' OR p.F_01 LIKE 'platform-map-place.%')
@@ -719,7 +719,7 @@ class IdentityBootstrapIT {
         assertSafe(repaired, 200);
         assertInserted(repaired, List.of("initialize"), List.of("identity-catalog"),
                 List.of("credential.initialize", "identity-catalog.read", "network.global-read", "overview-inventory.global-read", "user.read"));
-        assertGlobalReadDefinitionsUnassigned();
+        assertNewCompanyDefinitionsUnassigned();
         assertThat((String) JsonPath.read(repaired.body(), "$.manifestDigest")).isEqualTo(digest);
         assertThat(jdbc.queryForObject("SELECT F_03 FROM T_10_01_09 WHERE F_01='user.read'", Long.class)).isEqualTo(readAction);
         assertThat(jdbc.queryForObject("SELECT F_04 FROM T_10_01_09 WHERE F_01='user.read'", Long.class)).isEqualTo(userResource);
@@ -848,16 +848,16 @@ class IdentityBootstrapIT {
             assertThat(events.get(2).getInsertedPermissionCodes()).isEqualTo("credential.initialize\nidentity-catalog.read\nnetwork.global-read\noverview-inventory.global-read\nuser.read");
             assertThat(events.stream().map(CapabilityReconciliationEvent::getCorrelationId).distinct().count()).isEqualTo(6L);
         });
-        assertThat(count("T_10_01_09")).isEqualTo(55L); // fifty-four supported, one unrelated synthetic definition
+        assertThat(count("T_10_01_09")).isEqualTo(56L); // fifty-five supported, one unrelated synthetic definition
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM T_10_01_09", Long.class)).isEqualTo(
                 jdbc.queryForObject("SELECT COUNT(DISTINCT F_03,F_04) FROM T_10_01_09", Long.class));
     }
 
-    private void assertGlobalReadDefinitionsUnassigned() {
-        assertThat(jdbc.queryForList("SELECT F_01 FROM T_10_01_09 WHERE F_01 IN ('network.global-read','overview-inventory.global-read') ORDER BY F_01", String.class))
-                .containsExactly("network.global-read", "overview-inventory.global-read");
+    private void assertNewCompanyDefinitionsUnassigned() {
+        assertThat(jdbc.queryForList("SELECT F_01 FROM T_10_01_09 WHERE F_01 IN ('alarm.read','network.global-read','overview-inventory.global-read') ORDER BY F_01", String.class))
+                .containsExactly("alarm.read", "network.global-read", "overview-inventory.global-read");
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM T_10_01_14 rp JOIN T_10_01_09 p ON p.F_00=rp.F_02 "
-                + "WHERE p.F_01 IN ('network.global-read','overview-inventory.global-read')", Long.class)).isZero();
+                + "WHERE p.F_01 IN ('alarm.read','network.global-read','overview-inventory.global-read')", Long.class)).isZero();
     }
 
     private long permissionId(String code) {
@@ -948,7 +948,7 @@ class IdentityBootstrapIT {
                 assertThat(entry.get("platformPermission")).isEqualTo(false);
             });
         }
-        assertThat(definitions).hasSize(54).allSatisfy(entry -> {
+        assertThat(definitions).hasSize(55).allSatisfy(entry -> {
             assertThat(entry).containsOnlyKeys("id", "code", "displayName", "actionCode", "resourceTypeCode",
                     "platformPermission", "supported");
             assertThat(entry.get("supported")).isEqualTo(true);
@@ -988,7 +988,7 @@ class IdentityBootstrapIT {
         var tail = send(port, catalog + "?afterId=" + ids.getLast(), null, access);
         assertSafe(tail, 200);
         List<Number> tailIds = JsonPath.read(tail.body(), "$[*].id");
-        assertThat(tailIds).hasSize(57);
+        assertThat(tailIds).hasSize(58);
         assertThat(tailIds.stream().map(Number::longValue).toList()).isSorted()
                 .allSatisfy(id -> assertThat(id).isGreaterThan(ids.getLast().longValue()));
         assertThat(send(port, catalog + "?afterId=" + tailIds.getLast(), null, access).body()).isEqualTo("[]");
