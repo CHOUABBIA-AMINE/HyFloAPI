@@ -237,7 +237,7 @@ class OperationPersistenceIT {
         assertThat(metamodel).containsExactlyInAnyOrderElementsOf(TABLES.keySet());
         assertThat(metamodel).hasSize(57);
         assertThat(entityManager.getMetamodel().getEntities().stream()
-                .filter(entity -> entity.getJavaType().getPackageName().startsWith("dz.sh.hyflo.modules.")).count()).isEqualTo(224L);
+                .filter(entity -> entity.getJavaType().getPackageName().startsWith("dz.sh.hyflo.modules.")).count()).isEqualTo(226L);
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND BINARY TABLE_NAME IN ('T_40_01_06','T_40_01_07')", Long.class)).isZero();
         var repositories = new Repositories(applicationContext);
         for (var mapping : TABLES.entrySet()) {

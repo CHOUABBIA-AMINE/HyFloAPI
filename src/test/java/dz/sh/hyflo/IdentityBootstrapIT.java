@@ -558,7 +558,11 @@ class IdentityBootstrapIT {
                         "/v1/platform/groups/{groupId}/memberships/{membershipId}/revoke",
                         "/v1/platform/groups/{groupId}/role-grants", "/v1/platform/groups/{groupId}/role-grants/{grantId}/revoke",
                         "/v1/platform/security-history/role-definitions", "/v1/platform/security-history/group-definitions",
-                        "/v1/platform/security-history/capability-reconciliations", "/v1/platform/security-history/unattributed-authentication");
+                        "/v1/platform/security-history/capability-reconciliations", "/v1/platform/security-history/unattributed-authentication",
+                        "/v1/platform/facility-classification/categories", "/v1/platform/facility-classification/types",
+                        "/v1/platform/facility-classification/types/{typeId}/assignment",
+                        "/v1/platform/map-places", "/v1/platform/map-places/{pointId}",
+                        "/v1/platform/map-places/{pointId}/publish", "/v1/platform/map-places/{pointId}/withdraw");
         assertThat(paths.get(endpoint).toString()).contains("get=", "post=");
         assertSafe(send(port, endpoint + "/unregistered", null, access), 403);
 
