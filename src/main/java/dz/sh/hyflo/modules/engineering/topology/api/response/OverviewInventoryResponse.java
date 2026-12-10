@@ -20,6 +20,30 @@
 package dz.sh.hyflo.modules.engineering.topology.api.response;
 
 import java.time.LocalDate;
+import java.util.List;
+
+import dz.sh.hyflo.modules.engineering.topology.application.service.OverviewInventoryService;
+import io.swagger.v3.oas.annotations.media.Schema;
+
+import static io.swagger.v3.oas.annotations.media.Schema.RequiredMode.REQUIRED;
 
 public record OverviewInventoryResponse(String scopeId, LocalDate asOfDate, long pipelineSystems, long pipelines,
-        long stations, long inletTerminals, long outletTerminals) {}
+        long stations, long inletTerminals, long outletTerminals) {
+
+    public record WorkspaceInventoryBlock(@Schema(requiredMode = REQUIRED) String contextId,
+            @Schema(requiredMode = REQUIRED) String label, @Schema(requiredMode = REQUIRED) LocalDate asOfDate,
+            @Schema(requiredMode = REQUIRED) long pipelineSystems, @Schema(requiredMode = REQUIRED) long pipelines,
+            @Schema(requiredMode = REQUIRED) long stations, @Schema(requiredMode = REQUIRED) long inletTerminals,
+            @Schema(requiredMode = REQUIRED) long outletTerminals) {}
+    public record WorkspaceInventoryPage(@Schema(requiredMode = REQUIRED) List<WorkspaceInventoryBlock> items,
+            @Schema(nullable = true) String nextAfterId) {}
+
+    public static WorkspaceInventoryPage workspace(OverviewInventoryService.WorkspaceInventoryPage result) {
+        return new WorkspaceInventoryPage(result.items().stream().map(block -> {
+            var inventory = block.inventory();
+            return new WorkspaceInventoryBlock(inventory.scopeId(), block.label(), inventory.asOfDate(),
+                    inventory.pipelineSystems(), inventory.pipelines(), inventory.stations(),
+                    inventory.inletTerminals(), inventory.outletTerminals());
+        }).toList(), result.nextAfterId());
+    }
+}

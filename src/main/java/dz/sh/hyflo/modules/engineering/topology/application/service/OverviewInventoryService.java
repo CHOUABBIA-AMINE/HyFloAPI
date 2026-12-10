@@ -19,6 +19,7 @@
 
 package dz.sh.hyflo.modules.engineering.topology.application.service;
 
+import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.util.HashSet;
@@ -67,12 +68,28 @@ public class OverviewInventoryService {
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public Inventory inventory(CurrentIdentity principal, String scopeId) {
         LocalDate date = LocalDate.now(ZoneOffset.UTC);
-        var totals = new InventoryAccumulator();
-        long systemCount;
-        Set<Long> owners;
         if (scopeId != null && scopeId.startsWith("company:")) {
             long companyId = scopes.requireCompanyScope(principal, scopeId, CapabilityManifest.OVERVIEW_INVENTORY_READ);
-            owners = eligibleOwners(companyId, date);
+            return inventory(scopeId, date, eligibleOwners(companyId, date), null);
+        }
+        var scope = scopes.requireScope(principal, scopeId, CapabilityManifest.OVERVIEW_INVENTORY_READ);
+        return inventory(scopeId, date, eligibleOwners(scope.companyId(), date), scope.pipelineSystemId());
+    }
+
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    public WorkspaceInventoryPage workspaceInventory(CurrentIdentity principal, String afterId) {
+        Instant now = Instant.now();
+        LocalDate date = LocalDate.ofInstant(now, ZoneOffset.UTC);
+        var page = scopes.workspaceContexts(principal, CapabilityManifest.OVERVIEW_INVENTORY_READ, now, afterId);
+        var items = page.items().stream().map(context -> new WorkspaceInventoryBlock(context.label(),
+                inventory(context.contextId(), date, context.owner().ownerIds(), context.systemId()))).toList();
+        return new WorkspaceInventoryPage(items, page.nextAfterId());
+    }
+
+    private Inventory inventory(String scopeId, LocalDate date, Set<Long> owners, Long systemId) {
+        var totals = new InventoryAccumulator();
+        long systemCount;
+        if (systemId == null) {
             systemCount = 0;
             long afterId = 0;
             var page = PageRequest.of(0, SYSTEM_BATCH_SIZE);
@@ -86,11 +103,9 @@ public class OverviewInventoryService {
                 afterId = ids.getLast();
             }
         } else {
-            var scope = scopes.requireScope(principal, scopeId, CapabilityManifest.OVERVIEW_INVENTORY_READ);
-            owners = eligibleOwners(scope.companyId(), date);
             systemCount = 1;
-            totals.addPipelines(pipelines.findCurrentInventory(scope.pipelineSystemId(), owners, date));
-            totals.facilityIds.addAll(systemFacilities.findFacilityIds(scope.pipelineSystemId()));
+            totals.addPipelines(pipelines.findCurrentInventory(systemId, owners, date));
+            totals.facilityIds.addAll(systemFacilities.findFacilityIds(systemId));
         }
         totals.facilityIds.addAll(totals.departures);
         totals.facilityIds.addAll(totals.arrivals);
@@ -122,6 +137,9 @@ public class OverviewInventoryService {
             }
         }
     }
+
+    public record WorkspaceInventoryBlock(String label, Inventory inventory) {}
+    public record WorkspaceInventoryPage(List<WorkspaceInventoryBlock> items, String nextAfterId) {}
 
     public record Inventory(String scopeId, LocalDate asOfDate, long pipelineSystems, long pipelines,
             long stations, long inletTerminals, long outletTerminals) {}

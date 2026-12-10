@@ -346,6 +346,7 @@ class IdentityAuthorizationIT {
         long observerId = createAccount(c.first());
         long betaId = createAccount(c.second(), "authz-beta");
         long platformId = createAccount(c.first(), "authz-platform");
+        long mixedId = createAccount(c.first(), "authz-mixed");
         Instant now = Instant.now().truncatedTo(java.time.temporal.ChronoUnit.SECONDS);
         long[] fixture = new TransactionTemplate(transactions).execute(tx -> {
             User admin = entityManager.find(User.class, adminId);
@@ -393,6 +394,14 @@ class IdentityAuthorizationIT {
             entityManager.persist(new GroupMembership(platform, group, now.minusSeconds(60), now.plusSeconds(3600), admin));
             for (Role r : List.of(ordinary, netGlobal, invGlobal)) entityManager.persist(new GroupRoleGrant(group, r,
                     AuthorizationScope.global(c.first()), "synthetic group", now.minusSeconds(60), now.plusSeconds(3600), admin));
+            User mixed = entityManager.find(User.class, mixedId);
+            grant(mixed, role("P104B_SCOPE_ONLY", scope), AuthorizationScope.pipelineSystem(c.first(), selected.getId()),
+                    now.minusSeconds(60), now.plusSeconds(3600), admin);
+            var networkGroup = new Group("P104B_NETWORK_GROUP", "Synthetic Network group");
+            entityManager.persist(networkGroup);
+            entityManager.persist(new GroupMembership(mixed, networkGroup, now.minusSeconds(60), now.plusSeconds(3600), admin));
+            entityManager.persist(new GroupRoleGrant(networkGroup, role("P104B_INHERITED_NETWORK", net),
+                    AuthorizationScope.global(c.first()), "synthetic group", now.minusSeconds(60), now.plusSeconds(3600), admin));
             entityManager.flush();
             return new long[]{selected.getId(), sibling.getId(), foreign.getId(), retired.getId(),
                     restricted.getId(), netGlobal.getId(), invGlobal.getId(), ordinary.getId()};
@@ -405,6 +414,23 @@ class IdentityAuthorizationIT {
         String systems = "/v1/me/operating-scopes";
         String graph = "/v1/network/graph";
         String inventory = "/v1/overview/inventory";
+        String workspace = "/v1/workspace/network/contexts";
+        String workspaceInventory = "/v1/workspace/overview/inventory";
+        String selectedId = "pipeline-system:" + fixture[0];
+        String siblingId = "pipeline-system:" + fixture[1];
+        String companyId = "company:" + c.first();
+        assertProblem(get(workspace, null), 401, "AUTHENTICATION_REQUIRED");
+        for (String cursor : List.of("", "0", "company:0", "pipeline-system:01", "company:9223372036854775808")) {
+            assertProblem(get(workspace + "?afterId=" + cursor, admin), 400, "INVALID_REQUEST");
+        }
+        assertThat(workspaceContextIds(get(workspace, admin))).containsExactly(selectedId, siblingId);
+        assertThat(workspaceContextIds(get(workspace, beta))).containsExactly("company:" + c.second(),
+                "pipeline-system:" + fixture[2]);
+        assertThat(workspaceContextIds(get(workspace, observer))).isEmpty();
+        assertThat(workspaceContextIds(get(workspace, platform))).isEmpty();
+        String mixed = login("authz-mixed");
+        assertThat(workspaceContextIds(get(workspace, mixed))).containsExactly(selectedId);
+        assertInventoryDenied(get(workspaceInventory, mixed));
         assertProblem(get(companies, null), 401, "AUTHENTICATION_REQUIRED");
         for (String invalid : List.of("", "0", "-1", "x", "9223372036854775808"))
             assertProblem(get(companies + "?afterId=" + invalid, admin), 400, "INVALID_REQUEST");
@@ -446,6 +472,8 @@ class IdentityAuthorizationIT {
         }
         jdbc.update("UPDATE T_10_01_15 SET F_03=?, F_11=? WHERE F_00=?", Timestamp.from(Instant.now()), adminId, globals[1]);
         assertCompanyItems(get(companies, admin), List.of(companyItem(c.first(), "AUTHZ_FIRST", true, false)));
+        assertThat(workspaceContextIds(get(workspace, admin))).containsExactly(companyId, selectedId, siblingId);
+        assertThat(workspaceContextIds(get(workspaceInventory, admin))).containsExactly(selectedId, siblingId);
         long overviewGrant = new TransactionTemplate(transactions).execute(tx -> {
             User actor = entityManager.find(User.class, adminId);
             return grant(actor, entityManager.find(Role.class, fixture[6]), AuthorizationScope.global(c.first()),
@@ -453,6 +481,8 @@ class IdentityAuthorizationIT {
         });
         jdbc.update("UPDATE T_10_01_15 SET F_03=?, F_11=? WHERE F_00=?", Timestamp.from(Instant.now()), adminId, globals[0]);
         assertCompanyItems(get(companies, admin), List.of(companyItem(c.first(), "AUTHZ_FIRST", false, true)));
+        assertThat(workspaceContextIds(get(workspace, admin))).containsExactly(selectedId, siblingId);
+        assertThat(workspaceContextIds(get(workspaceInventory, admin))).containsExactly(companyId);
         jdbc.update("UPDATE T_10_01_15 SET F_03=?, F_11=? WHERE F_00=?", Timestamp.from(Instant.now()), adminId, overviewGrant);
         assertCompanyItems(get(companies, admin), List.of());
 
@@ -486,6 +516,8 @@ class IdentityAuthorizationIT {
         assertOperatingItems(get(systems, observer), List.of(fixture[0]));
         assertThat(get(graph + networkScope(fixture[0]), observer).statusCode()).isEqualTo(200);
         assertInventoryDenied(get(inventory + networkScope(fixture[0]), observer));
+        assertThat(workspaceContextIds(get(workspace, observer))).containsExactly(selectedId);
+        assertInventoryDenied(get(workspaceInventory, observer));
         for (long denied : List.of(fixture[1], fixture[2], fixture[3], Long.MAX_VALUE))
             assertNetworkDenied(get(graph + networkScope(denied), observer));
         assertCompanyItems(get(companies, observer), List.of());
@@ -536,7 +568,30 @@ class IdentityAuthorizationIT {
         });
         assertOperatingItems(get(systems, observer), List.of());
         assertNetworkDenied(get(graph + networkScope(fixture[2]), observer));
+        assertThat(workspaceContextIds(get(workspace, observer))).isEmpty();
         assertThat(get("/api-docs", admin).body()).contains("/v1/me/company-operating-scopes", "pipelineSystemId");
+        var added = new TransactionTemplate(transactions).execute(tx -> {
+            var base = entityManager.find(PipelineSystem.class, fixture[0]);
+            var ids = new ArrayList<String>();
+            for (int i = 0; i < 52; i++) {
+                var row = new PipelineSystem("P104B_DIRECTORY_" + i, null, null, "Workspace " + i, null, null, null,
+                        c.first(), base.getPipelineSystemType(), base.getOperationalStatus());
+                entityManager.persist(row);
+                ids.add("pipeline-system:" + row.getId());
+            }
+            return ids;
+        });
+        var expected = new ArrayList<>(List.of(companyId, selectedId, siblingId));
+        expected.addAll(added);
+        var firstPage = get(workspace, admin);
+        assertThat(workspaceContextIds(firstPage)).containsExactlyElementsOf(expected.subList(0, 50));
+        String cursor = JsonPath.read(firstPage.body(), "$.nextAfterId");
+        assertThat(cursor).isEqualTo(expected.get(49));
+        var nextPage = get(workspace + "?afterId=" + cursor, admin);
+        assertThat(workspaceContextIds(nextPage)).containsExactlyElementsOf(expected.subList(50, expected.size()));
+        assertThat(JsonPath.<Object>read(nextPage.body(), "$.nextAfterId")).isNull();
+        assertThat(workspaceContextIds(get(workspace + "?afterId=" + companyId, admin)))
+                .containsExactlyElementsOf(expected.subList(1, 51));
     }
 
     private static Map<String, Object> companyItem(long id, String label, boolean network, boolean overview) {
@@ -658,6 +713,16 @@ class IdentityAuthorizationIT {
         String empty = login("authz-empty");
         String foreign = login("authz-foreign");
 
+        String workspace = "/v1/workspace/overview/inventory";
+        assertProblem(get(workspace, null), 401, "AUTHENTICATION_REQUIRED");
+        assertProblem(get(workspace + "?afterId=pipeline-system:0", admin), 400, "INVALID_REQUEST");
+        for (String access : List.of(missingBase, platform)) assertInventoryDenied(get(workspace, access));
+        var systemBlocks = get(workspace, restricted);
+        assertThat(workspaceContextIds(systemBlocks)).containsExactly("pipeline-system:" + fixture.selected());
+        assertWorkspaceInventoryBlock(systemBlocks, get(endpoint + selected, restricted), "pipeline-system:" + fixture.selected());
+        var zeroBlock = get(workspace, empty);
+        assertThat(workspaceContextIds(zeroBlock)).containsExactly("company:" + c.third());
+        assertWorkspaceInventoryBlock(zeroBlock, get(endpoint + "?scopeId=company%3A" + c.third(), empty), "company:" + c.third());
         assertProblem(get(endpoint + company, null), 401, "AUTHENTICATION_REQUIRED");
         String denied = assertInventoryDenied(get(endpoint + company, admin));
         for (String access : List.of(restricted, missingBase, platform, foreign))
@@ -697,7 +762,13 @@ class IdentityAuthorizationIT {
                 }
             }
         });
-        assertCompanyInventory(get(endpoint + company, admin), c.first(), 501, 4, 2, 2, 2);
+        var companyCounts = get(endpoint + company, admin);
+        assertCompanyInventory(companyCounts, c.first(), 501, 4, 2, 2, 2);
+        String companyContext = "company:" + c.first();
+        var companyBlocks = get(workspace, admin);
+        assertThat(workspaceContextIds(companyBlocks)).containsExactly(companyContext);
+        assertWorkspaceInventoryBlock(companyBlocks, companyCounts, companyContext);
+        assertThat(workspaceContextIds(get(workspace + "?afterId=" + companyContext, admin))).isEmpty();
         var openapi = get("/api-docs", admin);
         assertThat(openapi.statusCode()).isEqualTo(200);
         assertThat(openapi.body()).contains("/v1/overview/inventory", "scopeId");
@@ -708,11 +779,39 @@ class IdentityAuthorizationIT {
         assertProblem(unavailable, 503, "IDENTITY_UNAVAILABLE");
         assertThat(unavailable.headers().firstValue("Cache-Control")).contains("no-store");
         assertThat(unavailable.body()).doesNotContain("pipelineSystems", "inletTerminals", Long.toString(Long.MAX_VALUE));
+        var workspaceUnavailable = get(workspace, admin);
+        assertProblem(workspaceUnavailable, 503, "IDENTITY_UNAVAILABLE");
+        assertThat(workspaceUnavailable.headers().firstValue("Cache-Control")).contains("no-store");
+        assertThat(workspaceUnavailable.body()).doesNotContain("items", "contextId", "pipelineSystems");
         // Revocation must deny before the dangling reference can be observed.
         jdbc.update("UPDATE T_10_01_15 SET F_03=?, F_11=? WHERE F_00=?",
                 Timestamp.from(Instant.now()), adminId, overviewGrant);
         assertThat(assertInventoryDenied(get(endpoint + company, admin))).isEqualTo(denied);
         assertInventory(get(endpoint + selected, admin), fixture.selected(), 3, 1, 2, 2);
+        var page = get(workspace + "?afterId=pipeline-system:" + fixture.sibling(), admin);
+        assertThat(workspaceContextIds(page)).hasSize(50).allMatch(id -> id.startsWith("pipeline-system:"));
+        String cursor = JsonPath.read(page.body(), "$.nextAfterId");
+        assertThat(cursor).isEqualTo(workspaceContextIds(page).getLast());
+        assertThat(workspaceContextIds(get(workspace + "?afterId=" + cursor, admin))).hasSize(50)
+                .doesNotContainAnyElementsOf(workspaceContextIds(page));
+    }
+
+    private static List<String> workspaceContextIds(HttpResponse<String> response) {
+        assertSharedMapPage(response);
+        return JsonPath.read(response.body(), "$.items[*].contextId");
+    }
+
+    private static void assertWorkspaceInventoryBlock(HttpResponse<String> response,
+            HttpResponse<String> scoped, String id) {
+        assertThat(scoped.statusCode()).isEqualTo(200);
+        Map<String, Object> expected = JsonPath.read(scoped.body(), "$");
+        Map<String, Object> block = JsonPath.read(response.body(), "$.items[0]");
+        assertThat(block).containsOnlyKeys("contextId", "label", "asOfDate", "pipelineSystems", "pipelines",
+                "stations", "inletTerminals", "outletTerminals").containsEntry("contextId", id);
+        assertThat((String) block.get("label")).isNotBlank();
+        for (String key : List.of("asOfDate", "pipelineSystems", "pipelines", "stations", "inletTerminals", "outletTerminals")) {
+            assertThat(block).containsEntry(key, expected.get(key));
+        }
     }
 
     private long grantCompanyInventoryPermission(long userId, long companyId, long roleId) {
@@ -1033,6 +1132,19 @@ class IdentityAuthorizationIT {
         assertNetworkDenied(get("/v1/network/pipelines/" + routes.pipelineIds().getFirst()
                 + "/geometry" + protectedScope, observer));
         assertNetworkDenied(get("/v1/network/assets/facility:" + network.station() + protectedScope, observer));
+        String workspaceGeometry = "/v1/workspace/network/pipelines/" + routes.pipelineIds().getFirst() + "/geometry";
+        String workspaceAsset = "/v1/workspace/network/assets/facility:" + network.station();
+        assertNetworkDenied(get(workspaceGeometry, observer));
+        assertNetworkDenied(get(workspaceAsset, observer));
+        assertThat(workspaceContextIds(get("/v1/workspace/network/contexts", observer))).isEmpty();
+        String authorized = login("authz-admin");
+        assertWorkspaceRead(get(workspaceGeometry, authorized));
+        assertWorkspaceRead(get(workspaceAsset, authorized));
+        jdbc.update("UPDATE T_10_01_15 SET F_03=?, F_11=? WHERE F_00=?",
+                Timestamp.from(Instant.now()), adminId, network.networkGrant());
+        assertNetworkDenied(get(workspaceGeometry, authorized));
+        assertNetworkDenied(get(workspaceAsset, authorized));
+        assertSharedMapPage(get(pipelines, observer));
 
         var firstFacilities = get(facilities + "?scopeId=company:" + companies.second(), observer);
         assertSharedMapPage(firstFacilities);
@@ -1077,6 +1189,9 @@ class IdentityAuthorizationIT {
 
         var openApi = get("/api-docs", login("authz-admin"));
         assertThat(openApi.statusCode()).isEqualTo(200);
+        assertWorkspaceOpenApi(openApi.body());
+        assertProblem(post("/v1/workspace/network/contexts", "{}", authorized), 403, "ACCESS_DENIED");
+        assertProblem(get("/v1/workspace/network/unsupported", authorized), 403, "ACCESS_DENIED");
         assertThat(JsonPath.<Map<String, Object>>read(openApi.body(), "$.paths")).containsKeys(
                 pipelines, facilities, pipelines + "/{pipelineId}/geometry");
         assertThat(JsonPath.<Map<String, Object>>read(openApi.body(), "$.components.schemas"))
@@ -1099,6 +1214,35 @@ class IdentityAuthorizationIT {
                 .containsOnlyKeys("pipelineId", "horizontalReference", "segments");
         assertThat(post("/v1/auth/logout", "", observer).statusCode()).isEqualTo(204);
         assertProblem(get(pipelines, observer), 401, "AUTHENTICATION_REQUIRED");
+    }
+
+    private static void assertWorkspaceOpenApi(String document) {
+        var schemas = Map.of("/v1/workspace/network/contexts", "WorkspaceContextPage",
+                "/v1/workspace/overview/inventory", "WorkspaceInventoryPage",
+                "/v1/workspace/network/pipelines/{pipelineId}/geometry", "WorkspaceRouteGeometry",
+                "/v1/workspace/network/assets/{assetId}", "WorkspaceAssetDetail");
+        var paths = JsonPath.<Map<String, Object>>read(document, "$.paths");
+        assertThat(paths.keySet().stream().filter(path -> path.startsWith("/v1/workspace/")).toList())
+                .containsExactlyInAnyOrderElementsOf(schemas.keySet());
+        for (var entry : schemas.entrySet()) {
+            String path = "$.paths['" + entry.getKey() + "']";
+            assertThat(JsonPath.<Map<String, Object>>read(document, path)).containsOnlyKeys("get");
+            assertThat(JsonPath.<List<String>>read(document, path + ".get.parameters[*].name"))
+                    .containsExactly(entry.getKey().contains("{pipelineId}") ? "pipelineId"
+                            : entry.getKey().contains("{assetId}") ? "assetId" : "afterId");
+            assertThat(JsonPath.<List<String>>read(document, path + ".get.responses['200'].content.*.schema['$ref']"))
+                    .contains("#/components/schemas/" + entry.getValue());
+        }
+        for (var entry : Map.of("WorkspaceContext", "contextId", "WorkspaceInventoryBlock", "contextId",
+                "CompanyAsset", "assetId", "CompanyPipelineItem", "pipelineId", "SystemContext", "scopeId").entrySet()) {
+            String schema = "$.components.schemas." + entry.getKey();
+            assertThat(JsonPath.<List<String>>read(document, schema + ".required")).contains(entry.getValue());
+            assertThat(JsonPath.<String>read(document, schema + ".properties." + entry.getValue() + ".type")).isEqualTo("string");
+        }
+        for (String page : List.of("WorkspaceContextPage", "WorkspaceInventoryPage")) {
+            assertThat(JsonPath.<Map<String, Object>>read(document, "$.components.schemas." + page + ".properties"))
+                    .containsOnlyKeys("items", "nextAfterId");
+        }
     }
 
     private CompanyMapFixture connectCompanyMapFixtures(Companies companies, NetworkFixture network, RouteFixture routes) {
@@ -1668,7 +1812,24 @@ class IdentityAuthorizationIT {
         String assets = "/v1/network/assets";
         String geometry = pipelines + "/" + route.pipelineIds().getFirst() + "/geometry";
         String asset = assets + "/facility:" + network.station();
+        String workspacePipelines = "/v1/workspace/network/pipelines";
+        String workspaceAssets = "/v1/workspace/network/assets";
+        String workspaceGeometry = workspacePipelines + "/" + route.pipelineIds().getFirst() + "/geometry";
+        String workspaceAsset = workspaceAssets + "/facility:" + network.station();
+        String workspaceSibling = workspacePipelines + "/" + route.sibling() + "/geometry";
         var routes = List.of(pipelines, assets, geometry, asset);
+        for (String path : List.of(workspaceGeometry, workspaceAsset)) {
+            assertProblem(get(path, null), 401, "AUTHENTICATION_REQUIRED");
+            for (String access : List.of(missingBase, platform, empty, foreign)) assertNetworkDenied(get(path, access));
+        }
+        assertNetworkDenied(get(workspaceSibling, restricted));
+        var restrictedAsset = get(workspaceAsset, restricted);
+        assertWorkspaceRead(restrictedAsset);
+        assertThat(JsonPath.<List<String>>read(restrictedAsset.body(), "$.asset.systemScopeIds"))
+                .containsExactly("pipeline-system:" + network.selected());
+        assertThat(JsonPath.<List<String>>read(restrictedAsset.body(), "$.systemContexts[*].scopeId"))
+                .containsExactly("pipeline-system:" + network.selected());
+        assertWorkspaceRead(get(workspaceGeometry, restricted));
         for (String path : routes) {
             assertProblem(get(path + company, null), 401, "AUTHENTICATION_REQUIRED");
             for (String access : List.of(admin, restricted, missingBase, platform, foreign))
@@ -1721,6 +1882,17 @@ class IdentityAuthorizationIT {
                 .isEqualTo(Long.toString(extra.siblingRevision()));
         assertThat(JsonPath.<Object>read(detail.body(), "$.systemContexts[2].latestPublishedRevision")).isNull();
         assertDecimal(detail.body(), "$.asset.location.latitudeDeg", "35.125");
+        var resourceDetail = get(workspaceAsset, admin);
+        assertWorkspaceRead(resourceDetail);
+        assertThat(JsonPath.<Map<String, Object>>read(resourceDetail.body(), "$"))
+                .containsOnlyKeys("asOfDate", "asset", "systemContexts");
+        for (String field : List.of("asset", "systemContexts")) {
+            assertThat(JsonPath.<Object>read(resourceDetail.body(), "$." + field))
+                    .isEqualTo(JsonPath.<Object>read(detail.body(), "$." + field));
+        }
+        var unlocated = get(workspaceAssets + "/facility:" + extra.endpointOnly(), admin);
+        assertWorkspaceRead(unlocated);
+        assertThat(JsonPath.<Object>read(unlocated.body(), "$.asset.location")).isNull();
         var terminal = get(assets + "/facility:" + extra.terminal() + company, admin);
         assertDecimal(terminal.body(), "$.asset.location.longitudeDeg", "-1.5");
         assertThat(JsonPath.<List<String>>read(terminal.body(), "$.asset.systemScopeIds"))
@@ -1750,7 +1922,16 @@ class IdentityAuthorizationIT {
         assertThat(JsonPath.<List<Object>>read(routeResponse.body(), "$.segments[1].points")).isEmpty();
         assertThat(JsonPath.<Object>read(routeResponse.body(), "$.horizontalReference")).isNull();
         assertThat(JsonPath.<Object>read(routeResponse.body(), "$.elevationReference")).isNull();
+        var resourceRoute = get(workspaceGeometry, admin);
+        assertWorkspaceRead(resourceRoute);
+        assertThat(JsonPath.<Map<String, Object>>read(resourceRoute.body(), "$")).containsOnlyKeys("asOfDate",
+                "pipeline", "source", "horizontalReference", "elevationReference", "segments", "systemContexts");
+        for (String field : List.of("pipeline", "source", "horizontalReference", "elevationReference", "segments", "systemContexts")) {
+            assertThat(JsonPath.<Object>read(resourceRoute.body(), "$." + field))
+                    .isEqualTo(JsonPath.<Object>read(routeResponse.body(), "$." + field));
+        }
         var siblingGeometry = get(pipelines + "/" + route.sibling() + "/geometry" + company, admin);
+        assertWorkspaceRead(get(workspaceSibling, admin));
         assertCompanyNetworkResponse(siblingGeometry, c.first());
         assertThat(JsonPath.<String>read(siblingGeometry.body(), "$.pipeline.systemScopeId")).isEqualTo("pipeline-system:" + extra.sibling());
         assertDecimal(siblingGeometry.body(), "$.segments[0].points[0].elevationM", "9");
@@ -1764,6 +1945,14 @@ class IdentityAuthorizationIT {
                 "facility:" + network.retiredFacility(), "facility:" + extra.unlinked(), "facility:" + extra.decom(),
                 "facility:" + extra.wrongConnection()))
             assertNetworkDenied(get(assets + "/" + id + company, admin));
+        for (String id : List.of("invalid", Long.toString(Long.MAX_VALUE), Long.toString(extra.foreignPipeline()),
+                Long.toString(extra.retiredPipeline()))) {
+            assertNetworkDenied(get(workspacePipelines + "/" + id + "/geometry", admin));
+        }
+        for (String id : List.of("invalid", "facility:" + Long.MAX_VALUE, "facility:" + network.foreignFacility(),
+                "facility:" + extra.unlinked())) {
+            assertNetworkDenied(get(workspaceAssets + "/" + id, admin));
+        }
         String emptyScope = "?scopeId=company%3A" + c.third();
         traverseCompanyPages(pipelines + emptyScope, empty, "pipelineId", List.of(), c.third());
         traverseCompanyPages(assets + emptyScope, empty, "assetId", List.of(), c.third());
@@ -1793,6 +1982,10 @@ class IdentityAuthorizationIT {
         assertProblem(tooLarge, 503, "IDENTITY_UNAVAILABLE");
         assertThat(tooLarge.headers().firstValue("Cache-Control")).contains("no-store");
         assertThat(tooLarge.body()).doesNotContain("pipelineId", "segments", "points", "systemContexts");
+        var resourceTooLarge = get(workspacePipelines + "/" + route.pipelineIds().getLast() + "/geometry", admin);
+        assertProblem(resourceTooLarge, 503, "IDENTITY_UNAVAILABLE");
+        assertThat(resourceTooLarge.headers().firstValue("Cache-Control")).contains("no-store");
+        assertThat(resourceTooLarge.body()).doesNotContain("pipelineId", "segments", "points", "systemContexts");
         var docs = get("/api-docs", admin);
         assertThat(docs.statusCode()).isEqualTo(200);
         assertThat(docs.body()).contains("/v1/network/pipelines", "/v1/network/pipelines/{pipelineId}/geometry",
@@ -1806,6 +1999,13 @@ class IdentityAuthorizationIT {
             assertThat(original.body()).doesNotContain("systemContexts", "systemScopeId");
         }
         assertThat(get("/v1/network/graph" + system, admin).statusCode()).isEqualTo(200);
+    }
+
+    private static void assertWorkspaceRead(HttpResponse<String> response) {
+        assertThat(response.statusCode()).isEqualTo(200);
+        assertThat(response.headers().firstValue("Cache-Control")).contains("no-store");
+        assertThat(JsonPath.<Map<String, Object>>read(response.body(), "$"))
+                .doesNotContainKeys("scopeId", "latestPublishedRevision");
     }
 
     private static void assertCompanyNetworkResponse(HttpResponse<String> response, long company) {

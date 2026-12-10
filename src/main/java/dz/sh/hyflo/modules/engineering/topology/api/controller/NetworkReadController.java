@@ -122,6 +122,27 @@ public class NetworkReadController {
         return respond(() -> NetworkReadResponse.sharedMapFacilities(network.sharedMapFacilities(principal, afterId)));
     }
 
+    @GetMapping("/v1/workspace/network/contexts")
+    @ApiResponse(responseCode = "200", content = @Content(schema = @Schema(implementation = NetworkReadResponse.WorkspaceContextPage.class)))
+    public ResponseEntity<?> workspaceContexts(@AuthenticationPrincipal CurrentIdentity principal,
+            @RequestParam(name = "afterId", required = false) String afterId) {
+        return respond(() -> NetworkReadResponse.workspaceContexts(network.workspaceContexts(principal, afterId)));
+    }
+
+    @GetMapping("/v1/workspace/network/pipelines/{pipelineId}/geometry")
+    @ApiResponse(responseCode = "200", content = @Content(schema = @Schema(implementation = NetworkReadResponse.WorkspaceRouteGeometry.class)))
+    public ResponseEntity<?> workspaceGeometry(@AuthenticationPrincipal CurrentIdentity principal,
+            @PathVariable("pipelineId") String pipelineId) {
+        return respond(() -> NetworkReadResponse.workspaceGeometry(network.workspaceGeometry(principal, pipelineId)));
+    }
+
+    @GetMapping("/v1/workspace/network/assets/{assetId}")
+    @ApiResponse(responseCode = "200", content = @Content(schema = @Schema(implementation = NetworkReadResponse.WorkspaceAssetDetail.class)))
+    public ResponseEntity<?> workspaceAsset(@AuthenticationPrincipal CurrentIdentity principal,
+            @PathVariable("assetId") String assetId) {
+        return respond(() -> NetworkReadResponse.workspaceAsset(network.workspaceAsset(principal, assetId)));
+    }
+
     private static boolean companyScope(String scopeId) {
         return scopeId != null && scopeId.startsWith("company:");
     }

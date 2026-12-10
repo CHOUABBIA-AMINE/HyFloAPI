@@ -20,11 +20,15 @@
 package dz.sh.hyflo.modules.engineering.topology.api.controller;
 
 import java.util.UUID;
+import java.util.function.Supplier;
 
 import dz.sh.hyflo.modules.engineering.topology.api.response.OverviewInventoryResponse;
 import dz.sh.hyflo.modules.engineering.topology.application.service.OverviewInventoryService;
 import dz.sh.hyflo.modules.foundation.identity.application.service.SessionAuthenticationService.CurrentIdentity;
 import dz.sh.hyflo.platform.exception.AuthenticationProblems;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import org.springframework.dao.DataAccessException;
 import org.springframework.http.CacheControl;
 import org.springframework.http.HttpStatus;
@@ -50,17 +54,32 @@ public class OverviewInventoryController {
     @GetMapping("/v1/overview/inventory")
     public ResponseEntity<?> inventory(@AuthenticationPrincipal CurrentIdentity principal,
             @RequestParam(name = "scopeId", required = false) String scopeId) {
-        try {
+        return respond(() -> {
             var result = inventory.inventory(principal, scopeId);
-            return ResponseEntity.ok().cacheControl(CacheControl.noStore())
-                    .body(new OverviewInventoryResponse(result.scopeId(), result.asOfDate(), result.pipelineSystems(),
-                            result.pipelines(), result.stations(), result.inletTerminals(), result.outletTerminals()));
+            return new OverviewInventoryResponse(result.scopeId(), result.asOfDate(), result.pipelineSystems(),
+                    result.pipelines(), result.stations(), result.inletTerminals(), result.outletTerminals());
+        }, false);
+    }
+
+    @GetMapping("/v1/workspace/overview/inventory")
+    @ApiResponse(responseCode = "200", content = @Content(schema = @Schema(implementation = OverviewInventoryResponse.WorkspaceInventoryPage.class)))
+    public ResponseEntity<?> workspaceInventory(@AuthenticationPrincipal CurrentIdentity principal,
+            @RequestParam(name = "afterId", required = false) String afterId) {
+        return respond(() -> OverviewInventoryResponse.workspace(inventory.workspaceInventory(principal, afterId)), true);
+    }
+
+    private static ResponseEntity<?> respond(Supplier<?> read, boolean acceptsCursor) {
+        try {
+            return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(read.get());
         } catch (AuthenticationException unauthenticated) {
             return ResponseEntity.status(HttpStatus.UNAUTHORIZED).header("WWW-Authenticate", "Bearer")
                     .cacheControl(CacheControl.noStore()).contentType(MediaType.APPLICATION_PROBLEM_JSON)
                     .body(AuthenticationProblems.problem(HttpStatus.UNAUTHORIZED, UUID.randomUUID().toString()));
         } catch (AccessDeniedException denied) {
             return problem(HttpStatus.FORBIDDEN);
+        } catch (IllegalArgumentException invalid) {
+            if (!acceptsCursor) throw invalid;
+            return problem(HttpStatus.BAD_REQUEST);
         } catch (DataAccessException | TransactionException | IllegalStateException unavailable) {
             return problem(HttpStatus.SERVICE_UNAVAILABLE);
         }

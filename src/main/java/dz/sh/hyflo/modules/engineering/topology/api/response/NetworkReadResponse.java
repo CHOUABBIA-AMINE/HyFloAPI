@@ -25,7 +25,10 @@ import java.time.LocalDate;
 import java.util.List;
 
 import dz.sh.hyflo.modules.engineering.topology.application.service.NetworkReadService;
+import dz.sh.hyflo.modules.foundation.identity.application.service.OperatingScopeQueryService;
 import io.swagger.v3.oas.annotations.media.Schema;
+
+import static io.swagger.v3.oas.annotations.media.Schema.RequiredMode.REQUIRED;
 
 public final class NetworkReadResponse {
 
@@ -95,10 +98,42 @@ public final class NetworkReadResponse {
         }).toList(), result.nextAfterId() == null ? null : Long.toString(result.nextAfterId()));
     }
 
-    public record SystemContext(String scopeId, String label, Revision latestPublishedRevision) {}
-    public record CompanyPipelineItem(String pipelineId, String code, String label, String systemScopeId) {}
-    public record CompanyAsset(String assetId, String code, String label, String facilityTypeCode,
-            AssetLocation location, List<String> systemScopeIds) {}
+    public record WorkspaceContext(@Schema(requiredMode = REQUIRED) String contextId,
+            @Schema(requiredMode = REQUIRED) String label) {}
+    public record WorkspaceContextPage(@Schema(requiredMode = REQUIRED) List<WorkspaceContext> items,
+            @Schema(nullable = true) String nextAfterId) {}
+    public record WorkspaceRouteGeometry(@Schema(requiredMode = REQUIRED) LocalDate asOfDate,
+            @Schema(requiredMode = REQUIRED) CompanyPipelineItem pipeline, @Schema(requiredMode = REQUIRED) String source,
+            @Schema(nullable = true) String horizontalReference, @Schema(nullable = true) String elevationReference,
+            @Schema(requiredMode = REQUIRED) List<RouteSegment> segments,
+            @Schema(requiredMode = REQUIRED) List<SystemContext> systemContexts) {}
+    public record WorkspaceAssetDetail(@Schema(requiredMode = REQUIRED) LocalDate asOfDate,
+            @Schema(requiredMode = REQUIRED) CompanyAsset asset,
+            @Schema(requiredMode = REQUIRED) List<SystemContext> systemContexts) {}
+
+    public static WorkspaceContextPage workspaceContexts(OperatingScopeQueryService.WorkspaceContextPage result) {
+        return new WorkspaceContextPage(result.items().stream()
+                .map(item -> new WorkspaceContext(item.contextId(), item.label())).toList(), result.nextAfterId());
+    }
+
+    public static WorkspaceRouteGeometry workspaceGeometry(NetworkReadService.WorkspaceRouteGeometry result) {
+        return new WorkspaceRouteGeometry(result.asOfDate(), companyPipeline(result.pipeline()), "CURRENT_RECORDS",
+                null, null, routeSegments(result.segments()), contexts(result.systemContexts()));
+    }
+
+    public static WorkspaceAssetDetail workspaceAsset(NetworkReadService.WorkspaceAssetDetail result) {
+        return new WorkspaceAssetDetail(result.asOfDate(), companyAsset(result.asset()), contexts(result.systemContexts()));
+    }
+
+    public record SystemContext(@Schema(requiredMode = REQUIRED) String scopeId,
+            @Schema(requiredMode = REQUIRED) String label, @Schema(nullable = true) Revision latestPublishedRevision) {}
+    public record CompanyPipelineItem(@Schema(requiredMode = REQUIRED) String pipelineId,
+            @Schema(requiredMode = REQUIRED) String code, @Schema(requiredMode = REQUIRED) String label,
+            @Schema(requiredMode = REQUIRED) String systemScopeId) {}
+    public record CompanyAsset(@Schema(requiredMode = REQUIRED) String assetId,
+            @Schema(requiredMode = REQUIRED) String code, @Schema(requiredMode = REQUIRED) String label,
+            @Schema(requiredMode = REQUIRED) String facilityTypeCode, @Schema(nullable = true) AssetLocation location,
+            @Schema(requiredMode = REQUIRED) List<String> systemScopeIds) {}
     public record CompanyPipelinePage(String scopeId, LocalDate asOfDate, Revision latestPublishedRevision,
             List<CompanyPipelineItem> items, String nextAfterId, List<SystemContext> systemContexts) {}
     public record CompanyAssetPage(String scopeId, LocalDate asOfDate, Revision latestPublishedRevision,
