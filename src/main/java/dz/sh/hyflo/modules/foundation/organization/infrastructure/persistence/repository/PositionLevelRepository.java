@@ -20,7 +20,13 @@
 package dz.sh.hyflo.modules.foundation.organization.infrastructure.persistence.repository;
 
 import dz.sh.hyflo.modules.foundation.organization.domain.model.PositionLevel;
+import java.util.List;
+import java.util.Optional;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.repository.Repository;
 
 public interface PositionLevelRepository extends Repository<PositionLevel, Long> {
+
+    Optional<PositionLevel> findById(Long id);
+    List<PositionLevel> findByIdGreaterThanOrderById(long afterId, Pageable page);
 }

@@ -112,4 +112,13 @@ public class OrganizationUnit {
     public OrganizationUnit getParentUnit() {
         return organizationUnit;
     }
+
+    public void rename(String ar, String fr, String en) {
+        if (Stream.of(ar, fr, en).noneMatch(value -> value != null && !value.isBlank())) {
+            throw new IllegalArgumentException("At least one localized name is required");
+        }
+        nameAr = ar;
+        nameFr = fr;
+        nameEn = en;
+    }
 }

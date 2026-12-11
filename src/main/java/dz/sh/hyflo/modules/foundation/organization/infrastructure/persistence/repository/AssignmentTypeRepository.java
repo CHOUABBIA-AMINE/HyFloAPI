@@ -20,7 +20,13 @@
 package dz.sh.hyflo.modules.foundation.organization.infrastructure.persistence.repository;
 
 import dz.sh.hyflo.modules.foundation.organization.domain.model.AssignmentType;
+import java.util.List;
+import java.util.Optional;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.repository.Repository;
 
 public interface AssignmentTypeRepository extends Repository<AssignmentType, Long> {
+
+    Optional<AssignmentType> findById(Long id);
+    List<AssignmentType> findByIdGreaterThanOrderById(long afterId, Pageable page);
 }

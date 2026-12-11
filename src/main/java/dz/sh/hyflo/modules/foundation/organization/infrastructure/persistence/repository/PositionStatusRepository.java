@@ -20,7 +20,13 @@
 package dz.sh.hyflo.modules.foundation.organization.infrastructure.persistence.repository;
 
 import dz.sh.hyflo.modules.foundation.organization.domain.model.PositionStatus;
+import java.util.List;
+import java.util.Optional;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.repository.Repository;
 
 public interface PositionStatusRepository extends Repository<PositionStatus, Long> {
+
+    Optional<PositionStatus> findByCode(String code);
+    List<PositionStatus> findByIdGreaterThanOrderById(long afterId, Pageable page);
 }

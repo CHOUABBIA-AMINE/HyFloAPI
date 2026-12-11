@@ -247,3 +247,9 @@ Identity owns the one-time first curator appointment under its locked platform g
 - Assets supplies owner-scoped facility information, direct child facilities and current direct equipment installations. Foundation Reference resolves recorded active product codes.
 - Safety reads only recorded alarms for the admitted subject and independently requires `alarm.read` in its company. The revision check qualifies recorded metadata against currently admitted systems. Historical subject membership remains unqualified.
 - Identity performs the audited first company alarm-reader appointment through the existing grant model. Audit owns its permanent company marker and field changes in the same transaction.
+
+### Organization management
+
+Organization owns the company unit and employee workflows and the shared position catalog. Company employee ownership derives from all recorded assignments. Assignment creation and transfer lock the target position before writing, and position deactivation checks open and future assignments under the same row lock.
+
+Identity's Organization management authorization service uses current company and platform permissions and returns only scalar actor evidence. It checks account links for Organization under the employee lock. Audit records Organization changes and first-manager markers in the writer's transaction, with masked evidence for personal details.

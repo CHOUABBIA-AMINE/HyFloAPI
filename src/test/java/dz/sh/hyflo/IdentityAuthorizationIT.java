@@ -2043,6 +2043,241 @@ class IdentityAuthorizationIT {
         return alarm;
     }
 
+    @Test
+    void managesAuthorizedOrganizationAndSharedPositions() throws Exception {
+        var setup = mapCuratorSetup();
+        var company = "?companyId=" + setup.companies().first();
+        String units = "/v1/organization/units";
+        String employees = "/v1/organization/employees";
+        String positions = "/v1/platform/positions";
+        assertConfigured(post("/v1/platform/capabilities/reconcile", "{\"reason\":\"Organization test setup\"}", setup.token()), 200);
+        long orgUser = createAccount(setup.companies().first(), "org-manager");
+        long positionUser = createAccount(setup.companies().first(), "pos-manager");
+        long organizationRole = managementRole(setup.token(), false);
+        long positionRole = managementRole(setup.token(), true);
+        String org = login("org-manager");
+        String pos = login("pos-manager");
+        assertProblem(get(units + company, org), 403, "ACCESS_DENIED");
+        assertProblem(get(positions, pos), 403, "ACCESS_DENIED");
+        assertProblem(post(alarmGrants(orgUser) + company, grantBody(organizationRole,
+                Instant.now().truncatedTo(java.time.temporal.ChronoUnit.SECONDS).plusSeconds(1200)), setup.token()), 403, "ACCESS_DENIED");
+        assertConfigured(post(organizationAppointment(orgUser, company), appointmentBody(organizationRole), setup.token()), 201);
+        assertConfigured(post(positionAppointment(positionUser), appointmentBody(positionRole), setup.token()), 201);
+        assertProblem(get(positions, org), 403, "ACCESS_DENIED");
+        assertProblem(get(units + company, pos), 403, "ACCESS_DENIED");
+        var refs = organizationCatalogs();
+        String positionBody = "{\"code\":\"P106_ENGINEER\",\"titleEn\":\"Engineer\",\"positionLevelId\":"
+                + refs.level() + ",\"reason\":\"Create position\"}";
+        long position = responseId(post(positions, positionBody, pos), 201);
+        assertThat(post(positions, positionBody, pos).statusCode()).isEqualTo(409);
+        assertConfigured(putOrganization(positions + "/" + position,
+                "{\"titleFr\":\"Ingénieur\",\"positionLevelId\":" + refs.level() + ",\"reason\":\"Amend position\"}", pos), 200);
+        String unitBody = "{\"code\":\"P106_DIV\",\"nameEn\":\"Operations\",\"typeId\":" + refs.unitType()
+                + ",\"statusId\":" + refs.unitStatus() + ",\"parentId\":%s,\"reason\":\"Create unit\"}";
+        assertProblem(post(units + company, unitBody.formatted(setup.companies().second()), org), 403, "ACCESS_DENIED");
+        long child = responseId(post(units + company, unitBody.formatted(setup.companies().first()), org), 201);
+        assertConfigured(putOrganization(units + "/" + child + company,
+                "{\"nameFr\":\"Exploitation\",\"reason\":\"Rename unit\"}", org), 200);
+        var listed = get(units + company + "&search=P106_", org);
+        assertConfigured(listed, 200);
+        assertThat(JsonPath.<List<String>>read(listed.body(), "$.items[*].code")).containsExactly("P106_DIV");
+        var lookup = client.send(HttpRequest.newBuilder(uri("/v1/organization/lookups/position-levels" + company))
+                .header("Authorization", "Bearer " + org).header("Accept-Language", "fr").GET().build(),
+                HttpResponse.BodyHandlers.ofString());
+        assertConfigured(lookup, 200);
+        assertThat(JsonPath.<List<String>>read(lookup.body(), "$.items[*].label")).containsExactly("Ingénieur");
+        assertProblem(get(units + "/" + setup.companies().second() + company, org), 403, "ACCESS_DENIED");
+
+        var day = LocalDate.now(ZoneOffset.UTC);
+        long employee = responseId(post(employees + company, employeeBody("P106-A", child, position, refs, day), org), 201);
+        var history = get(employees + "/" + employee + "/assignments" + company, org);
+        assertConfigured(history, 200);
+        assertThat(JsonPath.<List<?>>read(history.body(), "$.items")).hasSize(1);
+        assertThat(post(positions + "/" + position + "/deactivate", "{\"reason\":\"Still occupied\"}", pos).statusCode())
+                .isEqualTo(409);
+        assertConfigured(putOrganization(employees + "/" + employee + company,
+                "{\"firstNameLt\":\"Amended\",\"lastNameLt\":\"Employee\",\"employeeTypeId\":" + refs.employeeType()
+                        + ",\"reason\":\"Amend employee\"}", org), 200);
+        assertThat(post(employees + "/" + employee + "/terminate" + company, "{\"reason\":\"New hire\"}", org).statusCode())
+                .isEqualTo(409);
+        long prior = priorEmployee("P106-PRIOR", setup.companies().first(), position, refs, day.minusDays(5));
+        long foreign = priorEmployee("P106-FOREIGN", setup.companies().second(), position, refs, day.minusDays(5));
+        assertProblem(get(employees + "/" + foreign + company, org), 403, "ACCESS_DENIED");
+        assertConfigured(post(employees + "/" + prior + "/assignments/transfer" + company, """
+                {"unitId":%s,"positionId":%s,"assignmentTypeId":%s,"effectiveOn":"%s","reason":"Transfer"}
+                """.formatted(setup.companies().first(), position, refs.assignmentType(), day.plusDays(1)), org), 201);
+        history = get(employees + "/" + prior + "/assignments" + company, org);
+        assertThat(JsonPath.<List<String>>read(history.body(), "$.items[*].statusCode")).containsExactly("ENDED", "ACTIVE");
+
+        long vacant = responseId(post(positions, positionBody.replace("P106_ENGINEER", "P106_VACANT"), pos), 201);
+        long departing = priorEmployee("P106-END", setup.companies().first(), vacant, refs, day.minusDays(5));
+        String terminate = employees + "/" + departing + "/terminate" + company;
+        String termination = "{\"reason\":\"Terminate employment\"}";
+        new TransactionTemplate(transactions).executeWithoutResult(tx ->
+                entityManager.find(User.class, orgUser).linkEmployee(departing));
+        assertThat(post(terminate, termination, org).statusCode()).isEqualTo(409);
+        new TransactionTemplate(transactions).executeWithoutResult(tx ->
+                entityManager.find(User.class, orgUser).unlinkEmployee());
+        assertConfigured(post(terminate, termination, org), 200);
+        assertConfigured(post(positions + "/" + vacant + "/deactivate", "{\"reason\":\"Close vacant position\"}", pos), 200);
+        assertThat(post(employees + company, employeeBody("P106-INACTIVE", child, vacant, refs, day), org).statusCode()).isEqualTo(409);
+        assertProblem(get("/v1/organization/lookups/unlisted" + company, org), 403, "ACCESS_DENIED");
+        assertProblem(client.send(HttpRequest.newBuilder(uri(employees + "/" + employee + company))
+                .header("Authorization", "Bearer " + org).DELETE().build(), HttpResponse.BodyHandlers.ofString()),
+                403, "ACCESS_DENIED");
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM T_20_02_01 WHERE F_02='employee.terminate' AND F_06=?",
+                Long.class, departing)).isEqualTo(1L);
+        var api = get("/api-docs", org);
+        assertThat(api.statusCode()).isEqualTo(200);
+        assertThat(JsonPath.<Map<String, Object>>read(api.body(), "$.paths")).containsKeys(units, employees,
+                "/v1/organization/employees/{employeeId}/assignments/transfer", "/v1/platform/positions/{positionId}/deactivate");
+        long roleGrant = jdbc.queryForObject("SELECT F_00 FROM T_10_01_15 WHERE F_08=? AND F_09=?", Long.class,
+                orgUser, organizationRole);
+        assertConfigured(post(alarmGrants(orgUser) + "/" + roleGrant + "/revoke" + company, "", setup.token()), 204);
+        assertProblem(get(units + company, org), 403, "ACCESS_DENIED");
+    }
+
+    @Test
+    void serializesOrganizationAppointmentsAndRollsBackFailedChanges() throws Exception {
+        var setup = mapCuratorSetup();
+        long companyId = setup.companies().first();
+        String company = "?companyId=" + companyId;
+        long one = createAccount(companyId, "org-one");
+        long two = createAccount(companyId, "org-two");
+        long three = createAccount(companyId, "pos-one");
+        long four = createAccount(companyId, "pos-two");
+        long role = managementRole(setup.token(), false);
+        long platformRole = managementRole(setup.token(), true);
+        String first = organizationAppointment(one, company);
+        String second = organizationAppointment(two, company);
+        assertProblem(post(organizationAppointment(setup.administrator(), company), appointmentBody(role), setup.token()), 403, "ACCESS_DENIED");
+        assertThat(post(first, appointmentBody(platformRole), setup.token()).statusCode()).isEqualTo(409);
+        breakOrganizationAudit();
+        try {
+            assertProblem(post(first, appointmentBody(role), setup.token()), 503, "IDENTITY_UNAVAILABLE");
+            assertProblem(post(positionAppointment(three), appointmentBody(platformRole), setup.token()), 503, "IDENTITY_UNAVAILABLE");
+        } finally {
+            jdbc.execute("DROP TRIGGER hyflo_test_org_audit_failure");
+        }
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM T_10_01_15 WHERE F_09=?", Long.class, role)).isZero();
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM T_10_01_20 WHERE F_09=?", Long.class, platformRole)).isZero();
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM T_20_02_01 WHERE F_02 IN "
+                + "('organization-manager.initialize','position-manager.initialize')", Long.class)).isZero();
+        boolean companyFirst = appointmentRace(first, second, role, setup.token());
+        boolean platformFirst = appointmentRace(positionAppointment(three), positionAppointment(four), platformRole, setup.token());
+        String org = login(companyFirst ? "org-one" : "org-two");
+        String pos = login(platformFirst ? "pos-one" : "pos-two");
+        var refs = organizationCatalogs();
+        long position = responseId(post("/v1/platform/positions", """
+                {"code":"P106_RACE","titleEn":"Race position","positionLevelId":%s,"reason":"Create position"}
+                """.formatted(refs.level()), pos), 201);
+        String employees = "/v1/organization/employees" + company;
+        var day = LocalDate.now(ZoneOffset.UTC);
+        breakOrganizationAudit();
+        try {
+            assertThat(post(employees, employeeBody("P106-ROLLBACK", companyId, position, refs, day), org).statusCode()).isEqualTo(503);
+        } finally {
+            jdbc.execute("DROP TRIGGER hyflo_test_org_audit_failure");
+        }
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM T_10_02_09 WHERE F_01='P106-ROLLBACK'", Long.class)).isZero();
+        var add = client.sendAsync(postRequest(employees, employeeBody("P106-RACE", companyId, position, refs, day), org),
+                HttpResponse.BodyHandlers.ofString());
+        var deactivate = client.sendAsync(postRequest("/v1/platform/positions/" + position + "/deactivate",
+                "{\"reason\":\"Deactivate vacancy\"}", pos), HttpResponse.BodyHandlers.ofString());
+        int addStatus = add.get(25, java.util.concurrent.TimeUnit.SECONDS).statusCode();
+        int deactivateStatus = deactivate.get(25, java.util.concurrent.TimeUnit.SECONDS).statusCode();
+        assertThat(List.of(addStatus, deactivateStatus)).isIn(List.of(201, 409), List.of(409, 200));
+        long winner = companyFirst ? one : two;
+        long winnerGrant = jdbc.queryForObject("SELECT F_00 FROM T_10_01_15 WHERE F_08=? AND F_09=?", Long.class, winner, role);
+        assertConfigured(post(alarmGrants(winner) + "/" + winnerGrant + "/revoke" + company, "", setup.token()), 204);
+        assertThat(post(companyFirst ? second : first, appointmentBody(role), setup.token()).statusCode()).isEqualTo(409);
+    }
+
+    private boolean appointmentRace(String first, String second, long role, String token) throws Exception {
+        var a = client.sendAsync(postRequest(first, appointmentBody(role), token), HttpResponse.BodyHandlers.ofString());
+        var b = client.sendAsync(postRequest(second, appointmentBody(role), token), HttpResponse.BodyHandlers.ofString());
+        int firstStatus = a.get(25, java.util.concurrent.TimeUnit.SECONDS).statusCode();
+        assertThat(List.of(firstStatus, b.get(25, java.util.concurrent.TimeUnit.SECONDS).statusCode()))
+                .containsExactlyInAnyOrder(201, 409);
+        return firstStatus == 201;
+    }
+
+    private void breakOrganizationAudit() {
+        jdbc.execute("CREATE TRIGGER hyflo_test_org_audit_failure BEFORE INSERT ON T_20_02_02 FOR EACH ROW "
+                + "SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='synthetic organization audit failure'");
+    }
+
+    private static String organizationAppointment(long user, String company) {
+        return alarmGrants(user) + "/organization-manager-initialize" + company;
+    }
+
+    private static String positionAppointment(long user) {
+        return platformGrants(user) + "/position-manager-initialize";
+    }
+
+    private long managementRole(String token, boolean platform) throws Exception {
+        String prefix = platform ? "platform-position" : "organization";
+        long role = responseId(post("/v1/platform/roles", """
+                {"code":"P106_%s","displayName":"Synthetic manager","platformRole":%s,"reason":"Test bundle"}
+                """.formatted(platform ? "POSITION" : "ORGANIZATION", platform), token), 201);
+        for (var verb : List.of("read", "manage")) {
+            long permission = jdbc.queryForObject("SELECT F_00 FROM T_10_01_09 WHERE F_01 = ?", Long.class, prefix + "." + verb);
+            assertConfigured(post("/v1/platform/roles/" + role + "/permissions/" + permission + "/associate",
+                    "{\"reason\":\"Synthetic role setup\"}", token), 204);
+        }
+        return role;
+    }
+
+    private static long responseId(HttpResponse<String> response, int status) {
+        assertConfigured(response, status);
+        return JsonPath.<Number>read(response.body(), "$.id").longValue();
+    }
+
+    private HttpResponse<String> putOrganization(String path, String body, String token) throws Exception {
+        return client.send(HttpRequest.newBuilder(uri(path)).timeout(Duration.ofSeconds(20))
+                .header("Authorization", "Bearer " + token).header("Content-Type", "application/json")
+                .PUT(HttpRequest.BodyPublishers.ofString(body)).build(), HttpResponse.BodyHandlers.ofString());
+    }
+
+    private OrgCatalogs organizationCatalogs() {
+        return new TransactionTemplate(transactions).execute(tx -> {
+            var employeeType = new EmployeeType("PERMANENT", null, null, "Permanent");
+            var assignmentType = new AssignmentType("PRIMARY", null, null, "Primary");
+            var level = new PositionLevel("ENGINEER", null, "Ingénieur", "Engineer");
+            for (var entry : List.of(employeeType, assignmentType, level,
+                    new EmployeeStatus("ACTIVE", null, null, "Active"), new EmployeeStatus("TERMINATED", null, null, "Terminated"),
+                    new PositionStatus("ACTIVE", null, null, "Active"), new PositionStatus("INACTIVE", null, null, "Inactive"),
+                    new AssignmentStatus("ACTIVE", null, null, "Active"), new AssignmentStatus("ENDED", null, null, "Ended"))) {
+                entityManager.persist(entry);
+            }
+            return new OrgCatalogs(employeeType.getId(), assignmentType.getId(), level.getId(),
+                    jdbc.queryForObject("SELECT F_00 FROM T_10_02_01 WHERE F_01='DIVISION'", Long.class),
+                    jdbc.queryForObject("SELECT F_00 FROM T_10_02_06 WHERE F_01='ACTIVE'", Long.class));
+        });
+    }
+
+    private record OrgCatalogs(long employeeType, long assignmentType, long level, long unitType, long unitStatus) {}
+
+    private static String employeeBody(String number, long unit, long position, OrgCatalogs refs, LocalDate day) {
+        return """
+                {"employeeNumber":"%s","firstNameLt":"Synthetic","lastNameLt":"Employee","hiredOn":"%s",
+                 "employeeTypeId":%d,"unitId":%d,"positionId":%d,"assignmentTypeId":%d,"reason":"Create employee"}
+                """.formatted(number, day, refs.employeeType(), unit, position, refs.assignmentType());
+    }
+
+    private long priorEmployee(String number, long unit, long position, OrgCatalogs refs, LocalDate hired) {
+        return new TransactionTemplate(transactions).execute(tx -> {
+            var employee = new Employee(number, null, null, "Synthetic", "Employee", hired, null,
+                    entityManager.find(EmployeeType.class, refs.employeeType()),
+                    entityManager.createQuery("from EmployeeStatus s where s.code='ACTIVE'", EmployeeStatus.class).getSingleResult());
+            entityManager.persist(employee);
+            employeeAssignments.assign(employee.getId(), entityManager.find(OrganizationUnit.class, unit),
+                    entityManager.find(Position.class, position), hired, entityManager.find(AssignmentType.class, refs.assignmentType()),
+                    entityManager.createQuery("from AssignmentStatus s where s.code='ACTIVE'", AssignmentStatus.class).getSingleResult());
+            return employee.getId();
+        });
+    }
+
     private MapCuratorSetup mapCuratorSetup() throws Exception {
         var companies = createCompanies();
         long admin = bootstrap.initializeWithPlatform(companies.first(), "map-bootstrap", "map-bootstrap@example.invalid",

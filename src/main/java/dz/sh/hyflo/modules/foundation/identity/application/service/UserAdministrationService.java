@@ -19,6 +19,7 @@
 
 package dz.sh.hyflo.modules.foundation.identity.application.service;
 
+import dz.sh.hyflo.modules.coordination.audit.application.service.OrganizationManagementAuditService;
 import dz.sh.hyflo.modules.coordination.audit.application.service.AlarmReaderAppointmentAuditService;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
@@ -55,6 +56,7 @@ public class UserAdministrationService {
     private final RoleRepository roles;
     private final GroupRoleGrantRepository groupGrants;
     private final AlarmReaderAppointmentAuditService alarmReaderAudit;
+    private final OrganizationManagementAuditService organizationAudit;
     private final PlatformRoleGrantRepository platformGrants;
     private final PlatformAuthorizationService platformAuthorization;
     private final PlatformRoleGrantService platformGrantService;
@@ -76,7 +78,7 @@ public class UserAdministrationService {
             UserEmployeeAssociationEventService employeeEvents, PlatformRoleGrantRepository platformGrants,
             PlatformAuthorizationService platformAuthorization, PlatformRoleGrantService platformGrantService,
             OperatingScopeQueryService operatingScopes, RoleRepository roles, GroupRoleGrantRepository groupGrants,
-            AlarmReaderAppointmentAuditService alarmReaderAudit) {
+            AlarmReaderAppointmentAuditService alarmReaderAudit, OrganizationManagementAuditService organizationAudit) {
         this.authorization = authorization;
         this.operatingScopes = operatingScopes;
         this.users = users;
@@ -86,6 +88,7 @@ public class UserAdministrationService {
         this.roles = roles;
         this.groupGrants = groupGrants;
         this.alarmReaderAudit = alarmReaderAudit;
+        this.organizationAudit = organizationAudit;
         this.platformGrants = platformGrants;
         this.platformAuthorization = platformAuthorization;
         this.platformGrantService = platformGrantService;
@@ -602,7 +605,7 @@ public class UserAdministrationService {
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public Grant initializeAlarmReader(CurrentIdentity principal, long companyId, long userId, long roleId,
             String reason, String correlationId) {
-        User actor = lockAlarmAppointmentAuthority(principal, companyId);
+        User actor = lockCompanyFirstAppointmentAuthority(principal, companyId);
         if (roleId <= 0 || userId <= 0 || reason == null || reason.isBlank() || reason.length() > 255) {
             throw new IllegalArgumentException("Invalid grant input");
         }
@@ -623,14 +626,45 @@ public class UserAdministrationService {
         if (alarmReaderAudit.exists(companyId)
                 || grants.countNonEndedForCompanyRole(companyId, roleId, now) != 0
                 || groupGrants.countNonEndedForCompanyRole(companyId, roleId, now) != 0) throw rejected();
-        actor = lockAlarmAppointmentAuthority(principal, companyId);
+        actor = lockCompanyFirstAppointmentAuthority(principal, companyId);
         now = Instant.now().truncatedTo(ChronoUnit.MICROS);
         var grant = grants.save(new UserRoleGrant(target, role, AuthorizationScope.global(companyId), reason, now, null, actor));
         alarmReaderAudit.record(companyId, actor.getId(), actor.getUsername(), userId, roleId, grant.getId(), reason, now, correlationId);
         return grantProjection(grant);
     }
 
-    private User lockAlarmAppointmentAuthority(CurrentIdentity principal, long companyId) {
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    public Grant initializeOrganizationManager(CurrentIdentity principal, long companyId, long userId, long roleId,
+            String reason, String correlationId) {
+        User actor = lockCompanyFirstAppointmentAuthority(principal, companyId);
+        if (roleId <= 0 || userId <= 0 || reason == null || reason.isBlank() || reason.length() > 255) {
+            throw new IllegalArgumentException("Invalid grant input");
+        }
+        User target = lockGrantTarget(actor, userId);
+        if (target.getOwningOrganizationUnitId() != companyId
+                || !target.getUserType().hasCode(UserType.HUMAN_CODE)
+                || !SessionAuthenticationService.eligible(target)
+                || !platformGrantService.hasSupportedCredential(userId)) throw denied();
+        Role role = roles.findForUpdate(roleId).orElseThrow(UserAdministrationService::denied);
+        var bundle = permissions.findForRolesForWrite(Set.of(roleId));
+        if (!role.isEnabled() || role.isPlatformRole() || bundle.size() != 2) throw rejected();
+        var codes = Set.of(CapabilityManifest.ORGANIZATION_READ, CapabilityManifest.ORGANIZATION_MANAGE);
+        if (bundle.stream().anyMatch(link -> !EffectiveAuthorizationService.validCompanyPermission(link.getPermission())
+                || !CapabilityManifest.supports(link.getPermission()))
+                || !bundle.stream().map(link -> link.getPermission().getCode()).collect(Collectors.toSet()).equals(codes)) throw rejected();
+
+        Instant now = Instant.now().truncatedTo(ChronoUnit.MICROS);
+        if (organizationAudit.appointed(companyId)
+                || grants.countNonEndedForCompanyRole(companyId, roleId, now) != 0
+                || groupGrants.countNonEndedForCompanyRole(companyId, roleId, now) != 0) throw rejected();
+        actor = lockCompanyFirstAppointmentAuthority(principal, companyId);
+        now = Instant.now().truncatedTo(ChronoUnit.MICROS);
+        var grant = grants.save(new UserRoleGrant(target, role, AuthorizationScope.global(companyId), reason, now, null, actor));
+        organizationAudit.appoint(companyId, actor.getId(), actor.getUsername(), userId, roleId, grant.getId(), reason, correlationId);
+        return grantProjection(grant);
+    }
+
+    private User lockCompanyFirstAppointmentAuthority(CurrentIdentity principal, long companyId) {
         User actor = platformAuthorization.requireCatalogWrite(principal, PlatformAuthorizationService.GRANT_ASSIGN);
         if (actor.getOwningOrganizationUnitId() != companyId) throw denied();
         return lockAuthority(principal, companyId, "user-role-grant.assign");
@@ -776,4 +810,11 @@ public class UserAdministrationService {
     }
 
     public record Account(long id, String username, String email, long companyId, String userTypeCode, String userStatusCode) {}
+
+    @Transactional(propagation = org.springframework.transaction.annotation.Propagation.MANDATORY)
+    OrganizationManagementAuthorizationService.Actor requireOrganizationManager(CurrentIdentity principal, long companyId) {
+        var actor = lockAuthority(principal, companyId, CapabilityManifest.ORGANIZATION_MANAGE);
+        if (!actor.getUserType().hasCode(UserType.HUMAN_CODE)) throw denied();
+        return new OrganizationManagementAuthorizationService.Actor(actor.getId(), actor.getUsername());
+    }
 }

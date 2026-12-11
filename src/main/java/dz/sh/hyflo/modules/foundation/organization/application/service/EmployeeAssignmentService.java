@@ -39,6 +39,7 @@ import dz.sh.hyflo.modules.foundation.organization.domain.model.Position;
 import dz.sh.hyflo.modules.foundation.organization.infrastructure.persistence.repository.EmployeeAssignmentRepository;
 import dz.sh.hyflo.modules.foundation.organization.infrastructure.persistence.repository.EmployeeRepository;
 import dz.sh.hyflo.modules.foundation.organization.infrastructure.persistence.repository.OrganizationUnitRepository;
+import dz.sh.hyflo.modules.foundation.organization.infrastructure.persistence.repository.PositionRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -49,12 +50,14 @@ public class EmployeeAssignmentService {
     private final EmployeeRepository employees;
     private final EmployeeAssignmentRepository assignments;
     private final OrganizationUnitRepository units;
+    private final PositionRepository positions;
 
     public EmployeeAssignmentService(EmployeeRepository employees, EmployeeAssignmentRepository assignments,
-            OrganizationUnitRepository units) {
+            OrganizationUnitRepository units, PositionRepository positions) {
         this.employees = employees;
         this.assignments = assignments;
         this.units = units;
+        this.positions = positions;
     }
 
     /** Already-authorized Identity write: validate and lock current placement, not legal employment ownership. */
@@ -91,6 +94,8 @@ public class EmployeeAssignmentService {
     public EmployeeAssignment assign(long employeeId, OrganizationUnit organizationUnit, Position position, LocalDate start,
             AssignmentType assignmentType, AssignmentStatus activeStatus) {
         Employee employee = lockEmployee(employeeId);
+        position = positions.lockActiveById(Objects.requireNonNull(position).getId())
+                .orElseThrow(() -> new IllegalStateException("Position is unavailable for assignment"));
         EmployeeAssignment assignment = new EmployeeAssignment(employee, organizationUnit, position, start, assignmentType, activeStatus);
         if (!assignments.findCurrentOrFutureForUpdate(employeeId, start).isEmpty()) {
             throw new IllegalStateException("Assignment would overlap an existing period");
@@ -102,6 +107,8 @@ public class EmployeeAssignmentService {
     public EmployeeAssignment transfer(long employeeId, OrganizationUnit organizationUnit, Position position, LocalDate date,
             AssignmentType assignmentType, AssignmentStatus activeStatus, AssignmentStatus endedStatus) {
         Employee employee = lockEmployee(employeeId);
+        position = positions.lockActiveById(Objects.requireNonNull(position).getId())
+                .orElseThrow(() -> new IllegalStateException("Position is unavailable for assignment"));
         EmployeeAssignment replacement = new EmployeeAssignment(employee, organizationUnit, position, date, assignmentType, activeStatus);
         var candidates = assignments.findCurrentOrFutureForUpdate(employeeId, date);
         if (candidates.size() != 1 || !candidates.getFirst().isEffectiveOn(date)) {

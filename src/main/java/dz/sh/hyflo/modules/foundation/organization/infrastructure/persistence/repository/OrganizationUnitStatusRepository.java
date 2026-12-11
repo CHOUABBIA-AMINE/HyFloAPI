@@ -20,10 +20,16 @@
 package dz.sh.hyflo.modules.foundation.organization.infrastructure.persistence.repository;
 
 import dz.sh.hyflo.modules.foundation.organization.domain.model.OrganizationUnitStatus;
+import java.util.List;
+import java.util.Optional;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.repository.Repository;
 
 public interface OrganizationUnitStatusRepository extends Repository<OrganizationUnitStatus, Long> {
     long count();
 
     OrganizationUnitStatus save(OrganizationUnitStatus entity);
+
+    Optional<OrganizationUnitStatus> findById(Long id);
+    List<OrganizationUnitStatus> findByIdGreaterThanOrderById(long afterId, Pageable page);
 }

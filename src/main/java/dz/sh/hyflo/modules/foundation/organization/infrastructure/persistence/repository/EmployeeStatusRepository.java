@@ -20,7 +20,13 @@
 package dz.sh.hyflo.modules.foundation.organization.infrastructure.persistence.repository;
 
 import dz.sh.hyflo.modules.foundation.organization.domain.model.EmployeeStatus;
+import java.util.List;
+import java.util.Optional;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.repository.Repository;
 
 public interface EmployeeStatusRepository extends Repository<EmployeeStatus, Long> {
+
+    Optional<EmployeeStatus> findByCode(String code);
+    List<EmployeeStatus> findByIdGreaterThanOrderById(long afterId, Pageable page);
 }

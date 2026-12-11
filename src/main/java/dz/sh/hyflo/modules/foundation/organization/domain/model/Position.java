@@ -102,4 +102,24 @@ public class Position {
         this.positionLevel = Objects.requireNonNull(positionLevel, "Position level is required");
         this.positionStatus = Objects.requireNonNull(positionStatus, "Position status is required");
     }
+
+    public void amend(String ar, String fr, String en, String descAr, String descFr, String descEn, PositionLevel level) {
+        if (Stream.of(ar, fr, en).noneMatch(value -> value != null && !value.isBlank())) {
+            throw new IllegalArgumentException("At least one localized title is required");
+        }
+        titleAr = ar;
+        titleFr = fr;
+        titleEn = en;
+        descriptionAr = descAr;
+        descriptionFr = descFr;
+        descriptionEn = descEn;
+        positionLevel = Objects.requireNonNull(level);
+    }
+
+    public void deactivate(PositionStatus inactive) {
+        if (!positionStatus.hasCode(PositionStatus.ACTIVE_CODE) || !inactive.hasCode(PositionStatus.INACTIVE_CODE)) {
+            throw new IllegalStateException("Position cannot be deactivated");
+        }
+        positionStatus = inactive;
+    }
 }

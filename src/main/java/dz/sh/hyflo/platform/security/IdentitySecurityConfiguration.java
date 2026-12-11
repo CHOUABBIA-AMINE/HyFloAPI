@@ -84,6 +84,17 @@ public class IdentitySecurityConfiguration {
                                 "/v1/platform/map-places/{pointId}/withdraw").authenticated()
                         .requestMatchers(HttpMethod.PUT, "/v1/platform/facility-classification/types/{typeId}/assignment",
                                 "/v1/platform/map-places/{pointId}").authenticated()
+                        .requestMatchers(HttpMethod.GET, "/v1/organization/units", "/v1/organization/units/{unitId}",
+                                "/v1/organization/employees", "/v1/organization/employees/{employeeId}",
+                                "/v1/organization/employees/{employeeId}/assignments", "/v1/organization/positions",
+                                "/v1/organization/lookups/{catalog}", "/v1/platform/positions",
+                                "/v1/platform/positions/{positionId}", "/v1/platform/positions/lookups/{catalog}").authenticated()
+                        .requestMatchers(HttpMethod.POST, "/v1/organization/units", "/v1/organization/employees",
+                                "/v1/organization/employees/{employeeId}/terminate",
+                                "/v1/organization/employees/{employeeId}/assignments/transfer",
+                                "/v1/platform/positions", "/v1/platform/positions/{positionId}/deactivate").authenticated()
+                        .requestMatchers(HttpMethod.PUT, "/v1/organization/units/{unitId}",
+                                "/v1/organization/employees/{employeeId}", "/v1/platform/positions/{positionId}").authenticated()
                         .requestMatchers(HttpMethod.GET, "/actuator/health", "/actuator/health/**").permitAll()
                         .requestMatchers(HttpMethod.GET, "/v1/me", "/v1/me/profile", "/v1/me/permissions", "/v1/me/operating-scopes", "/v1/me/company-operating-scopes",
                                 "/v1/workspace/network/contexts", "/v1/workspace/overview/inventory",
@@ -113,9 +124,11 @@ public class IdentitySecurityConfiguration {
                                 "/v1/identity/users/{userId}/sessions/revoke",
                                 "/v1/identity/users/{userId}/role-grants",
                                 "/v1/identity/users/{userId}/role-grants/alarm-reader-initialize",
+                                "/v1/identity/users/{userId}/role-grants/organization-manager-initialize",
                                 "/v1/identity/users/{userId}/role-grants/{grantId}/revoke",
                                 "/v1/identity/users/{userId}/platform-role-grants",
                                 "/v1/identity/users/{userId}/platform-role-grants/map-curator-initialize",
+                                "/v1/identity/users/{userId}/platform-role-grants/position-manager-initialize",
                                 "/v1/identity/users/{userId}/platform-role-grants/{grantId}/revoke",
                                 "/v1/identity/users/{userId}/platform-account/suspend",
                                 "/v1/identity/users/{userId}/platform-account/reactivate",

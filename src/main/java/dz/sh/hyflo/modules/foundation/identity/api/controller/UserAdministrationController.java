@@ -215,6 +215,15 @@ public class UserAdministrationController {
                 positive(company), positive(userId), request.roleId(), request.reason(), correlation)), false);
     }
 
+    @ApiResponse(responseCode = "201", content = @Content(schema = @Schema(implementation = UserRoleGrantResponse.class)))
+    @PostMapping(path = "/{userId}/role-grants/organization-manager-initialize", consumes = MediaType.APPLICATION_JSON_VALUE)
+    public ResponseEntity<?> initializeOrganizationManager(@AuthenticationPrincipal CurrentIdentity principal,
+            @RequestParam(name = "companyId") String company, @PathVariable("userId") String userId,
+            @Valid @RequestBody AssignPlatformRoleGrantRequest request) {
+        return execute(HttpStatus.CREATED, correlation -> grantResponse(accounts.initializeOrganizationManager(principal,
+                positive(company), positive(userId), request.roleId(), request.reason(), correlation)), false);
+    }
+
     @PostMapping("/{userId}/role-grants/{grantId}/revoke")
     public ResponseEntity<?> revokeRoleGrant(@AuthenticationPrincipal CurrentIdentity principal,
             @RequestParam(name = "companyId", required = false) String company, @PathVariable("userId") String userId,
@@ -245,6 +254,14 @@ public class UserAdministrationController {
     public ResponseEntity<?> initializeMapCurator(@AuthenticationPrincipal CurrentIdentity principal,
             @PathVariable("userId") String userId, @Valid @RequestBody AssignPlatformRoleGrantRequest request) {
         return execute(HttpStatus.CREATED, correlation -> platformGrantResponse(platformGrants.initializeMapCurator(
+                principal, positive(userId), request.roleId(), request.reason(), correlation)), false);
+    }
+
+    @ApiResponse(responseCode = "201", content = @Content(schema = @Schema(implementation = PlatformRoleGrantResponse.class)))
+    @PostMapping(path = "/{userId}/platform-role-grants/position-manager-initialize", consumes = MediaType.APPLICATION_JSON_VALUE)
+    public ResponseEntity<?> initializePositionManager(@AuthenticationPrincipal CurrentIdentity principal,
+            @PathVariable("userId") String userId, @Valid @RequestBody AssignPlatformRoleGrantRequest request) {
+        return execute(HttpStatus.CREATED, correlation -> platformGrantResponse(platformGrants.initializePositionManager(
                 principal, positive(userId), request.roleId(), request.reason(), correlation)), false);
     }
 

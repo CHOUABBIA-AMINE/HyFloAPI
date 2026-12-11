@@ -29,6 +29,7 @@ import jakarta.persistence.LockModeType;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.repository.Repository;
 import org.springframework.data.repository.query.Param;
 
@@ -54,4 +55,12 @@ public interface EmployeeAssignmentRepository extends Repository<EmployeeAssignm
             where a.employee.id = :employeeId and a.validFrom <= :date and (a.validTo is null or a.validTo > :date)
             """)
     Optional<EmployeeAssignment> findEffectiveOn(@Param("employeeId") long employeeId, @Param("date") LocalDate date);
+
+    List<EmployeeAssignment> findByEmployeeIdAndIdGreaterThanOrderById(long employeeId, long afterId, Pageable page);
+
+    @Query("""
+        select count(a) from EmployeeAssignment a where a.position.id = :positionId
+        and (a.validTo is null or a.validTo > :today)
+        """)
+    long countUnendedForPosition(long positionId, LocalDate today);
 }

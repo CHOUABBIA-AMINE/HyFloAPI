@@ -80,7 +80,7 @@ public class Employee {
     @Column(name = "F_06", nullable = false, updatable = false)
     private LocalDate hiredOn;
 
-    @Column(name = "F_07", updatable = false)
+    @Column(name = "F_07")
     private LocalDate employmentEndsOn;
 
     @Past
@@ -182,5 +182,28 @@ public class Employee {
 
     private static boolean hasName(String firstName, String lastName) {
         return firstName != null && !firstName.isBlank() && lastName != null && !lastName.isBlank();
+    }
+
+    public void amendDirectoryDetails(String firstAr, String lastAr, String firstLt, String lastLt,
+            String email, String phone, EmployeeType type) {
+        if (!hasName(firstAr, lastAr) && !hasName(firstLt, lastLt)) {
+            throw new IllegalArgumentException("At least one complete employee name is required");
+        }
+        this.firstNameAr = firstAr;
+        this.lastNameAr = lastAr;
+        this.firstNameLt = firstLt;
+        this.lastNameLt = lastLt;
+        this.email = email;
+        this.phone = phone;
+        this.employeeType = Objects.requireNonNull(type);
+    }
+
+    public void terminateOn(LocalDate date, EmployeeStatus terminated) {
+        if (!employeeStatus.hasCode(EmployeeStatus.ACTIVE_CODE) || !terminated.hasCode(EmployeeStatus.TERMINATED_CODE)
+                || !date.isAfter(hiredOn) || (employmentEndsOn != null && !date.isBefore(employmentEndsOn))) {
+            throw new IllegalStateException("Employment cannot be terminated on this date");
+        }
+        employmentEndsOn = date;
+        employeeStatus = terminated;
     }
 }
