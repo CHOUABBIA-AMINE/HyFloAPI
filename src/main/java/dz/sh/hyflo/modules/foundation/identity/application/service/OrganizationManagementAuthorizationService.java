@@ -20,8 +20,10 @@
 package dz.sh.hyflo.modules.foundation.identity.application.service;
 
 import dz.sh.hyflo.modules.foundation.identity.application.service.SessionAuthenticationService.CurrentIdentity;
+import dz.sh.hyflo.modules.foundation.identity.domain.model.UserType;
 import dz.sh.hyflo.modules.foundation.identity.infrastructure.persistence.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -31,6 +33,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional(propagation = Propagation.MANDATORY)
 public class OrganizationManagementAuthorizationService {
     private final EffectiveAuthorizationService company;
+    private final AuthenticationService authentication;
     private final PlatformAuthorizationService platform;
     private final UserAdministrationService users;
     private final UserRepository accounts;
@@ -38,6 +41,9 @@ public class OrganizationManagementAuthorizationService {
     public record Actor(long id, String name) {}
 
     public void readCompany(CurrentIdentity principal, long companyId) {
+        if (!UserType.HUMAN_CODE.equals(authentication.ownProfile(principal).userTypeCode())) {
+            throw new AccessDeniedException("Access denied");
+        }
         company.requireCompanyPermission(principal, companyId, CapabilityManifest.ORGANIZATION_READ);
     }
 

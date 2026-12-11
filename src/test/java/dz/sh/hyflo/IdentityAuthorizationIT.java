@@ -2063,6 +2063,39 @@ class IdentityAuthorizationIT {
                 Instant.now().truncatedTo(java.time.temporal.ChronoUnit.SECONDS).plusSeconds(1200)), setup.token()), 403, "ACCESS_DENIED");
         assertConfigured(post(organizationAppointment(orgUser, company), appointmentBody(organizationRole), setup.token()), 201);
         assertConfigured(post(positionAppointment(positionUser), appointmentBody(positionRole), setup.token()), 201);
+
+        // Give only the synthetic HUMAN grantor source authority for ordinary exact-role delegation.
+        // Both recipients receive their grants through the real authorized HTTP operation.
+        long readerUser = createAccount(setup.companies().first(), "org-reader");
+        long[] delegation = new TransactionTemplate(transactions).execute(tx -> {
+            User administrator = entityManager.find(User.class, setup.administrator());
+            Role readerRole = role("P106_READER", permission("organization.read"));
+            Instant start = Instant.now().minusSeconds(5);
+            Instant end = start.plusSeconds(3600);
+            grant(administrator, readerRole, AuthorizationScope.global(setup.companies().first()), start, end, administrator);
+            grant(administrator, entityManager.find(Role.class, organizationRole),
+                    AuthorizationScope.global(setup.companies().first()), start, end, administrator);
+            var serviceType = entityManager.createQuery("select t from UserType t where t.code='SERVICE'", UserType.class)
+                    .getSingleResult();
+            var service = new User(administrator.getIdentityProvider(), "org-service", "org-service@example.invalid",
+                    null, setup.companies().first(), status("PENDING"), serviceType);
+            entityManager.persist(service);
+            var credential = new LocalCredential(service, encoder.encode(PASSWORD), Instant.now());
+            entityManager.persist(credential);
+            service.activate(credential, status("ACTIVE"));
+            entityManager.flush();
+            return new long[]{readerRole.getId(), service.getId()};
+        });
+        Instant delegationEnd = Instant.now().truncatedTo(java.time.temporal.ChronoUnit.SECONDS).plusSeconds(1200);
+        assertConfigured(post(alarmGrants(readerUser) + company, grantBody(delegation[0], delegationEnd), setup.token()), 201);
+        assertConfigured(post(alarmGrants(delegation[1]) + company, grantBody(organizationRole, delegationEnd), setup.token()), 201);
+        String reader = login("org-reader");
+        String service = login("org-service");
+        assertCodes(get(permissions(setup.companies().first()), reader), setup.companies().first(), List.of("organization.read"));
+        assertCodes(get(permissions(setup.companies().first()), service), setup.companies().first(),
+                List.of("organization.manage", "organization.read"));
+        assertConfigured(get(units + company, reader), 200);
+        assertProblem(get(units + company, service), 403, "ACCESS_DENIED");
         assertProblem(get(positions, org), 403, "ACCESS_DENIED");
         assertProblem(get(units + company, pos), 403, "ACCESS_DENIED");
         var refs = organizationCatalogs();
@@ -2075,6 +2108,8 @@ class IdentityAuthorizationIT {
         String unitBody = "{\"code\":\"P106_DIV\",\"nameEn\":\"Operations\",\"typeId\":" + refs.unitType()
                 + ",\"statusId\":" + refs.unitStatus() + ",\"parentId\":%s,\"reason\":\"Create unit\"}";
         assertProblem(post(units + company, unitBody.formatted(setup.companies().second()), org), 403, "ACCESS_DENIED");
+        assertProblem(post(units + company, unitBody.formatted(setup.companies().first()), reader), 403, "ACCESS_DENIED");
+        assertProblem(post(units + company, unitBody.formatted(setup.companies().first()), service), 403, "ACCESS_DENIED");
         long child = responseId(post(units + company, unitBody.formatted(setup.companies().first()), org), 201);
         assertConfigured(putOrganization(units + "/" + child + company,
                 "{\"nameFr\":\"Exploitation\",\"reason\":\"Rename unit\"}", org), 200);
@@ -2090,6 +2125,17 @@ class IdentityAuthorizationIT {
 
         var day = LocalDate.now(ZoneOffset.UTC);
         long employee = responseId(post(employees + company, employeeBody("P106-A", child, position, refs, day), org), 201);
+        assertThat(post(employees + company, employeeBody("P106-A", child, position, refs, day), org).statusCode()).isEqualTo(409);
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM T_10_02_09 WHERE F_01='P106-A'", Long.class)).isEqualTo(1L);
+        for (String protectedPath : List.of(units + "/" + child, employees, employees + "/" + employee,
+                employees + "/" + employee + "/assignments", "/v1/organization/positions",
+                "/v1/organization/lookups/position-levels")) {
+            var denied = get(protectedPath + company, service);
+            assertProblem(denied, 403, "ACCESS_DENIED");
+            assertThat(denied.body()).doesNotContain("items", "P106-A", "P106_DIV", "employeeNumber", "positionId");
+        }
+        assertProblem(post(employees + company, employeeBody("P106-DENIED", child, position, refs, day), service), 403, "ACCESS_DENIED");
+        assertConfigured(get(employees + "/" + employee + company, reader), 200);
         var history = get(employees + "/" + employee + "/assignments" + company, org);
         assertConfigured(history, 200);
         assertThat(JsonPath.<List<?>>read(history.body(), "$.items")).hasSize(1);
@@ -2103,9 +2149,20 @@ class IdentityAuthorizationIT {
         long prior = priorEmployee("P106-PRIOR", setup.companies().first(), position, refs, day.minusDays(5));
         long foreign = priorEmployee("P106-FOREIGN", setup.companies().second(), position, refs, day.minusDays(5));
         assertProblem(get(employees + "/" + foreign + company, org), 403, "ACCESS_DENIED");
-        assertConfigured(post(employees + "/" + prior + "/assignments/transfer" + company, """
+        var companyEmployees = get(employees + company + "&search=P106-", org);
+        assertConfigured(companyEmployees, 200);
+        assertThat(JsonPath.<List<String>>read(companyEmployees.body(), "$.items[*].employeeNumber"))
+                .containsExactlyInAnyOrder("P106-A", "P106-PRIOR");
+        String transferPath = employees + "/" + prior + "/assignments/transfer" + company;
+        String transferBody = """
                 {"unitId":%s,"positionId":%s,"assignmentTypeId":%s,"effectiveOn":"%s","reason":"Transfer"}
-                """.formatted(setup.companies().first(), position, refs.assignmentType(), day.plusDays(1)), org), 201);
+                """;
+        assertThat(post(transferPath, transferBody.formatted(setup.companies().first(), position,
+                refs.assignmentType(), day.minusDays(1)), org).statusCode()).isEqualTo(400);
+        assertConfigured(post(transferPath, transferBody.formatted(setup.companies().first(), position,
+                refs.assignmentType(), day.plusDays(1)), org), 201);
+        assertThat(post(transferPath, transferBody.formatted(setup.companies().first(), position,
+                refs.assignmentType(), day.plusDays(1)), org).statusCode()).isEqualTo(409);
         history = get(employees + "/" + prior + "/assignments" + company, org);
         assertThat(JsonPath.<List<String>>read(history.body(), "$.items[*].statusCode")).containsExactly("ENDED", "ACTIVE");
 
@@ -2131,6 +2188,25 @@ class IdentityAuthorizationIT {
         assertThat(api.statusCode()).isEqualTo(200);
         assertThat(JsonPath.<Map<String, Object>>read(api.body(), "$.paths")).containsKeys(units, employees,
                 "/v1/organization/employees/{employeeId}/assignments/transfer", "/v1/platform/positions/{positionId}/deactivate");
+        for (var contract : Map.of(
+                units, List.of("UnitCreate", "Unit"),
+                employees, List.of("EmployeeCreate", "EmployeeRecord"),
+                "/v1/organization/employees/{employeeId}/assignments/transfer", List.of("AssignmentTransfer", "Assignment"),
+                positions, List.of("PositionCreate", "PositionRecord"),
+                "/v1/platform/positions/{positionId}/deactivate", List.of("PositionDeactivate", "PositionRecord")
+        ).entrySet()) {
+            String operation = "$.paths['" + contract.getKey() + "'].post";
+            assertThat(JsonPath.<String>read(api.body(), operation + ".requestBody.content['application/json'].schema['$ref']"))
+                    .endsWith("/" + contract.getValue().getFirst());
+            String status = contract.getKey().endsWith("/deactivate") ? "200" : "201";
+            assertThat(JsonPath.<Map<String, Object>>read(api.body(), operation + ".responses['" + status + "'].content"))
+                    .values().anySatisfy(schema -> assertThat(schema.toString()).contains("#/components/schemas/" + contract.getValue().getLast()));
+        }
+        assertThat(JsonPath.<Map<String, Object>>read(api.body(), "$.components.schemas.EmployeeCreate.properties"))
+                .containsKeys("employeeNumber", "hiredOn", "unitId", "positionId", "assignmentTypeId", "reason");
+        assertThat(JsonPath.<Map<String, Object>>read(api.body(), "$.components.schemas.EmployeeRecord.properties"))
+                .containsKeys("id", "employeeNumber", "statusCode", "employmentEndsOn")
+                .doesNotContainKeys("passwordHash", "birthDate", "pictureFileId");
         long roleGrant = jdbc.queryForObject("SELECT F_00 FROM T_10_01_15 WHERE F_08=? AND F_09=?", Long.class,
                 orgUser, organizationRole);
         assertConfigured(post(alarmGrants(orgUser) + "/" + roleGrant + "/revoke" + company, "", setup.token()), 204);
@@ -2152,6 +2228,9 @@ class IdentityAuthorizationIT {
         String second = organizationAppointment(two, company);
         assertProblem(post(organizationAppointment(setup.administrator(), company), appointmentBody(role), setup.token()), 403, "ACCESS_DENIED");
         assertThat(post(first, appointmentBody(platformRole), setup.token()).statusCode()).isEqualTo(409);
+        long foreignTarget = createAccount(setup.companies().second(), "org-foreign");
+        assertProblem(post(organizationAppointment(foreignTarget, company), appointmentBody(role), setup.token()),
+                403, "ACCESS_DENIED");
         breakOrganizationAudit();
         try {
             assertProblem(post(first, appointmentBody(role), setup.token()), 503, "IDENTITY_UNAVAILABLE");
@@ -2191,6 +2270,14 @@ class IdentityAuthorizationIT {
         long winnerGrant = jdbc.queryForObject("SELECT F_00 FROM T_10_01_15 WHERE F_08=? AND F_09=?", Long.class, winner, role);
         assertConfigured(post(alarmGrants(winner) + "/" + winnerGrant + "/revoke" + company, "", setup.token()), 204);
         assertThat(post(companyFirst ? second : first, appointmentBody(role), setup.token()).statusCode()).isEqualTo(409);
+        long platformWinner = platformFirst ? three : four;
+        long platformGrant = jdbc.queryForObject("SELECT F_00 FROM T_10_01_20 WHERE F_08=? AND F_09=?",
+                Long.class, platformWinner, platformRole);
+        assertConfigured(post(platformGrants(platformWinner) + "/" + platformGrant + "/revoke",
+                "{\"reason\":\"Synthetic position-manager revocation\"}", setup.token()), 204);
+        assertProblem(get("/v1/platform/positions", pos), 403, "ACCESS_DENIED");
+        assertThat(post(positionAppointment(platformFirst ? four : three), appointmentBody(platformRole), setup.token()).statusCode())
+                .isEqualTo(409);
     }
 
     private boolean appointmentRace(String first, String second, long role, String token) throws Exception {
