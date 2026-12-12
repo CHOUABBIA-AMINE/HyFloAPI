@@ -121,6 +121,25 @@ class IdentityBootstrapIT {
             "user-role-grant.revoke",
             "identity-catalog.read",
             "security-history.read");
+    private static final List<String> EXPECTED_SUPPORTED_PERMISSIONS = java.util.stream.Stream.concat(
+            EXPECTED_PERMISSIONS.stream(),
+            java.util.stream.Stream.of(
+                    "organization.read", "organization.manage", "platform-position.read",
+                    "platform-position.manage", "platform-party.read", "platform-party.manage", "alarm.read",
+                    "operating-scope.read", "overview-inventory.read", "network.read", "network.global-read",
+                    "overview-inventory.global-read", "platform-role.read", "platform-role.create",
+                    "platform-capability.reconcile", "platform-permission.read",
+                    "platform-role-permission.associate", "platform-role-permission.remove",
+                    "platform-role.rename", "platform-role.retire", "platform-user-role-grant.read",
+                    "platform-user-role-grant.assign", "platform-user-role-grant.revoke", "platform-group.read",
+                    "platform-group.create", "platform-group.rename", "platform-group.retire",
+                    "platform-group-membership.read", "platform-group-membership.assign",
+                    "platform-group-membership.revoke", "platform-group-role-grant.read",
+                    "platform-group-role-grant.assign", "platform-group-role-grant.revoke",
+                    "platform-security-history.read", "platform-user.suspend", "platform-user.reactivate",
+                    "platform-user.disable", "platform-credential.reset", "platform-login-session.revoke",
+                    "platform-facility-classification.read", "platform-facility-classification.configure",
+                    "platform-map-place.read", "platform-map-place.configure")).toList();
 
     @SuppressWarnings("resource")
     @Container
@@ -377,21 +396,7 @@ class IdentityBootstrapIT {
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM T_10_02_11 WHERE F_08 IS NULL AND F_06 IS NULL", Long.class)).isEqualTo(1L);
         assertThat(codes("T_10_01_01")).containsExactly("LOCAL");
         assertThat(codes("T_10_01_09")).containsExactlyInAnyOrderElementsOf(
-                java.util.stream.Stream.concat(EXPECTED_PERMISSIONS.stream(),
-                        java.util.stream.Stream.of("organization.read", "organization.manage", "platform-position.read", "platform-position.manage", "platform-party.read", "platform-party.manage", "alarm.read", "operating-scope.read", "overview-inventory.read", "network.read",
-                                 "network.global-read", "overview-inventory.global-read",
-                                "platform-role.read", "platform-role.create",
-                                "platform-capability.reconcile", "platform-permission.read",
-                                "platform-role-permission.associate", "platform-role-permission.remove",
-                                "platform-role.rename", "platform-role.retire",
-                        "platform-user-role-grant.read", "platform-user-role-grant.assign", "platform-user-role-grant.revoke",
-                        "platform-group.read", "platform-group.create", "platform-group.rename", "platform-group.retire",
-                        "platform-group-membership.read", "platform-group-membership.assign", "platform-group-membership.revoke",
-                        "platform-group-role-grant.read", "platform-group-role-grant.assign", "platform-group-role-grant.revoke",
-                        "platform-security-history.read", "platform-user.suspend", "platform-user.reactivate",
-                        "platform-user.disable", "platform-credential.reset", "platform-login-session.revoke",
-                        "platform-facility-classification.read", "platform-facility-classification.configure",
-                        "platform-map-place.read", "platform-map-place.configure")).toList());
+                EXPECTED_SUPPORTED_PERMISSIONS);
         assertNewCompanyDefinitionsUnassigned();
         assertThat(count("T_10_01_20")).isEqualTo(1L);
         assertThat(count("T_10_01_21")).isZero();
@@ -860,7 +865,7 @@ class IdentityBootstrapIT {
             assertThat(events.get(2).getInsertedPermissionCodes()).isEqualTo("credential.initialize\nidentity-catalog.read\nnetwork.global-read\noverview-inventory.global-read\nuser.read");
             assertThat(events.stream().map(CapabilityReconciliationEvent::getCorrelationId).distinct().count()).isEqualTo(6L);
         });
-        assertThat(count("T_10_01_09")).isEqualTo(62L); // sixty-one supported, one unrelated synthetic definition
+        assertThat(count("T_10_01_09")).isEqualTo(EXPECTED_SUPPORTED_PERMISSIONS.size() + 1L); // one unrelated definition
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM T_10_01_09", Long.class)).isEqualTo(
                 jdbc.queryForObject("SELECT COUNT(DISTINCT F_03,F_04) FROM T_10_01_09", Long.class));
     }
@@ -961,7 +966,9 @@ class IdentityBootstrapIT {
                 assertThat(entry.get("platformPermission")).isEqualTo(false);
             });
         }
-        assertThat(definitions).hasSize(59).allSatisfy(entry -> {
+        assertThat(definitions).extracting(entry -> (String) entry.get("code"))
+                .containsExactlyInAnyOrderElementsOf(EXPECTED_SUPPORTED_PERMISSIONS);
+        assertThat(definitions).allSatisfy(entry -> {
             assertThat(entry).containsOnlyKeys("id", "code", "displayName", "actionCode", "resourceTypeCode",
                     "platformPermission", "supported");
             assertThat(entry.get("supported")).isEqualTo(true);
@@ -970,6 +977,7 @@ class IdentityBootstrapIT {
         });
 
         // Synthetic unsupported and malformed rows remain visible but cannot be added.
+        int extraPermissions = 101;
         long[] unsupported = new TransactionTemplate(transactions).execute(tx -> {
             var action = new Action("synthetic-compose", "Synthetic compose");
             entityManager.persist(action);
@@ -982,7 +990,7 @@ class IdentityBootstrapIT {
             var malformed = new Permission("wrong.synthetic-compose", "Malformed", action, other);
             entityManager.persist(malformed);
             // Extra definitions exercise the real 100-row cursor boundary.
-            for (int i = 0; i < 101; i++) {
+            for (int i = 0; i < extraPermissions; i++) {
                 var pageResource = new ResourceType("synthetic-page-" + i, "Synthetic page");
                 entityManager.persist(pageResource);
                 entityManager.persist(new Permission(pageResource.getCode() + ".synthetic-compose", "Synthetic page", action, pageResource));
@@ -1001,7 +1009,7 @@ class IdentityBootstrapIT {
         var tail = send(port, catalog + "?afterId=" + ids.getLast(), null, access);
         assertSafe(tail, 200);
         List<Number> tailIds = JsonPath.read(tail.body(), "$[*].id");
-        assertThat(tailIds).hasSize(62);
+        assertThat(tailIds).hasSize(EXPECTED_SUPPORTED_PERMISSIONS.size() + unsupported.length + extraPermissions - ids.size());
         assertThat(tailIds.stream().map(Number::longValue).toList()).isSorted()
                 .allSatisfy(id -> assertThat(id).isGreaterThan(ids.getLast().longValue()));
         assertThat(send(port, catalog + "?afterId=" + tailIds.getLast(), null, access).body()).isEqualTo("[]");
