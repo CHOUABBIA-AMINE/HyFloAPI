@@ -13,6 +13,7 @@ import java.util.Map;
 import java.util.Set;
 
 import dz.sh.hyflo.modules.coordination.audit.application.service.OrganizationManagementAuditService;
+import dz.sh.hyflo.modules.coordination.audit.application.service.PartyManagementAuditService;
 import dz.sh.hyflo.modules.foundation.identity.application.service.AuthorizationScopeService;
 import dz.sh.hyflo.modules.foundation.identity.domain.model.Action;
 import dz.sh.hyflo.modules.foundation.identity.domain.model.AuthenticationEvent;
@@ -165,8 +166,8 @@ class HyFloApiIT {
                 var repositoryType = repositories.getRepositoryInformationFor(entity).orElseThrow().getRepositoryInterface();
                 assertThat(serviceType.getDeclaredConstructors()).hasSize(1);
                 if (entity.getSimpleName().equals("PlatformRoleGrant")) {
-                    assertThat(serviceType.getDeclaredConstructors()[0].getParameterTypes()).hasSize(8)
-                            .contains(repositoryType, OrganizationManagementAuditService.class);
+                    assertThat(serviceType.getDeclaredConstructors()[0].getParameterTypes()).hasSize(9)
+                            .contains(repositoryType, OrganizationManagementAuditService.class, PartyManagementAuditService.class);
                 } else if (entity.getSimpleName().equals("Group")) {
                     assertThat(serviceType.getDeclaredConstructors()[0].getParameterTypes()).hasSize(3).contains(repositoryType);
                 } else if (entity.getSimpleName().equals("GroupMembership")) {
@@ -195,7 +196,7 @@ class HyFloApiIT {
                             .containsExactlyInAnyOrder("record", "recordPermissionChange", "recordLifecycle");
                 } else if (entity.getSimpleName().equals("PlatformRoleGrant")) {
                     assertThat(declaredBusinessMethods.stream().filter(method -> java.lang.reflect.Modifier.isPublic(method.getModifiers())).toList())
-                            .extracting(java.lang.reflect.Method::getName).containsExactlyInAnyOrder("provision", "list", "assign", "initializeMapCurator", "initializePositionManager", "revoke");
+                            .extracting(java.lang.reflect.Method::getName).containsExactlyInAnyOrder("provision", "list", "assign", "initializeMapCurator", "initializePositionManager", "initializePartyManager", "revoke");
                 } else if (entity.getSimpleName().equals("Group")) {
                     assertThat(declaredBusinessMethods.stream().filter(method -> java.lang.reflect.Modifier.isPublic(method.getModifiers())).toList())
                             .extracting(java.lang.reflect.Method::getName).containsExactlyInAnyOrder("list", "read", "create", "rename", "retire");

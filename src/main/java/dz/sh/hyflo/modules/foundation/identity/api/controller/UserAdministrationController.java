@@ -265,6 +265,14 @@ public class UserAdministrationController {
                 principal, positive(userId), request.roleId(), request.reason(), correlation)), false);
     }
 
+    @ApiResponse(responseCode = "201", content = @Content(schema = @Schema(implementation = PlatformRoleGrantResponse.class)))
+    @PostMapping(path = "/{userId}/platform-role-grants/party-manager-initialize", consumes = MediaType.APPLICATION_JSON_VALUE)
+    public ResponseEntity<?> initializePartyManager(@AuthenticationPrincipal CurrentIdentity principal,
+            @PathVariable("userId") String userId, @Valid @RequestBody AssignPlatformRoleGrantRequest request) {
+        return execute(HttpStatus.CREATED, correlation -> platformGrantResponse(platformGrants.initializePartyManager(
+                principal, positive(userId), request.roleId(), request.reason(), correlation)), false);
+    }
+
     @PostMapping(path = "/{userId}/platform-role-grants/{grantId}/revoke", consumes = MediaType.APPLICATION_JSON_VALUE)
     public ResponseEntity<?> revokePlatformRoleGrant(@AuthenticationPrincipal CurrentIdentity principal,
             @PathVariable("userId") String userId, @PathVariable("grantId") String grantId,

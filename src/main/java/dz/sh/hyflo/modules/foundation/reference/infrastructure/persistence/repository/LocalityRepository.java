@@ -24,6 +24,8 @@ import jakarta.persistence.LockModeType;
 import java.util.Optional;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
+import java.util.List;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.repository.Repository;
 
 public interface LocalityRepository extends Repository<Locality, Long> {
@@ -35,4 +37,18 @@ public interface LocalityRepository extends Repository<Locality, Long> {
               and c.active = true and c.code = 'DZA'
             """)
     Optional<Locality> findEligibleForPublication(long id);
+
+    @Query("""
+            select l from Locality l join fetch l.district d join fetch d.state s join fetch s.country c
+            where l.active = true and d.active = true and s.active = true and c.active = true
+              and l.id > :afterId and (:countryId is null or c.id = :countryId) order by l.id
+            """)
+    List<Locality> eligibleForParty(long afterId, Long countryId, Pageable page);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("""
+            select l from Locality l join fetch l.district d join fetch d.state s join fetch s.country c
+            where l.id = :id and l.active = true and d.active = true and s.active = true and c.active = true
+            """)
+    Optional<Locality> lockForParty(long id);
 }

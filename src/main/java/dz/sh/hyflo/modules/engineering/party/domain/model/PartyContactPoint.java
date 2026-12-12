@@ -44,15 +44,15 @@ public class PartyContactPoint {
 
     @Size(max = 64)
     @NotBlank
-    @Column(name = "F_01", nullable = false, updatable = false, length = 64)
+    @Column(name = "F_01", nullable = false, length = 64)
     private String contactTypeCode;
 
     @Size(max = 254)
     @NotBlank
-    @Column(name = "F_02", nullable = false, updatable = false, length = 254)
+    @Column(name = "F_02", nullable = false, length = 254)
     private String value;
 
-    @Column(name = "F_03", nullable = false, updatable = false)
+    @Column(name = "F_03", nullable = false)
     private boolean primaryContact;
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
@@ -60,6 +60,14 @@ public class PartyContactPoint {
     private Party party;
 
     public PartyContactPoint(String contactTypeCode, String value, boolean primaryContact, Party party) {
+        if (party == null) {
+            throw new IllegalArgumentException("party is required");
+        }
+        this.party = party;
+        amend(contactTypeCode, value, primaryContact);
+    }
+
+    public void amend(String contactTypeCode, String value, boolean primaryContact) {
         if (contactTypeCode != null) {
             contactTypeCode = contactTypeCode.strip().toUpperCase(Locale.ROOT);
         }
@@ -72,12 +80,8 @@ public class PartyContactPoint {
         if (value == null || (value.isBlank() || value.length() > 254)) {
             throw new IllegalArgumentException("Invalid value");
         }
-        if (party == null) {
-            throw new IllegalArgumentException("party is required");
-        }
         this.contactTypeCode = contactTypeCode;
         this.value = value;
         this.primaryContact = primaryContact;
-        this.party = party;
     }
 }

@@ -378,7 +378,7 @@ class IdentityBootstrapIT {
         assertThat(codes("T_10_01_01")).containsExactly("LOCAL");
         assertThat(codes("T_10_01_09")).containsExactlyInAnyOrderElementsOf(
                 java.util.stream.Stream.concat(EXPECTED_PERMISSIONS.stream(),
-                        java.util.stream.Stream.of("organization.read", "organization.manage", "platform-position.read", "platform-position.manage", "alarm.read", "operating-scope.read", "overview-inventory.read", "network.read",
+                        java.util.stream.Stream.of("organization.read", "organization.manage", "platform-position.read", "platform-position.manage", "platform-party.read", "platform-party.manage", "alarm.read", "operating-scope.read", "overview-inventory.read", "network.read",
                                  "network.global-read", "overview-inventory.global-read",
                                 "platform-role.read", "platform-role.create",
                                 "platform-capability.reconcile", "platform-permission.read",
@@ -564,7 +564,17 @@ class IdentityBootstrapIT {
                         "/v1/platform/map-places", "/v1/platform/map-places/{pointId}",
                         "/v1/platform/map-places/{pointId}/publish", "/v1/platform/map-places/{pointId}/withdraw",
                         "/v1/platform/positions", "/v1/platform/positions/{positionId}",
-                        "/v1/platform/positions/lookups/{catalog}", "/v1/platform/positions/{positionId}/deactivate");
+                        "/v1/platform/positions/lookups/{catalog}", "/v1/platform/positions/{positionId}/deactivate",
+                        "/v1/platform/parties",
+                        "/v1/platform/parties/{partyId}",
+                        "/v1/platform/parties/lookups/{catalog}",
+                        "/v1/platform/parties/{partyId}/addresses",
+                        "/v1/platform/parties/{partyId}/contact-points",
+                        "/v1/platform/parties/{partyId}/role-assignments",
+                        "/v1/platform/parties/{partyId}/status",
+                        "/v1/platform/parties/{partyId}/role-assignments/{assignmentId}/end",
+                        "/v1/platform/parties/{partyId}/addresses/{addressId}",
+                        "/v1/platform/parties/{partyId}/contact-points/{contactId}");
         assertThat(paths.get(endpoint).toString()).contains("get=", "post=");
         assertSafe(send(port, endpoint + "/unregistered", null, access), 403);
 
@@ -684,7 +694,7 @@ class IdentityBootstrapIT {
         assertSafe(initial, 200);
         String manifestId = JsonPath.read(initial.body(), "$.manifestId");
         String digest = JsonPath.read(initial.body(), "$.manifestDigest");
-        assertThat(manifestId).isEqualTo("hyflo-identity-capabilities-v15");
+        assertThat(manifestId).isEqualTo("hyflo-identity-capabilities-v16");
         assertThat(jdbc.queryForList("""
                 SELECT p.F_01 FROM T_10_01_09 p LEFT JOIN T_10_01_14 link ON link.F_02 = p.F_00
                 WHERE (p.F_01 LIKE 'platform-facility-classification.%' OR p.F_01 LIKE 'platform-map-place.%')
@@ -850,17 +860,17 @@ class IdentityBootstrapIT {
             assertThat(events.get(2).getInsertedPermissionCodes()).isEqualTo("credential.initialize\nidentity-catalog.read\nnetwork.global-read\noverview-inventory.global-read\nuser.read");
             assertThat(events.stream().map(CapabilityReconciliationEvent::getCorrelationId).distinct().count()).isEqualTo(6L);
         });
-        assertThat(count("T_10_01_09")).isEqualTo(60L); // fifty-nine supported, one unrelated synthetic definition
+        assertThat(count("T_10_01_09")).isEqualTo(62L); // sixty-one supported, one unrelated synthetic definition
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM T_10_01_09", Long.class)).isEqualTo(
                 jdbc.queryForObject("SELECT COUNT(DISTINCT F_03,F_04) FROM T_10_01_09", Long.class));
     }
 
     private void assertNewCompanyDefinitionsUnassigned() {
-        assertThat(jdbc.queryForList("SELECT F_01 FROM T_10_01_09 WHERE F_01 IN ('alarm.read','network.global-read','organization.manage','organization.read','overview-inventory.global-read','platform-position.manage','platform-position.read') ORDER BY F_01", String.class))
+        assertThat(jdbc.queryForList("SELECT F_01 FROM T_10_01_09 WHERE F_01 IN ('alarm.read','network.global-read','organization.manage','organization.read','overview-inventory.global-read','platform-party.manage','platform-party.read','platform-position.manage','platform-position.read') ORDER BY F_01", String.class))
                 .containsExactly("alarm.read", "network.global-read", "organization.manage", "organization.read",
-                        "overview-inventory.global-read", "platform-position.manage", "platform-position.read");
+                        "overview-inventory.global-read", "platform-party.manage", "platform-party.read", "platform-position.manage", "platform-position.read");
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM T_10_01_14 rp JOIN T_10_01_09 p ON p.F_00=rp.F_02 "
-                + "WHERE p.F_01 IN ('alarm.read','network.global-read','organization.manage','organization.read','overview-inventory.global-read','platform-position.manage','platform-position.read')", Long.class)).isZero();
+                + "WHERE p.F_01 IN ('alarm.read','network.global-read','organization.manage','organization.read','overview-inventory.global-read','platform-party.manage','platform-party.read','platform-position.manage','platform-position.read')", Long.class)).isZero();
     }
 
     private long permissionId(String code) {

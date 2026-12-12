@@ -44,20 +44,20 @@ public class PartyAddress {
 
     @Size(max = 1000)
     @NotBlank
-    @Column(name = "F_01", nullable = false, updatable = false, length = 1000)
+    @Column(name = "F_01", nullable = false, length = 1000)
     private String address;
 
     @Size(max = 64)
-    @Column(name = "F_02", nullable = true, updatable = false, length = 64)
+    @Column(name = "F_02", nullable = true, length = 64)
     private String postalCode;
 
-    @Column(name = "F_03", nullable = false, updatable = false)
+    @Column(name = "F_03", nullable = false)
     private boolean primaryAddress;
 
-    @Column(name = "F_04", nullable = true, updatable = false)
+    @Column(name = "F_04", nullable = true)
     private Long countryId;
 
-    @Column(name = "F_05", nullable = true, updatable = false)
+    @Column(name = "F_05", nullable = true)
     private Long localityId;
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
@@ -65,6 +65,14 @@ public class PartyAddress {
     private Party party;
 
     public PartyAddress(String address, String postalCode, boolean primaryAddress, Long countryId, Long localityId, Party party) {
+        if (party == null) {
+            throw new IllegalArgumentException("party is required");
+        }
+        this.party = party;
+        amend(address, postalCode, primaryAddress, countryId, localityId);
+    }
+
+    public void amend(String address, String postalCode, boolean primaryAddress, Long countryId, Long localityId) {
         if (address == null || (address.isBlank() || address.length() > 1000)) {
             throw new IllegalArgumentException("Invalid address");
         }
@@ -83,14 +91,10 @@ public class PartyAddress {
         if (localityId != null && localityId <= 0) {
             throw new IllegalArgumentException("Invalid localityId");
         }
-        if (party == null) {
-            throw new IllegalArgumentException("party is required");
-        }
         this.address = address;
         this.postalCode = postalCode;
         this.primaryAddress = primaryAddress;
         this.countryId = countryId;
         this.localityId = localityId;
-        this.party = party;
     }
 }

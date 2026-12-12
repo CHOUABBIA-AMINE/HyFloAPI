@@ -20,7 +20,18 @@
 package dz.sh.hyflo.modules.engineering.party.infrastructure.persistence.repository;
 
 import dz.sh.hyflo.modules.engineering.party.domain.model.PartyType;
+import jakarta.persistence.LockModeType;
+import java.util.List;
+import java.util.Optional;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.Repository;
 
 public interface PartyTypeRepository extends Repository<PartyType, Long> {
+    List<PartyType> findByActiveTrueAndIdGreaterThanOrderById(long afterId, Pageable page);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select p from PartyType p where p.id = :id")
+    Optional<PartyType> lockForParty(long id);
 }

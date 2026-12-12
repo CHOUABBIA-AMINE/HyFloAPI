@@ -49,34 +49,34 @@ public class Party {
 
     @Size(max = 160)
     @NotBlank
-    @Column(name = "F_02", nullable = false, updatable = false, length = 160)
+    @Column(name = "F_02", nullable = false, length = 160)
     private String legalName;
 
     @Size(max = 160)
-    @Column(name = "F_03", nullable = true, updatable = false, length = 160)
+    @Column(name = "F_03", nullable = true, length = 160)
     private String tradeName;
 
     @Size(max = 160)
-    @Column(name = "F_04", nullable = true, updatable = false, length = 160)
+    @Column(name = "F_04", nullable = true, length = 160)
     private String shortName;
 
     @Size(max = 160)
-    @Column(name = "F_05", nullable = true, updatable = false, length = 160)
+    @Column(name = "F_05", nullable = true, length = 160)
     private String registrationNumber;
 
     @Size(max = 160)
-    @Column(name = "F_06", nullable = true, updatable = false, length = 160)
+    @Column(name = "F_06", nullable = true, length = 160)
     private String taxIdentifier;
 
-    @Column(name = "F_07", nullable = true, updatable = false)
+    @Column(name = "F_07", nullable = true)
     private Long countryId;
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
-    @JoinColumn(name = "F_08", referencedColumnName = "F_00", nullable = false, updatable = false, foreignKey = @ForeignKey(name = "T_30_03_04_FK_01"))
+    @JoinColumn(name = "F_08", referencedColumnName = "F_00", nullable = false, foreignKey = @ForeignKey(name = "T_30_03_04_FK_01"))
     private PartyType partyType;
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
-    @JoinColumn(name = "F_09", referencedColumnName = "F_00", nullable = false, updatable = false, foreignKey = @ForeignKey(name = "T_30_03_04_FK_02"))
+    @JoinColumn(name = "F_09", referencedColumnName = "F_00", nullable = false, foreignKey = @ForeignKey(name = "T_30_03_04_FK_02"))
     private PartyStatus partyStatus;
 
     public Party(String code, String legalName, String tradeName, String shortName, String registrationNumber, String taxIdentifier, Long countryId, PartyType partyType, PartyStatus partyStatus) {
@@ -89,6 +89,19 @@ public class Party {
         if (code != null && !code.matches("[A-Z][A-Z0-9_.-]{0,63}")) {
             throw new IllegalArgumentException("Invalid stable code");
         }
+        this.code = code;
+        changeStatus(partyStatus);
+        amend(legalName, tradeName, shortName, registrationNumber, taxIdentifier, countryId, partyType);
+    }
+
+    public void changeStatus(PartyStatus partyStatus) {
+        if (partyStatus == null) {
+            throw new IllegalArgumentException("partyStatus is required");
+        }
+        this.partyStatus = partyStatus;
+    }
+
+    public void amend(String legalName, String tradeName, String shortName, String registrationNumber, String taxIdentifier, Long countryId, PartyType partyType) {
         if (legalName == null || (legalName.isBlank() || legalName.length() > 160)) {
             throw new IllegalArgumentException("Invalid legalName");
         }
@@ -110,10 +123,6 @@ public class Party {
         if (partyType == null) {
             throw new IllegalArgumentException("partyType is required");
         }
-        if (partyStatus == null) {
-            throw new IllegalArgumentException("partyStatus is required");
-        }
-        this.code = code;
         this.legalName = legalName;
         this.tradeName = tradeName;
         this.shortName = shortName;
@@ -121,6 +130,5 @@ public class Party {
         this.taxIdentifier = taxIdentifier;
         this.countryId = countryId;
         this.partyType = partyType;
-        this.partyStatus = partyStatus;
     }
 }

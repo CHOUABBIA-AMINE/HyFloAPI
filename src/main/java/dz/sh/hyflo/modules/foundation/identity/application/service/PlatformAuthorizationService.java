@@ -193,6 +193,7 @@ public class PlatformAuthorizationService {
 
     private static boolean supportsOperation(String permission) {
         return permission != null && (IMPLEMENTED.contains(permission) || CURATOR_PERMISSIONS.contains(permission)
+                || CapabilityManifest.PARTY_READ.equals(permission) || CapabilityManifest.PARTY_MANAGE.equals(permission)
                 || CapabilityManifest.POSITION_READ.equals(permission) || CapabilityManifest.POSITION_MANAGE.equals(permission));
     }
 

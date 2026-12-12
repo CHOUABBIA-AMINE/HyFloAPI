@@ -88,13 +88,28 @@ public class IdentitySecurityConfiguration {
                                 "/v1/organization/employees", "/v1/organization/employees/{employeeId}",
                                 "/v1/organization/employees/{employeeId}/assignments", "/v1/organization/positions",
                                 "/v1/organization/lookups/{catalog}", "/v1/platform/positions",
-                                "/v1/platform/positions/{positionId}", "/v1/platform/positions/lookups/{catalog}").authenticated()
+                                "/v1/platform/positions/{positionId}", "/v1/platform/positions/lookups/{catalog}",
+                                "/v1/platform/parties",
+                                "/v1/platform/parties/{partyId}",
+                                "/v1/platform/parties/lookups/{catalog}",
+                                "/v1/platform/parties/{partyId}/addresses",
+                                "/v1/platform/parties/{partyId}/contact-points",
+                                "/v1/platform/parties/{partyId}/role-assignments").authenticated()
                         .requestMatchers(HttpMethod.POST, "/v1/organization/units", "/v1/organization/employees",
                                 "/v1/organization/employees/{employeeId}/terminate",
                                 "/v1/organization/employees/{employeeId}/assignments/transfer",
-                                "/v1/platform/positions", "/v1/platform/positions/{positionId}/deactivate").authenticated()
+                                "/v1/platform/positions", "/v1/platform/positions/{positionId}/deactivate",
+                                "/v1/platform/parties",
+                                "/v1/platform/parties/{partyId}/status",
+                                "/v1/platform/parties/{partyId}/addresses",
+                                "/v1/platform/parties/{partyId}/contact-points",
+                                "/v1/platform/parties/{partyId}/role-assignments",
+                                "/v1/platform/parties/{partyId}/role-assignments/{assignmentId}/end").authenticated()
                         .requestMatchers(HttpMethod.PUT, "/v1/organization/units/{unitId}",
-                                "/v1/organization/employees/{employeeId}", "/v1/platform/positions/{positionId}").authenticated()
+                                "/v1/organization/employees/{employeeId}", "/v1/platform/positions/{positionId}",
+                                "/v1/platform/parties/{partyId}",
+                                "/v1/platform/parties/{partyId}/addresses/{addressId}",
+                                "/v1/platform/parties/{partyId}/contact-points/{contactId}").authenticated()
                         .requestMatchers(HttpMethod.GET, "/actuator/health", "/actuator/health/**").permitAll()
                         .requestMatchers(HttpMethod.GET, "/v1/me", "/v1/me/profile", "/v1/me/permissions", "/v1/me/operating-scopes", "/v1/me/company-operating-scopes",
                                 "/v1/workspace/network/contexts", "/v1/workspace/overview/inventory",
@@ -129,6 +144,7 @@ public class IdentitySecurityConfiguration {
                                 "/v1/identity/users/{userId}/platform-role-grants",
                                 "/v1/identity/users/{userId}/platform-role-grants/map-curator-initialize",
                                 "/v1/identity/users/{userId}/platform-role-grants/position-manager-initialize",
+                                "/v1/identity/users/{userId}/platform-role-grants/party-manager-initialize",
                                 "/v1/identity/users/{userId}/platform-role-grants/{grantId}/revoke",
                                 "/v1/identity/users/{userId}/platform-account/suspend",
                                 "/v1/identity/users/{userId}/platform-account/reactivate",

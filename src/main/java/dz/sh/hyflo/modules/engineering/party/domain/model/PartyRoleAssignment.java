@@ -45,7 +45,7 @@ public class PartyRoleAssignment {
     @Column(name = "F_01", nullable = false, updatable = false)
     private LocalDate validFrom;
 
-    @Column(name = "F_02", nullable = true, updatable = false)
+    @Column(name = "F_02", nullable = true)
     private LocalDate validTo;
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
@@ -73,5 +73,13 @@ public class PartyRoleAssignment {
         this.validTo = validTo;
         this.party = party;
         this.partyRole = partyRole;
+    }
+
+    public void endOn(LocalDate end, LocalDate today) {
+        if (end == null || today == null || end.isBefore(today) || !end.isAfter(validFrom)
+                || (validTo != null && !end.isBefore(validTo))) {
+            throw new IllegalStateException("Cannot shorten role interval");
+        }
+        validTo = end;
     }
 }

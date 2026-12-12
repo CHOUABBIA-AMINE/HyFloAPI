@@ -64,6 +64,9 @@ import dz.sh.hyflo.modules.foundation.organization.domain.model.PositionStatus;
 import dz.sh.hyflo.modules.foundation.organization.domain.model.OrganizationUnit;
 import dz.sh.hyflo.modules.foundation.organization.domain.model.OrganizationUnitStatus;
 import dz.sh.hyflo.modules.foundation.organization.domain.model.OrganizationUnitType;
+import dz.sh.hyflo.modules.engineering.party.domain.model.PartyRole;
+import dz.sh.hyflo.modules.engineering.party.domain.model.PartyStatus;
+import dz.sh.hyflo.modules.engineering.party.domain.model.PartyType;
 import dz.sh.hyflo.modules.foundation.reference.domain.model.Country;
 import dz.sh.hyflo.modules.foundation.reference.domain.model.District;
 import dz.sh.hyflo.modules.foundation.reference.domain.model.Locality;
@@ -2278,6 +2281,254 @@ class IdentityAuthorizationIT {
         assertProblem(get("/v1/platform/positions", pos), 403, "ACCESS_DENIED");
         assertThat(post(positionAppointment(platformFirst ? four : three), appointmentBody(platformRole), setup.token()).statusCode())
                 .isEqualTo(409);
+    }
+
+    private static final String PARTIES = "/v1/platform/parties";
+    private static final List<String> PARTY_PERMISSIONS = List.of("platform-party.read", "platform-party.manage");
+
+    @Test
+    void managesAuthorizedExternalCounterparties() throws Exception {
+        var setup = mapCuratorSetup();
+        long company = setup.companies().first();
+        long manager = createAccount(company, "party-manager");
+        long reader = createAccount(company, "party-reader");
+        long service = createAccount(company, "party-service");
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM T_10_01_14 rp JOIN T_10_01_09 p ON p.F_00=rp.F_02 "
+                + "WHERE p.F_01 LIKE 'platform-party.%'", Long.class)).isZero();
+        assertThat(get(PARTIES, null).statusCode()).isEqualTo(401);
+        assertProblem(get(PARTIES, setup.token()), 403, "ACCESS_DENIED");
+        long bundle = createMapPlatformRole(setup.token(), "PARTY_MANAGER", PARTY_PERMISSIONS);
+        long readRole = createMapPlatformRole(setup.token(), "PARTY_READER", List.of("platform-party.read"));
+        assertProblem(post(platformGrants(manager), appointmentBody(bundle), setup.token()), 403, "ACCESS_DENIED");
+        assertConfigured(post(partyAppointment(manager), appointmentBody(bundle), setup.token()), 201);
+        String token = login("party-manager");
+        new TransactionTemplate(transactions).executeWithoutResult(tx -> {
+            var admin = entityManager.find(User.class, setup.administrator());
+            grant(entityManager.find(User.class, reader), role("PARTY_NETWORK", permission("network.read")),
+                    AuthorizationScope.global(company), Instant.now().minusSeconds(5), null, admin);
+        });
+        String read = login("party-reader");
+        assertProblem(get(PARTIES, read), 403, "ACCESS_DENIED");
+        // The harness supplies only the grantor's source authority and an otherwise impossible SERVICE candidate.
+        partyCandidate(setup, setup.administrator(), readRole);
+        partyCandidate(setup, service, bundle);
+        jdbc.update("UPDATE T_10_01_08 SET F_08=(SELECT F_00 FROM T_10_01_07 WHERE F_01='SERVICE') WHERE F_00=?", service);
+        String machine = login("party-service");
+        assertProblem(get(PARTIES, machine), 403, "ACCESS_DENIED");
+        long readGrant = responseId(post(platformGrants(reader), appointmentBody(readRole), setup.token()), 201);
+        var data = partyData();
+        String create = data.create("SYN_ONE");
+        assertProblem(post(PARTIES, create, read), 403, "ACCESS_DENIED");
+        assertProblem(post(PARTIES, create, machine), 403, "ACCESS_DENIED");
+        long id = responseId(post(PARTIES, create, token), 201);
+        String row = PARTIES + "/" + id;
+        assertConfigured(post(PARTIES, data.create("syn_one"), token), 409);
+        long other = responseId(post(PARTIES, data.create("SYNXTWO"), token), 201);
+        assertThat(get(PARTIES + "?search=SYN_", read).body()).contains("SYN_ONE").doesNotContain("SYNXTWO");
+        assertThat(get(PARTIES + "?search=%25", read).body()).doesNotContain("SYN_ONE");
+        assertThat(get(PARTIES + "?afterId=" + id, read).body()).contains("SYNXTWO").doesNotContain("SYN_ONE");
+        assertProblem(get(PARTIES + "/999999/addresses", read), 403, "ACCESS_DENIED");
+        assertConfigured(get(PARTIES + "?afterId=-1", read), 400);
+        var french = client.send(HttpRequest.newBuilder(uri(PARTIES + "/lookups/party-types"))
+                .header("Authorization", "Bearer " + read).header("Accept-Language", "fr").GET().build(),
+                HttpResponse.BodyHandlers.ofString());
+        assertThat(french.body()).contains("Type international").doesNotContain("OLD_TYPE");
+        assertThat(get(PARTIES + "/lookups/localities?countryId=" + data.country(), read).body()).contains("SYN_TOWN");
+        assertThat(get(PARTIES + "/lookups/localities?countryId=" + data.other(), read).body()).doesNotContain("SYN_TOWN");
+        assertConfigured(get(PARTIES + "/lookups/countries?countryId=1", read), 400);
+        assertConfigured(get(PARTIES + "/lookups/unknown", read), 400);
+        String profile = """
+                {"legalName":"Private corrected","taxIdentifier":"Private tax","partyTypeId":%d,"reason":"Correction"}
+                """;
+        assertConfigured(putOrganization(row, profile.formatted(data.inactive()), token), 409);
+        assertConfigured(putOrganization(row, profile.formatted(data.replacement()), token), 200);
+        String statusBody = """
+                {"partyStatusId":%d,"reason":"Reclassify"}
+                """;
+        for (long invalid : List.of(data.status(), 999999L))
+            assertConfigured(post(row + "/status", statusBody.formatted(invalid), token), 409);
+        assertConfigured(post(row + "/status", statusBody.formatted(data.next()), token), 200);
+        var current = get(row, read);
+        assertThat(responseId(current, 200)).isEqualTo(id);
+        assertThat(current.body()).contains("SYN_ONE", "Private corrected", "Private tax", "NEXT_STATUS", "NEW_TYPE");
+
+        String addresses = row + "/addresses";
+        String address = """
+                {"address":"Private street","postalCode":"00123","primaryAddress":true,"countryId":%d,
+                 "localityId":%d,"reason":"Record address"}
+                """;
+        assertConfigured(post(addresses, address.formatted(data.other(), data.town()), token), 409);
+        assertConfigured(post(addresses, address.formatted(data.country(), 999999), token), 409);
+        String valid = address.formatted(data.country(), data.town());
+        assertConfigured(post(addresses, valid.replace("00123", "12 3"), token), 400);
+        long addressId = responseId(post(addresses, valid, token), 201);
+        assertConfigured(post(addresses, valid, token), 201);
+        assertProblem(putOrganization(PARTIES + "/" + other + "/addresses/" + addressId, valid, token), 403, "ACCESS_DENIED");
+        assertConfigured(putOrganization(addresses + "/" + addressId, valid.replace("street", "avenue"), token), 200);
+        var saved = get(addresses, read);
+        assertThat(saved.body()).contains("Private avenue", "00123");
+        assertThat(JsonPath.<List<Boolean>>read(saved.body(), "$.items[*].primaryAddress")).containsExactly(true, true);
+
+        jdbc.update("UPDATE T_10_03_06 SET F_05=false WHERE F_00=?", data.town());
+        assertConfigured(post(addresses, valid, token), 409);
+        assertConfigured(putOrganization(addresses + "/" + addressId, valid, token), 200);
+
+        String contacts = row + "/contact-points";
+        String contact = """
+                {"contactTypeCode":" desk ","value":"Private number","primaryContact":false,"reason":"Add contact"}
+                """;
+        assertConfigured(post(contacts, contact.replace("false", "null"), token), 400);
+        long point = responseId(post(contacts, contact, token), 201);
+        assertConfigured(post(contacts, contact, token), 409);
+        assertConfigured(putOrganization(contacts + "/" + point, contact.replace("number", "phone"), token), 200);
+        assertThat(get(contacts, read).body()).contains("DESK", "Private phone").doesNotContain("Private number");
+
+        String roles = row + "/role-assignments";
+        LocalDate day = LocalDate.now(java.time.ZoneOffset.UTC).plusDays(1);
+        assertConfigured(post(roles, data.assign(day, day), token), 409);
+        assertConfigured(post(roles, data.assign(day.minusDays(2), null), token), 409);
+        long first = responseId(post(roles, data.assign(day, null), token), 201);
+        assertConfigured(post(roles, data.assign(day.plusDays(4), null), token), 409);
+        String end = roles + "/" + first + "/end";
+        String close = """
+                {"validTo":"%s","reason":"Shorten interval"}
+                """;
+        assertConfigured(post(end, close.formatted(day.plusDays(3)), token), 200);
+        assertConfigured(post(end, close.formatted(day.plusDays(5)), token), 409);
+        assertConfigured(post(roles, data.assign(day.plusDays(2), day.plusDays(4)), token), 409);
+        assertConfigured(post(roles, data.assign(day.plusDays(3), null), token), 201);
+        assertThat(JsonPath.<List<String>>read(get(roles, read).body(), "$.items[*].validFrom"))
+                .containsExactly(day.toString(), day.plusDays(3).toString());
+        assertThat(jdbc.queryForList("SELECT F_01 FROM T_20_02_02 WHERE F_04=true AND F_02 IS NULL AND F_03 IS NULL",
+                String.class)).contains("legalName", "taxIdentifier", "address", "value");
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM T_20_02_02 WHERE F_02 LIKE 'Private%' OR F_03 LIKE 'Private%'",
+                Long.class)).isZero();
+        assertProblem(client.send(HttpRequest.newBuilder(uri(row)).header("Authorization", "Bearer " + token)
+                .DELETE().build(), HttpResponse.BodyHandlers.ofString()), 403, "ACCESS_DENIED");
+        assertProblem(post(PARTIES + "/lookups/party-types", create, token), 403, "ACCESS_DENIED");
+        var api = get("/api-docs", token);
+        for (var contract : Map.of(PARTIES, List.of("PartyCreate", "201", "PartyRecord"),
+                PARTIES + "/{partyId}/role-assignments/{assignmentId}/end", List.of("RoleAssignmentEnd", "200", "RoleAssignmentRecord"),
+                "/v1/identity/users/{userId}/platform-role-grants/party-manager-initialize",
+                List.of("AssignPlatformRoleGrantRequest", "201", "PlatformRoleGrantResponse")).entrySet()) {
+            String op = "$.paths['" + contract.getKey() + "'].post";
+            var expected = contract.getValue();
+            assertThat(JsonPath.<String>read(api.body(), op + ".requestBody.content['application/json'].schema['$ref']"))
+                    .endsWith("/" + expected.getFirst());
+            assertThat(JsonPath.<Map<String, Object>>read(api.body(), op + ".responses['" + expected.get(1) + "'].content"))
+                    .values().anySatisfy(schema -> assertThat(schema.toString()).contains("#/components/schemas/" + expected.getLast()));
+        }
+        assertConfigured(post(platformGrants(reader) + "/" + readGrant + "/revoke",
+                "{\"reason\":\"End reader grant\"}", setup.token()), 204);
+        var denied = get(row, read);
+        assertProblem(denied, 403, "ACCESS_DENIED");
+        assertThat(denied.body()).doesNotContain("SYN_ONE", "Private");
+    }
+
+    @Test
+    void serializesPartyAppointmentsAndRoleIntervalsAndRollsBackFailedChanges() throws Exception {
+        var setup = mapCuratorSetup();
+        long one = createAccount(setup.companies().first(), "party-one");
+        long two = createAccount(setup.companies().first(), "party-two");
+        long role = createMapPlatformRole(setup.token(), "PARTY_MANAGER", PARTY_PERMISSIONS);
+        long partial = createMapPlatformRole(setup.token(), "PARTY_PARTIAL", List.of("platform-party.manage"));
+        String first = partyAppointment(one);
+        String second = partyAppointment(two);
+        assertProblem(post(partyAppointment(setup.administrator()), appointmentBody(role), setup.token()), 403, "ACCESS_DENIED");
+        assertConfigured(post(first, appointmentBody(partial), setup.token()), 409);
+        breakOrganizationAudit();
+        try {
+            assertProblem(post(first, appointmentBody(role), setup.token()), 503, "IDENTITY_UNAVAILABLE");
+        } finally {
+            jdbc.execute("DROP TRIGGER hyflo_test_org_audit_failure");
+        }
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM T_10_01_20 WHERE F_09=?", Long.class, role)).isZero();
+        assertThat(partyMarkers()).isZero();
+        boolean won = appointmentRace(first, second, role, setup.token());
+        assertThat(partyMarkers()).isOne();
+        String winner = login(won ? "party-one" : "party-two");
+        long user = won ? one : two;
+        var data = partyData();
+        long id = responseId(post(PARTIES, data.create("RACE"), winner), 201);
+        String row = PARTIES + "/" + id;
+        // Separate writers prevent the actor lock alone from serializing the interval check.
+        long rivalRole = createMapPlatformRole(setup.token(), "PARTY_RIVAL", List.of("platform-party.manage"));
+        partyCandidate(setup, won ? two : one, rivalRole);
+        String rival = login(won ? "party-two" : "party-one");
+        assertProblem(get(row, rival), 403, "ACCESS_DENIED");
+        String roles = row + "/role-assignments";
+        LocalDate day = LocalDate.now(java.time.ZoneOffset.UTC).plusDays(1);
+        var a = client.sendAsync(postRequest(roles, data.assign(day, null), winner), HttpResponse.BodyHandlers.ofString());
+        var b = client.sendAsync(postRequest(roles, data.assign(day.plusDays(1), null), rival), HttpResponse.BodyHandlers.ofString());
+        assertThat(List.of(a.get(25, java.util.concurrent.TimeUnit.SECONDS).statusCode(),
+                b.get(25, java.util.concurrent.TimeUnit.SECONDS).statusCode())).containsExactlyInAnyOrder(201, 409);
+        assertThat(JsonPath.<List<Object>>read(get(roles, winner).body(), "$.items")).hasSize(1);
+        breakOrganizationAudit();
+        try {
+            assertConfigured(putOrganization(row, """
+                    {"legalName":"Must roll back","partyTypeId":%d,"reason":"Forced rollback"}
+                    """.formatted(data.type()), winner), 503);
+        } finally {
+            jdbc.execute("DROP TRIGGER hyflo_test_org_audit_failure");
+        }
+        assertThat(get(row, winner).body()).contains("Private original").doesNotContain("Must roll back");
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM T_20_02_01 WHERE F_02='party.amend'", Long.class)).isZero();
+        long grant = jdbc.queryForObject("SELECT F_00 FROM T_10_01_20 WHERE F_08=? AND F_09=?", Long.class, user, role);
+        assertConfigured(post(platformGrants(user) + "/" + grant + "/revoke",
+                "{\"reason\":\"Revoke manager\"}", setup.token()), 204);
+        assertProblem(get(row, winner), 403, "ACCESS_DENIED");
+        assertConfigured(post(won ? second : first, appointmentBody(role), setup.token()), 409);
+    }
+
+    private long partyMarkers() {
+        return jdbc.queryForObject("SELECT COUNT(*) FROM T_20_02_01 WHERE F_02='party-manager.initialize'", Long.class);
+    }
+
+    private static String partyAppointment(long id) {
+        return platformGrants(id) + "/party-manager-initialize";
+    }
+
+    private void partyCandidate(MapCuratorSetup setup, long user, long role) {
+        new TransactionTemplate(transactions).executeWithoutResult(tx -> entityManager.persist(
+                new dz.sh.hyflo.modules.foundation.identity.domain.model.PlatformRoleGrant(entityManager.find(User.class, user),
+                        entityManager.find(Role.class, role), Instant.now().minusSeconds(5), null, "Synthetic candidate",
+                        java.util.UUID.randomUUID().toString(), entityManager.find(User.class, setup.administrator()))));
+    }
+
+    private PartyData partyData() {
+        return new TransactionTemplate(transactions).execute(tx -> {
+            var type = new PartyType("SYN_TYPE", null, "Type international", "International", true);
+            var inactive = new PartyType("OLD_TYPE", null, null, "Retired", false);
+            var replacement = new PartyType("NEW_TYPE", null, null, "Replacement", true);
+            var status = new PartyStatus("SYN_STATUS", null, null, "Initial", true);
+            var next = new PartyStatus("NEXT_STATUS", null, null, "Next", true);
+            var role = new PartyRole("SYN_ROLE", null, null, "Synthetic", true);
+            var country = new Country("ZZZ", null, null, "International");
+            var other = new Country("XXX", null, null, "Other");
+            var state = new State("SYN_STATE", null, null, "Region", country);
+            var district = new District("SYN_DISTRICT", null, null, "District", state);
+            var town = new Locality("SYN_TOWN", null, null, "Town", district);
+            for (var entry : List.of(type, inactive, replacement, status, next, role, country, other, state, district, town))
+                entityManager.persist(entry);
+            return new PartyData(type.getId(), inactive.getId(), replacement.getId(), status.getId(), next.getId(),
+                    role.getId(), country.getId(), other.getId(), town.getId());
+        });
+    }
+
+    private record PartyData(long type, long inactive, long replacement, long status, long next, long role,
+            long country, long other, long town) {
+        String create(String code) {
+            return """
+                    {"code":"%s","legalName":"Private original","partyTypeId":%d,"partyStatusId":%d,
+                     "countryId":%d,"reason":"Synthetic registration"}
+                    """.formatted(code, type, status, country);
+        }
+
+        String assign(LocalDate start, LocalDate end) {
+            return """
+                    {"partyRoleId":%d,"validFrom":"%s","validTo":%s,"reason":"Synthetic interval"}
+                    """.formatted(role, start, end == null ? "null" : "\"" + end + "\"");
+        }
     }
 
     private boolean appointmentRace(String first, String second, long role, String token) throws Exception {

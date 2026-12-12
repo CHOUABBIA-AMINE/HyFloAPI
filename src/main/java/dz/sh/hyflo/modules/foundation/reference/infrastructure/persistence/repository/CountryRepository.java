@@ -20,7 +20,20 @@
 package dz.sh.hyflo.modules.foundation.reference.infrastructure.persistence.repository;
 
 import dz.sh.hyflo.modules.foundation.reference.domain.model.Country;
+import jakarta.persistence.LockModeType;
+import java.util.List;
+import java.util.Optional;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.Repository;
 
 public interface CountryRepository extends Repository<Country, Long> {
+    List<Country> findByActiveTrueAndIdGreaterThanOrderById(long afterId, Pageable page);
+
+    boolean existsByIdAndActiveTrue(long id);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select p from Country p where p.id = :id")
+    Optional<Country> lockForParty(long id);
 }

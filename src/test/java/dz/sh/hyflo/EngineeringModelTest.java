@@ -320,6 +320,24 @@ class EngineeringModelTest {
         assertThat(pipelineSupplier.getPipelineSegment()).isSameAs(pipelineSegment);
         assertThat(equipmentAttributeValue.getNumericValue()).isEqualByComparingTo(d("10"));
         assertThat(partyRoleAssignment.getParty()).isSameAs(party);
+        party.amend("Corrected name", null, null, null, null, null, partyType);
+        assertThat(party.getCode()).isEqualTo("SYNTHETIC_PARTY");
+        assertThat(party.getLegalName()).isEqualTo("Corrected name");
+        assertThatIllegalArgumentException().isThrownBy(() -> party.changeStatus(null));
+        partyAddress.amend("Corrected address", "00123", false, null, null);
+        partyContactPoint.amend(" desk ", "synthetic", false);
+        assertThat(partyAddress.getParty()).isSameAs(party);
+        assertThat(partyAddress.getPostalCode()).isEqualTo("00123");
+        assertThat(partyContactPoint.getParty()).isSameAs(party);
+        assertThat(partyContactPoint.getContactTypeCode()).isEqualTo("DESK");
+        partyRoleAssignment.endOn(DAY.plusDays(2), DAY);
+        assertThat(partyRoleAssignment.getValidFrom()).isEqualTo(DAY);
+        assertThat(partyRoleAssignment.getPartyRole()).isSameAs(partyRole);
+        assertThat(partyRoleAssignment.getValidTo()).isEqualTo(DAY.plusDays(2));
+        for (var invalid : java.util.List.of(DAY, DAY.plusDays(2), DAY.plusDays(3))) {
+            org.assertj.core.api.Assertions.assertThatIllegalStateException()
+                    .isThrownBy(() -> partyRoleAssignment.endOn(invalid, DAY));
+        }
         assertThat(topologyRevision.getContentHash()).hasSize(64);
     }
 }

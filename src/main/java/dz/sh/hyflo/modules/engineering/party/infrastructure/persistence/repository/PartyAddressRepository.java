@@ -20,7 +20,18 @@
 package dz.sh.hyflo.modules.engineering.party.infrastructure.persistence.repository;
 
 import dz.sh.hyflo.modules.engineering.party.domain.model.PartyAddress;
+import jakarta.persistence.LockModeType;
+import java.util.List;
+import java.util.Optional;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.repository.Repository;
 
 public interface PartyAddressRepository extends Repository<PartyAddress, Long> {
+    PartyAddress save(PartyAddress row);
+
+    List<PartyAddress> findByPartyIdAndIdGreaterThanOrderById(long partyId, long afterId, Pageable page);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    Optional<PartyAddress> findByPartyIdAndId(long partyId, long id);
 }
