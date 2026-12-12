@@ -152,6 +152,26 @@ public class IdentitySecurityConfiguration {
                                 "/v1/identity/users/{userId}/platform-account/credential/reset",
                                 "/v1/identity/users/{userId}/platform-account/sessions/revoke",
                                 "/v1/identity/users/{userId}/employee/link", "/v1/identity/users/{userId}/employee/unlink").authenticated()
+                        .requestMatchers(HttpMethod.GET,
+                                "/v1/facilities",
+                                "/v1/facilities/{facilityId}",
+                                "/v1/facilities/lookups/{catalog}",
+                                "/v1/facilities/{facilityId}/products",
+                                "/v1/facilities/{facilityId}/parties").authenticated()
+                        .requestMatchers(HttpMethod.POST,
+                                "/v1/facilities",
+                                "/v1/facilities/{facilityId}/products",
+                                "/v1/facilities/{facilityId}/products/{associationId}/unlink",
+                                "/v1/facilities/{facilityId}/parties",
+                                "/v1/facilities/{facilityId}/parties/{associationId}/unlink",
+                                "/v1/identity/users/{userId}/role-grants/facility-manager-initialize").authenticated()
+                        .requestMatchers(HttpMethod.PUT,
+                                "/v1/facilities/{facilityId}/profile",
+                                "/v1/facilities/{facilityId}/ownership",
+                                "/v1/facilities/{facilityId}/status",
+                                "/v1/facilities/{facilityId}/parent",
+                                "/v1/facilities/{facilityId}/lifecycle",
+                                "/v1/facilities/{facilityId}/location").authenticated()
                         .anyRequest().denyAll())
                 .addFilterBefore(new BearerAuthenticationFilter(tokens, sessions), AnonymousAuthenticationFilter.class)
                 .build();

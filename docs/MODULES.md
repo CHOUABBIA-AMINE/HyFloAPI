@@ -253,3 +253,17 @@ Identity owns the one-time first curator appointment under its locked platform g
 Organization owns the company unit and employee workflows and the shared position catalog. Company employee ownership derives from all recorded assignments. Assignment creation and transfer lock the target position before writing, and position deactivation checks open and future assignments under the same row lock.
 
 Identity's Organization management authorization service uses current company and platform permissions and returns only scalar actor evidence. It checks account links for Organization under the employee lock. Audit records Organization changes and first-manager markers in the writer's transaction, with masked evidence for personal details.
+
+### P1-06.06 facility management dependencies
+
+Assets owns Facility, physical containment and current FacilityProduct and FacilityParty links. FacilityManagementService may use the following owner contracts after company authorization.
+
+| Owner | Admitted use by Assets |
+|---|---|
+| Identity | FacilityManagementAuthorizationService checks independent company read and manage permissions. Identity alone provisions the first manager. |
+| Organization | OrganizationUnitScopeService supplies eligible unit pages and locks owner and manager paths to the selected company. |
+| Reference | ProductService provides product selections and active checks. LocationService projects admitted points, checks sharing and creates replacement points. PartyGeographyService supplies eligible countries and localities. |
+| Party | PartyFacilityReferenceService supplies minimal party and role projections and validates selected keys. A supplier reference is independent of role links. |
+| Audit | FacilityManagementAuditService records transactional changes and the Identity appointment marker. |
+
+These contracts grant no general access to another module's repositories. Physical parentage does not imply hydraulic connectivity. Network and workspace read admission stays with its existing owners.

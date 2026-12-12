@@ -106,6 +106,15 @@ class EngineeringModelTest {
         var equipmentType = new EquipmentType("SYNTHETIC_EQUIPMENTTYPE", null, null, "Synthetic EquipmentType", true);
         var assetStatus = new AssetStatus("SYNTHETIC_ASSETSTATUS", null, null, "Synthetic AssetStatus", true);
         var facility = new Facility("SYNTHETIC_FACILITY", "Synthetic name", d("100"), DAY, DAY.plusDays(1), null, null, 1L, 1L, 2L, 1L, facilityType, assetStatus, null);
+        assertThat(facility.getVersion()).isZero();
+        assertThatIllegalArgumentException().isThrownBy(() -> facility.changeParent(facility));
+        assertThatIllegalArgumentException().isThrownBy(() -> facility.correctOwnership(0L));
+        assertThatIllegalArgumentException().isThrownBy(() -> facility.assignLocation(-1L));
+        assertThatIllegalArgumentException().isThrownBy(() -> facility.changeStatus(null));
+        assertThatIllegalArgumentException().isThrownBy(() -> facility.recordLifecycle(DAY, DAY.plusDays(1)));
+        assertThatIllegalArgumentException().isThrownBy(() ->
+                facility.amendProfile("Test", d("1.0000001"), DAY, null, null, null, facilityType));
+        assertThat(facility.getNominalCapacity()).isEqualByComparingTo("100");
         assertThat(facility.getCode()).isEqualTo("SYNTHETIC_FACILITY");
         String maxLengthCode = "A".repeat(62) + "/2";
         for (String validCode : java.util.List.of("SP1-OZ1/OZ2", " sp1-oz1/oz2 ", maxLengthCode)) {

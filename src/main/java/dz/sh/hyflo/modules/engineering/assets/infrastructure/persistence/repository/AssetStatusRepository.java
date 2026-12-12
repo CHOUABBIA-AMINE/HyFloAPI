@@ -23,4 +23,11 @@ import dz.sh.hyflo.modules.engineering.assets.domain.model.AssetStatus;
 import org.springframework.data.repository.Repository;
 
 public interface AssetStatusRepository extends Repository<AssetStatus, Long> {
+
+    java.util.List<AssetStatus> findByActiveTrueAndIdGreaterThanOrderById(long afterId, org.springframework.data.domain.Pageable page);
+    java.util.Optional<AssetStatus> findById(long id);
+
+    @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+    @org.springframework.data.jpa.repository.Query("select t from AssetStatus t where t.id = :id")
+    java.util.Optional<AssetStatus> lockForFacility(long id);
 }

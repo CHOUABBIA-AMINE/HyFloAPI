@@ -25,6 +25,8 @@ import java.util.Map;
 import java.util.Set;
 
 import dz.sh.hyflo.modules.foundation.reference.infrastructure.persistence.repository.ProductRepository;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.stereotype.Service;
 
 @Service
@@ -54,5 +56,24 @@ public class ProductService {
             }
         }
         return Map.copyOf(codes);
+    }
+
+    public record Entry(long id, String code, String ar, String fr, String en, boolean active) {}
+
+    @Transactional(propagation = Propagation.MANDATORY)
+    public List<Entry> facilityProducts(long after) {
+        return productRepository.findByActiveTrueAndIdGreaterThanOrderById(after, org.springframework.data.domain.PageRequest.of(0, 101))
+                .stream().map(r -> new Entry(r.getId(), r.getCode(), r.getNameAr(), r.getNameFr(), r.getNameEn(), r.isActive())).toList();
+    }
+
+    @Transactional(propagation = Propagation.MANDATORY)
+    public Entry recordedProduct(long id) {
+        return productRepository.findById(id).map(r -> new Entry(r.getId(), r.getCode(), r.getNameAr(), r.getNameFr(), r.getNameEn(), r.isActive())).orElse(null);
+    }
+
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void requireActiveProduct(long id) {
+        if (!productRepository.lockForFacility(id).orElseThrow(IllegalStateException::new).isActive())
+            throw new IllegalStateException();
     }
 }

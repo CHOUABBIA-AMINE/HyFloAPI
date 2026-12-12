@@ -115,7 +115,9 @@
       "managesAuthorizedOrganizationAndSharedPositions",
       "serializesOrganizationAppointmentsAndRollsBackFailedChanges",
       "managesAuthorizedExternalCounterparties",
-      "serializesPartyAppointmentsAndRoleIntervalsAndRollsBackFailedChanges"
+      "serializesPartyAppointmentsAndRoleIntervalsAndRollsBackFailedChanges",
+      "managesAuthorizedCoreFacilitiesAndRecordedMapReadback",
+      "serializesFacilityAppointmentsHierarchyAndRollsBackFailedChanges"
     ],
     "IdentityBootstrapIT": [
       "initializesExactlyOnceWithCompanyScopeAndAtomicRollback",

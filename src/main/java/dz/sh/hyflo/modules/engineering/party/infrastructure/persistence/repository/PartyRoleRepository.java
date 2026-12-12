@@ -34,4 +34,6 @@ public interface PartyRoleRepository extends Repository<PartyRole, Long> {
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select p from PartyRole p where p.id = :id")
     Optional<PartyRole> lockForParty(long id);
+
+    Optional<PartyRole> findById(long id);
 }

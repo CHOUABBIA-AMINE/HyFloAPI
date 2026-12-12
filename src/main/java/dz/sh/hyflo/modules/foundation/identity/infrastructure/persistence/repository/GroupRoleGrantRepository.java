@@ -64,4 +64,12 @@ public interface GroupRoleGrantRepository extends Repository<GroupRoleGrant, Lon
               and (g.validTo is null or g.validTo > :now) and (g.revokedAt is null or g.revokedAt > :now)
             """)
     long countNonEndedForCompanyRole(long companyId, long roleId, java.time.Instant now);
+
+    @org.springframework.data.jpa.repository.Query("""
+            select count(g) from GroupRoleGrant g
+            where g.authorizationScope.organizationUnitId = :companyId
+              and (g.validTo is null or g.validTo > :now) and (g.revokedAt is null or g.revokedAt > :now)
+              and exists (select rp.id from RolePermission rp where rp.role = g.role and rp.permission.code in :codes)
+            """)
+    long countOutstandingPermissions(long companyId, java.util.Set<String> codes, java.time.Instant now);
 }

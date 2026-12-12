@@ -41,4 +41,14 @@ public interface LocationRepository extends Repository<Location, Long> {
         Double getLatitudeDeg();
         Double getLongitudeDeg();
     }
+
+    Location save(Location location);
+    java.util.Optional<Location> findById(long id);
+
+    @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+    @Query("""
+            select l from Location l where l.id = :id
+              and not exists (select g.id from GeographicMapPoint g where g.location = l)
+            """)
+    java.util.Optional<Location> lockShareable(long id);
 }

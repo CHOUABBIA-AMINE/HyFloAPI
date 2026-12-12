@@ -19,11 +19,15 @@
 
 package dz.sh.hyflo.modules.foundation.reference.application.service;
 
+import dz.sh.hyflo.modules.foundation.reference.domain.model.Location;
+import dz.sh.hyflo.modules.foundation.reference.infrastructure.persistence.repository.LocalityRepository;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Set;
 
 import dz.sh.hyflo.modules.foundation.reference.infrastructure.persistence.repository.LocationRepository;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.stereotype.Service;
 
 @Service
@@ -33,7 +37,10 @@ public class LocationService {
 
     private final LocationRepository locationRepository;
 
-    public LocationService(LocationRepository locationRepository) {
+    private final LocalityRepository localities;
+
+    public LocationService(LocationRepository locationRepository, LocalityRepository localities) {
+        this.localities = localities;
         this.locationRepository = locationRepository;
     }
 
@@ -61,4 +68,27 @@ public class LocationService {
     }
 
     public record LocationCoordinates(double latitudeDeg, double longitudeDeg) {}
+
+    public record FacilityPoint(String nameAr, String nameFr, String nameEn, Double latitudeDeg, Double longitudeDeg,
+            Double elevationM, Long localityId) {}
+
+    @Transactional(propagation = Propagation.MANDATORY)
+    public FacilityPoint facilityPoint(long id) {
+        var row = locationRepository.findById(id).orElse(null);
+        return row == null ? null : new FacilityPoint(row.getNameAr(), row.getNameFr(), row.getNameEn(), row.getLatitude(),
+                row.getLongitude(), row.getElevation(), row.getLocality() == null ? null : row.getLocality().getId());
+    }
+
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void requireShareable(long id) {
+        locationRepository.lockShareable(id).orElseThrow(IllegalStateException::new);
+    }
+
+    @Transactional(propagation = Propagation.MANDATORY)
+    public long createFacilityPoint(FacilityPoint point) {
+        var locality = point.localityId() == null ? null
+                : localities.lockForParty(point.localityId()).orElseThrow(IllegalStateException::new);
+        return locationRepository.save(new Location(point.nameAr(), point.nameFr(), point.nameEn(),
+                point.latitudeDeg(), point.longitudeDeg(), point.elevationM(), locality)).getId();
+    }
 }

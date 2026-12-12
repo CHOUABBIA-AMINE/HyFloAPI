@@ -230,7 +230,16 @@ class EngineeringPersistenceIT {
                 WHERE TABLE_SCHEMA = DATABASE()
                     AND TABLE_NAME IN ('T_30_01_10', 'T_30_01_11', 'T_30_02_04')
                 GROUP BY TABLE_NAME
-                """, String.class)).containsExactlyInAnyOrder("T_30_01_10:4", "T_30_01_11:8", "T_30_02_04:15");
+                """, String.class)).containsExactlyInAnyOrder("T_30_01_10:4", "T_30_01_11:8", "T_30_02_04:16");
+        assertThat(jdbc.queryForList("""
+                SELECT COLUMN_NAME FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE()
+                AND TABLE_NAME = 'T_30_02_04' AND COLUMN_NAME LIKE 'F_%'
+                """, String.class)).containsExactlyInAnyOrderElementsOf(java.util.stream.IntStream.rangeClosed(0, 14)
+                        .mapToObj(i -> "F_%02d".formatted(i)).toList());
+        assertThat(jdbc.queryForObject("""
+                SELECT IS_NULLABLE FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE()
+                AND TABLE_NAME = 'T_30_02_04' AND COLUMN_NAME = 'A_01' AND DATA_TYPE = 'bigint'
+                """, String.class)).isEqualTo("NO");
         assertThat(jdbc.queryForList("""
                 SELECT CONCAT(CONSTRAINT_NAME, ':', COLUMN_NAME, ':', REFERENCED_TABLE_NAME,
                     ':', REFERENCED_COLUMN_NAME)
@@ -561,6 +570,10 @@ class EngineeringPersistenceIT {
         assertThat(savedLogicalEdge.getToTopologyNode().getId()).isEqualTo(topologyNode.getId());
         var savedFacility = entityManager.find(Facility.class, facilityId);
         assertThat(savedFacility.getCode()).isEqualTo("SP1-OZ1/OZ2");
+        assertThat(savedFacility.getVersion()).isZero();
+        savedFacility.assignLocation(777L);
+        entityManager.flush();
+        assertThat(savedFacility.getVersion()).isOne();
         assertThat(savedFacility.getNominalCapacity()).isEqualByComparingTo(d("100"));
         assertThat(savedFacility.getOwnerOrganizationUnitId()).isEqualTo(1L);
         assertThat(savedFacility.getManagerOrganizationUnitId()).isEqualTo(2L);

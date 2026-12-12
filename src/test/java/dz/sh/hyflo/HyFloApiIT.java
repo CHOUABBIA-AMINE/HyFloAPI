@@ -168,6 +168,9 @@ class HyFloApiIT {
                 if (entity.getSimpleName().equals("PlatformRoleGrant")) {
                     assertThat(serviceType.getDeclaredConstructors()[0].getParameterTypes()).hasSize(9)
                             .contains(repositoryType, OrganizationManagementAuditService.class, PartyManagementAuditService.class);
+                } else if (serviceType == LocationService.class) {
+                    assertThat(serviceType.getDeclaredConstructors()[0].getParameterTypes()).containsExactly(repositoryType,
+                            dz.sh.hyflo.modules.foundation.reference.infrastructure.persistence.repository.LocalityRepository.class);
                 } else if (entity.getSimpleName().equals("Group")) {
                     assertThat(serviceType.getDeclaredConstructors()[0].getParameterTypes()).hasSize(3).contains(repositoryType);
                 } else if (entity.getSimpleName().equals("GroupMembership")) {
@@ -208,22 +211,22 @@ class HyFloApiIT {
                             .extracting(java.lang.reflect.Method::getName).containsExactlyInAnyOrder(
                                     "list", "published", "create", "amend", "publish", "withdraw");
                 } else if (serviceType == LocationService.class) {
-                    assertThat(declaredBusinessMethods.stream()
-                            .filter(method -> java.lang.reflect.Modifier.isPublic(method.getModifiers())).toList())
+                    var contracts = declaredBusinessMethods.stream()
+                            .filter(method -> java.lang.reflect.Modifier.isPublic(method.getModifiers())).toList();
+                    assertThat(contracts).extracting(java.lang.reflect.Method::getName)
+                            .containsExactlyInAnyOrder("recordedCoordinates", "facilityPoint", "requireShareable", "createFacilityPoint");
+                    assertThat(contracts.stream().filter(method -> method.getName().equals("recordedCoordinates")).toList())
                             .singleElement().satisfies(method -> {
                                 assertThat(method.getName()).isEqualTo("recordedCoordinates");
                                 assertThat(method.getParameterTypes()).containsExactly(Set.class);
                                 assertThat(method.getReturnType()).isEqualTo(Map.class);
                             });
                 } else if (serviceType == ProductService.class) {
-                    // P1-02 explicitly publishes the bounded product-code owner contract.
-                    // Ignore only its compiler-generated private static lambda, not other methods.
-                    assertThat(declaredBusinessMethods.stream()
-                            .filter(method -> !(method.isSynthetic()
-                                    && java.lang.reflect.Modifier.isPrivate(method.getModifiers())
-                                    && java.lang.reflect.Modifier.isStatic(method.getModifiers())
-                                    && method.getName().startsWith("lambda$activeCodes$")))
-                            .toList())
+                    var contracts = declaredBusinessMethods.stream()
+                            .filter(method -> java.lang.reflect.Modifier.isPublic(method.getModifiers())).toList();
+                    assertThat(contracts).extracting(java.lang.reflect.Method::getName)
+                            .containsExactlyInAnyOrder("activeCodes", "recordedProduct", "requireActiveProduct", "facilityProducts");
+                    assertThat(contracts.stream().filter(method -> method.getName().equals("activeCodes")).toList())
                             .singleElement().satisfies(method -> {
                                 assertThat(java.lang.reflect.Modifier.isPublic(method.getModifiers())).isTrue();
                                 assertThat(method.getName()).isEqualTo("activeCodes");

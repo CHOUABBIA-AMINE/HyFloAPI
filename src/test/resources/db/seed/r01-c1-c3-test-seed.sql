@@ -21,9 +21,9 @@ INSERT INTO T_30_02_03 (F_00, F_01, F_04, F_05) VALUES (101, 'IN_SERVICE', 'In s
 INSERT INTO T_30_01_06 (F_00, F_01, F_04, F_07, F_08, F_09, F_10) VALUES
     (101, 'R01_ALPHA_SYSTEM', 'Synthetic Alpha system', 101, 101, 101, 101),
     (102, 'R01_BETA_SYSTEM', 'Synthetic Beta system', 101, 102, 101, 101);
-INSERT INTO T_30_02_04 (F_00, F_01, F_02, F_09, F_12, F_13) VALUES
-    (101, 'R01_ALPHA_STATION', 'Synthetic Alpha station', 101, 101, 101),
-    (102, 'R01_BETA_STATION', 'Synthetic Beta station', 102, 101, 101);
+INSERT INTO T_30_02_04 (F_00, F_01, F_02, F_09, F_12, F_13, A_01) VALUES
+    (101, 'R01_ALPHA_STATION', 'Synthetic Alpha station', 101, 101, 101, 0),
+    (102, 'R01_BETA_STATION', 'Synthetic Beta station', 102, 101, 101, 0);
 INSERT INTO T_30_01_13 (F_00, F_01, F_02) VALUES (101, 101, 101), (102, 102, 102);
 INSERT INTO T_30_01_07 (F_00, F_01, F_02, F_03, F_05, F_18, F_19, F_21, F_22, F_23) VALUES
     (101, 'R01_ALPHA_PIPE', 'Synthetic Alpha pipeline', 'DN 500', 10, 101, 101, 101, 101, 101),

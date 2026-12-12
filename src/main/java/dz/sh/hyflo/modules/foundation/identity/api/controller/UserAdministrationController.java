@@ -23,6 +23,8 @@ import java.util.UUID;
 import java.util.function.Function;
 
 import dz.sh.hyflo.modules.foundation.identity.api.mapper.UserAccountMapper;
+import dz.sh.hyflo.modules.foundation.identity.api.request.InitializeFacilityManagerRequest;
+import dz.sh.hyflo.modules.foundation.identity.api.response.FacilityManagerAppointmentResponse;
 import dz.sh.hyflo.modules.foundation.identity.api.request.CreateUserRequest;
 import dz.sh.hyflo.modules.foundation.identity.api.request.LinkEmployeeRequest;
 import dz.sh.hyflo.modules.foundation.identity.api.response.UserEmployeeAssociationResponse;
@@ -400,5 +402,17 @@ public class UserAdministrationController {
             return response.body(problem);
         }
         return response.body(AuthenticationProblems.problem(status, correlation));
+    }
+
+    @ApiResponse(responseCode = "201", content = @Content(schema = @Schema(implementation = FacilityManagerAppointmentResponse.class)))
+    @PostMapping(path = "/{userId}/role-grants/facility-manager-initialize", consumes = MediaType.APPLICATION_JSON_VALUE)
+    public ResponseEntity<?> initializeFacilityManager(@AuthenticationPrincipal CurrentIdentity principal,
+            @RequestParam("companyId") String company, @PathVariable("userId") String userId,
+            @Valid @RequestBody InitializeFacilityManagerRequest request) {
+        return execute(HttpStatus.CREATED, correlation -> {
+            var result = accounts.initializeFacilityManager(principal, positive(company), positive(userId),
+                    request.readRoleId(), request.manageRoleId(), request.reason(), correlation);
+            return new FacilityManagerAppointmentResponse(grantResponse(result.readGrant()), grantResponse(result.manageGrant()));
+        }, false);
     }
 }

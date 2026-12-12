@@ -67,6 +67,7 @@ import dz.sh.hyflo.modules.foundation.organization.domain.model.OrganizationUnit
 import dz.sh.hyflo.modules.engineering.party.domain.model.PartyRole;
 import dz.sh.hyflo.modules.engineering.party.domain.model.PartyStatus;
 import dz.sh.hyflo.modules.engineering.party.domain.model.PartyType;
+import dz.sh.hyflo.modules.engineering.party.domain.model.Party;
 import dz.sh.hyflo.modules.foundation.reference.domain.model.Country;
 import dz.sh.hyflo.modules.foundation.reference.domain.model.District;
 import dz.sh.hyflo.modules.foundation.reference.domain.model.Locality;
@@ -2722,6 +2723,259 @@ class IdentityAuthorizationIT {
     }
 
     private record MapCuratorSetup(Companies companies, long administrator, String token) {}
+
+    @Test
+    void serializesFacilityAppointmentsHierarchyAndRollsBackFailedChanges() throws Exception {
+        var setup = mapCuratorSetup();
+        long company = setup.companies().first();
+        String query = "?companyId=" + company;
+        String admin = setup.token();
+        long a = createAccount(company, "facility-a");
+        long b = createAccount(company, "facility-b");
+        long other = createAccount(setup.companies().second(), "facility-other");
+        long view = facilityRole(admin, "FAC_READ", "read");
+        long edit = facilityRole(admin, "FAC_MANAGE", "manage");
+        long mixed = facilityRole(admin, "FAC_MIXED", "read", "manage");
+        String fields = "'readRoleId':%d,'manageRoleId':%d";
+        String pair = facilityBody(fields, view, edit);
+        String first = appointFacility(a, query);
+        String second = appointFacility(b, query);
+        assertConfigured(post(first, facilityBody(fields, view, view), admin), 409);
+        assertConfigured(post(first, facilityBody(fields, mixed, edit), admin), 409);
+        assertProblem(post(appointFacility(setup.administrator(), query), pair, admin), 403, "ACCESS_DENIED");
+        assertProblem(post(appointFacility(other, query), pair, admin), 403, "ACCESS_DENIED");
+        long service = createAccount(company, "fac-machine");
+        jdbc.update("UPDATE T_10_01_08 SET F_08=(SELECT F_00 FROM T_10_01_07 WHERE F_01='SERVICE') WHERE F_00=?", service);
+        assertProblem(post(appointFacility(service, query), pair, admin), 403, "ACCESS_DENIED");
+        String grants = "SELECT COUNT(*) FROM T_10_01_15 WHERE F_09 IN (?,?)";
+        String markers = "SELECT COUNT(*) FROM T_20_02_01 WHERE F_02='facility-manager.initialize'";
+        breakOrganizationAudit();
+        try {
+            assertConfigured(post(first, pair, admin), 503);
+        } finally {
+            jdbc.execute("DROP TRIGGER hyflo_test_org_audit_failure");
+        }
+        assertThat(jdbc.queryForObject(grants, Long.class, view, edit)).isZero();
+        assertThat(jdbc.queryForObject(markers, Long.class)).isZero();
+        var one = client.sendAsync(postRequest(first, pair, admin), HttpResponse.BodyHandlers.ofString());
+        var two = client.sendAsync(postRequest(second, pair, admin), HttpResponse.BodyHandlers.ofString());
+        var left = one.get(25, java.util.concurrent.TimeUnit.SECONDS);
+        var right = two.get(25, java.util.concurrent.TimeUnit.SECONDS);
+        assertThat(List.of(left.statusCode(), right.statusCode())).containsExactlyInAnyOrder(201, 409);
+        assertThat(jdbc.queryForObject(grants, Long.class, view, edit)).isEqualTo(2);
+        assertThat(jdbc.queryForObject(markers, Long.class)).isOne();
+        boolean won = left.statusCode() == 201;
+        long winner = won ? a : b;
+        String token = login(won ? "facility-a" : "facility-b");
+        var network = createNetworkFixture(setup.companies(), setup.administrator(), won ? b : a, true);
+        long product = new TransactionTemplate(transactions).execute(tx -> mapProduct("FAC_ROLLBACK", true).getId());
+        String row = FACILITIES + "/" + network.station();
+        String points = "SELECT COUNT(*) FROM T_10_03_07";
+        long before = jdbc.queryForObject(points, Long.class);
+        breakOrganizationAudit();
+        try {
+            var failure = putOrganization(row + "/location" + query, replacement(0), token);
+            assertConfigured(failure, 503);
+            assertThat(failure.body()).doesNotContain("synthetic organization", "T_20_", "Fresh");
+            assertConfigured(post(row + "/products" + query,
+                    facilityBody("'productId':'%d','expectedVersion':'0'", product), token), 503);
+        } finally {
+            jdbc.execute("DROP TRIGGER hyflo_test_org_audit_failure");
+        }
+        assertThat(jdbc.queryForObject(points, Long.class)).isEqualTo(before);
+        assertThat(get(row + "/products" + query, token).body()).doesNotContain("FAC_ROLLBACK");
+        assertThat(facilityResult(get(row + query, token), 200, 0)).contains("35.125");
+        String parent = "'parentFacilityId':'%d','expectedVersion':'0'";
+        String sibling = FACILITIES + "/" + network.siblingFacility();
+        try (var pool = java.util.concurrent.Executors.newVirtualThreadPerTaskExecutor()) {
+            var x = pool.submit(() -> putOrganization(row + "/parent" + query,
+                    facilityBody(parent, network.siblingFacility()), token));
+            var y = pool.submit(() -> putOrganization(sibling + "/parent" + query,
+                    facilityBody(parent, network.station()), token));
+            assertThat(List.of(x.get().statusCode(), y.get().statusCode())).containsExactlyInAnyOrder(200, 409);
+        }
+        for (String field : List.of("readGrant", "manageGrant")) {
+            long grant = JsonPath.<Number>read((won ? left : right).body(), "$." + field + ".id").longValue();
+            assertConfigured(post(alarmGrants(winner) + "/" + grant + "/revoke" + query, "", admin), 204);
+        }
+        assertConfigured(post(won ? second : first, pair, admin), 409);
+        assertProblem(get(row + query, token), 403, "ACCESS_DENIED");
+    }
+    private static final String FACILITIES = "/v1/facilities";
+
+    private static String facilityBody(String fields, Object... values) {
+        return ("{" + fields.formatted(values) + ",'reason':'Synthetic facility test'}").replace('\'', '"');
+    }
+
+    private long facilityRole(String token, String code, String... verbs) throws Exception {
+        long role = responseId(post("/v1/platform/roles", facilityBody(
+                "'code':'%s','displayName':'Synthetic role','platformRole':false", code), token), 201);
+        for (String verb : verbs) {
+            long id = jdbc.queryForObject("SELECT F_00 FROM T_10_01_09 WHERE F_01=?", Long.class, "facility." + verb);
+            assertConfigured(post("/v1/platform/roles/" + role + "/permissions/" + id + "/associate",
+                    "{\"reason\":\"Synthetic role setup\"}", token), 204);
+        }
+        return role;
+    }
+
+    private static String appointFacility(long user, String company) {
+        return alarmGrants(user) + "/facility-manager-initialize" + company;
+    }
+
+    private static String facilityResult(HttpResponse<String> response, int status, int version) {
+        assertConfigured(response, status);
+        assertThat(JsonPath.<String>read(response.body(), "$.version")).isEqualTo(Integer.toString(version));
+        return response.body();
+    }
+
+    private static String replacement(int version) {
+        return facilityBody("'mode':'REPLACE','replacement':{'nameEn':'Fresh','latitudeDeg':32.125,"
+                + "'longitudeDeg':1.25},'expectedVersion':'%d'", version);
+    }
+
+    @Test
+    void managesAuthorizedCoreFacilitiesAndRecordedMapReadback() throws Exception {
+        var setup = mapCuratorSetup();
+        long company = setup.companies().first();
+        String query = "?companyId=" + company;
+        String admin = setup.token();
+        long manager = createAccount(company, "fac-manager");
+        long reader = createAccount(company, "fac-reader");
+        long writer = createAccount(company, "fac-writer");
+        var network = createNetworkFixture(setup.companies(), setup.administrator(), reader, true);
+        // Only a recorded current pipeline endpoint gives this fixture company-map membership.
+        new TransactionTemplate(transactions).executeWithoutResult(tx -> {
+            var pipelineType = new PipelineType("FAC_PIPE", null, null, "Line", true);
+            var operating = new OperationalStatus("FAC_CURRENT", null, null, "Current", true);
+            entityManager.persist(pipelineType);
+            entityManager.persist(operating);
+            inventoryPipeline("FAC_CONNECTED", entityManager.find(PipelineSystem.class, network.selected()),
+                    pipelineType, operating, company, entityManager.find(Facility.class, network.station()),
+                    entityManager.find(Facility.class, network.siblingFacility()), null, null);
+        });
+        String token = login("fac-manager");
+        String read = login("fac-reader");
+        String write = login("fac-writer");
+        assertProblem(get(FACILITIES + query, null), 401, "AUTHENTICATION_REQUIRED");
+        assertProblem(get(FACILITIES + query, token), 403, "ACCESS_DENIED");
+        long view = facilityRole(admin, "FAC_VIEW", "read");
+        long edit = facilityRole(admin, "FAC_EDIT", "manage");
+        String pair = facilityBody("'readRoleId':%d,'manageRoleId':%d", view, edit);
+        assertConfigured(post(appointFacility(manager, query), pair, admin), 201);
+        long identity = jdbc.queryForObject("SELECT F_00 FROM T_10_01_04 WHERE F_01='IDENTITY_ADMIN'", Long.class);
+        Instant end = Instant.now().truncatedTo(java.time.temporal.ChronoUnit.SECONDS).plusSeconds(1800);
+        long temporary = responseId(post(alarmGrants(manager) + query, grantBody(identity, end), admin), 201);
+        long grant = responseId(post(alarmGrants(reader) + query, grantBody(view, end.minusSeconds(60)), token), 201);
+        assertConfigured(post(alarmGrants(writer) + query, grantBody(edit, end.minusSeconds(60)), token), 201);
+        assertConfigured(post(alarmGrants(manager) + "/" + temporary + "/revoke" + query, "", admin), 204);
+        assertProblem(get(FACILITIES + query, write), 403, "ACCESS_DENIED");
+        String station = FACILITIES + "/" + network.station();
+        String detail = get(station + query, read).body();
+        String type = JsonPath.read(detail, "$.facilityType.id");
+        String status = JsonPath.read(detail, "$.assetStatus.id");
+        String old = JsonPath.read(detail, "$.locationId");
+        assertProblem(get(FACILITIES + "/" + network.foreignFacility() + query, read), 403, "ACCESS_DENIED");
+        assertProblem(get(FACILITIES + "/9999999" + query, read), 403, "ACCESS_DENIED");
+        var data = partyData();
+        long product = new TransactionTemplate(transactions).execute(tx -> mapProduct("FAC_GAS", true).getId());
+        long supplier = new TransactionTemplate(transactions).execute(tx -> {
+            var party = new Party("FAC_SUP", "Supplier", null, null, null, "Private tax", null,
+                    entityManager.find(PartyType.class, data.type()), entityManager.find(PartyStatus.class, data.status()));
+            entityManager.persist(party);
+            return party.getId();
+        });
+        String lookup = FACILITIES + "/lookups/";
+        var types = get(lookup + "facility-types" + query, read);
+        String terminal = JsonPath.<List<String>>read(types.body(), "$.items[?(@.code=='TERMINAL')].id").getFirst();
+        assertThat(get(lookup + "asset-statuses" + query, read).body()).contains("R06_CURRENT");
+        assertThat(get(lookup + "products" + query, read).body()).contains("FAC_GAS");
+        assertThat(get(lookup + "parties" + query, read).body()).contains("FAC_SUP").doesNotContain("Private tax");
+        var french = client.send(HttpRequest.newBuilder(uri(lookup + "countries" + query))
+                .header("Authorization", "Bearer " + read).header("Accept-Language", "fr").GET().build(),
+                HttpResponse.BodyHandlers.ofString());
+        assertThat(french.body()).contains("International");
+        String create = facilityBody("'code':'FAC_NEW','name':'Isolated','ownerOrganizationUnitId':'%d',"
+                + "'managerOrganizationUnitId':'%d','facilityTypeId':'%s','assetStatusId':'%s',"
+                + "'nominalCapacity':'123.456','installationDate':'2020-01-01','supplierPartyId':'%d'",
+                company, company, type, status, supplier);
+        assertProblem(post(FACILITIES + query, create, read), 403, "ACCESS_DENIED");
+        assertConfigured(post(FACILITIES + query, create.replace("123.456", "-1"), write), 400);
+        String id = JsonPath.read(facilityResult(post(FACILITIES + query, create, write), 201, 0), "$.facilityId");
+        String isolated = FACILITIES + "/" + id;
+        assertConfigured(post(FACILITIES + query, create, write), 409);
+        assertThat(get(isolated + query, read).body()).contains("123.456", "2020-01-01", "Supplier");
+        assertThat(JsonPath.<List<String>>read(get(FACILITIES + query + "&search=fac_", read).body(), "$.items[*].code"))
+                .containsExactly("FAC_NEW");
+        assertProblem(putOrganization(isolated + "/ownership" + query, facilityBody(
+                "'ownerOrganizationUnitId':'%d','expectedVersion':'0'", setup.companies().second()), token), 403, "ACCESS_DENIED");
+        String assign = facilityBody("'mode':'ASSIGN','sourceFacilityId':'%d','locationId':'%s','expectedVersion':'0'",
+                network.station(), old);
+        facilityResult(putOrganization(isolated + "/location" + query, assign, token), 200, 1);
+        facilityResult(putOrganization(station + "/location" + query, replacement(0), token), 200, 1);
+        assertConfigured(putOrganization(station + "/location" + query, replacement(0), token), 409);
+        assertThat(get(isolated + query, read).body()).contains("35.125");
+        String profile = facilityBody("'name':'Updated station','nominalCapacity':null,'installationDate':null,"
+                + "'commissioningDate':null,'managerOrganizationUnitId':null,'supplierPartyId':null,"
+                + "'facilityTypeId':'%s','expectedVersion':'1'", terminal);
+        facilityResult(putOrganization(station + "/profile" + query, profile, token), 200, 2);
+        facilityResult(putOrganization(station + "/parent" + query,
+                facilityBody("'parentFacilityId':'%d','expectedVersion':'2'", network.siblingFacility()), token), 200, 3);
+        String productBody = facilityBody("'productId':'%d','expectedVersion':'3'", product);
+        String link = JsonPath.read(facilityResult(post(station + "/products" + query, productBody, token), 201, 4), "$.associationId");
+        assertConfigured(post(station + "/products" + query,
+                facilityBody("'productId':'%d','expectedVersion':'4'", product), token), 409);
+        assertThat(get(station + "/products" + query, read).body()).contains("FAC_GAS");
+        String workspace = "/v1/workspace/network/assets/facility:" + network.station();
+        var map = get(SHARED_FACILITIES, admin);
+        assertSharedMapPage(map);
+        assertThat(map.body()).contains("FAC_GAS", "32.125", "Updated station").doesNotContain("FAC_NEW");
+        assertThat(JsonPath.<String>read(map.body(), "$.items[0].facilityTypeCode")).isEqualTo("TERMINAL");
+        assertThat(get(workspace, admin).body()).contains("Updated station", "FAC_GAS", "32.125", "TERMINAL");
+        String composition = "/v1/workspace/network/assets/facility:" + network.siblingFacility() + "/composition";
+        assertThat(get(composition, admin).body()).contains("Updated station");
+        assertNetworkDenied(get("/v1/workspace/network/assets/facility:" + id, admin));
+        String unlink = "/products/" + link + "/unlink" + query;
+        assertProblem(post(isolated + unlink, facilityBody("'expectedVersion':'1'"), token), 403, "ACCESS_DENIED");
+        facilityResult(post(station + unlink, facilityBody("'expectedVersion':'4'"), token), 200, 5);
+        String party = facilityBody("'partyId':'%d','partyRoleId':'%d','expectedVersion':'1'", supplier, data.role());
+        String relationship = JsonPath.read(facilityResult(post(isolated + "/parties" + query, party, token), 201, 2), "$.associationId");
+        assertThat(get(isolated + "/parties" + query, read).body()).contains("SYN_ROLE");
+        facilityResult(post(isolated + "/parties/" + relationship + "/unlink" + query,
+                facilityBody("'expectedVersion':'2'"), token), 200, 3);
+        assertThat(get(isolated + query, read).body()).contains("Supplier");
+        facilityResult(putOrganization(isolated + "/location" + query,
+                facilityBody("'mode':'CLEAR','expectedVersion':'3'"), token), 200, 4);
+        String current = JsonPath.read(get(station + query, read).body(), "$.locationId");
+        facilityResult(putOrganization(isolated + "/location" + query, facilityBody(
+                "'mode':'ASSIGN','sourceFacilityId':'%d','locationId':'%s','expectedVersion':'4'", network.station(), current), token), 200, 5);
+        facilityResult(putOrganization(station + "/lifecycle" + query, facilityBody(
+                "'decommissioningDate':'2021-01-01','retirementDate':'2022-01-01','expectedVersion':'5'"), token), 200, 6);
+        assertThat(get(SHARED_FACILITIES, admin).body()).doesNotContain("Updated station");
+        assertNetworkDenied(get(workspace, admin));
+        assertThat(get(composition, admin).body()).doesNotContain("Updated station");
+        assertThat(jdbc.queryForList("SELECT F_02 FROM T_20_02_01", String.class))
+                .contains("facility-product.link", "facility-product.unlink", "facility-party.link", "facility-party.unlink");
+        var api = get("/api-docs", token);
+        for (var contract : Map.of(FACILITIES, List.of("FacilityCreate", "201", "CommandResult"),
+                FACILITIES + "/{facilityId}/location", List.of("FacilityLocation", "200", "CommandResult"),
+                FACILITIES + "/{facilityId}/products/{associationId}/unlink", List.of("FacilityUnlink", "200", "CommandResult"),
+                "/v1/identity/users/{userId}/role-grants/facility-manager-initialize",
+                List.of("InitializeFacilityManagerRequest", "201", "FacilityManagerAppointmentResponse")).entrySet()) {
+            String op = "$.paths['" + contract.getKey() + "']." + (contract.getKey().endsWith("/location") ? "put" : "post");
+            var expected = contract.getValue();
+            assertThat(JsonPath.<String>read(api.body(), op + ".requestBody.content['application/json'].schema['$ref']"))
+                    .endsWith("/" + expected.getFirst());
+            assertThat(JsonPath.<Map<String, Object>>read(api.body(), op + ".responses['" + expected.get(1) + "'].content"))
+                    .values().anySatisfy(schema -> assertThat(schema.toString()).contains("#/components/schemas/" + expected.getLast()));
+        }
+        assertThat(JsonPath.<Map<String, Object>>read(api.body(), "$.paths['/v1/facilities'].get.responses['200']"))
+                .asString().contains("FacilityPage");
+        assertConfigured(post(alarmGrants(reader) + "/" + grant + "/revoke" + query, "", admin), 204);
+        var denied = get(isolated + query, read);
+        assertProblem(denied, 403, "ACCESS_DENIED");
+        assertThat(denied.body()).doesNotContain("FAC_NEW", "Supplier");
+    }
+
     private record MapCuratorFixture(Companies companies, long administrator, long curator, String token) {}
 
     private static void assertMapPipelineClassifications(HttpResponse<String> response, CompanyMapFixture fixture) {

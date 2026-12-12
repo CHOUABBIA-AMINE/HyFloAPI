@@ -39,4 +39,11 @@ public interface ProductRepository extends Repository<Product, Long> {
         Long getId();
         String getCode();
     }
+
+    java.util.List<Product> findByActiveTrueAndIdGreaterThanOrderById(long afterId, org.springframework.data.domain.Pageable page);
+    java.util.Optional<Product> findById(long id);
+
+    @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+    @org.springframework.data.jpa.repository.Query("select t from Product t where t.id = :id")
+    java.util.Optional<Product> lockForFacility(long id);
 }

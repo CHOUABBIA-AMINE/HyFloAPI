@@ -39,4 +39,6 @@ public interface FacilityTypeRepository extends Repository<FacilityType, Long> {
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select t from FacilityType t where t.id = :id")
     Optional<FacilityType> findForClassification(long id);
+
+    java.util.List<FacilityType> findByActiveTrueAndIdGreaterThanOrderById(long afterId, org.springframework.data.domain.Pageable page);
 }

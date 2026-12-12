@@ -126,4 +126,35 @@ public class OrganizationUnitScopeService {
                 .isPresent();
     }
 
+    public record FacilityUnit(long id, String code, String ar, String fr, String en) {}
+
+    @Transactional(propagation = Propagation.MANDATORY)
+    public java.util.List<FacilityUnit> facilityUnits(long company, LocalDate date, long after, String prefix) {
+        var ids = eligibleOperatingOwnerIds(company, date);
+        if (ids.isEmpty()) return java.util.List.of();
+        return organizationUnits.managementPage(ids, after, prefix, org.springframework.data.domain.PageRequest.of(0, 101))
+                .stream().map(r -> new FacilityUnit(r.getId(), r.getCode(), r.getNameAr(), r.getNameFr(), r.getNameEn())).toList();
+    }
+
+    @Transactional(propagation = Propagation.MANDATORY)
+    public FacilityUnit recordedUnit(long company, long id, LocalDate date) {
+        if (!eligibleOperatingOwnerIds(company, date).contains(id)) return null;
+        return organizationUnits.findForEligibility(id)
+                .map(r -> new FacilityUnit(r.getId(), r.getCode(), r.getNameAr(), r.getNameFr(), r.getNameEn())).orElse(null);
+    }
+
+    @Transactional(propagation = Propagation.MANDATORY)
+    public boolean lockFacilityUnit(long company, long id, LocalDate date) {
+        Set<Long> visited = new HashSet<>();
+        while (visited.add(id)) {
+            var row = organizationUnits.findForInitialization(id).orElse(null);
+            if (row == null || !row.getOrganizationUnitType().isActive()
+                    || !row.getOrganizationUnitStatus().hasCode(OrganizationUnitStatus.ACTIVE_CODE)
+                    || date.isBefore(row.getValidFrom()) || (row.getValidTo() != null && !date.isBefore(row.getValidTo()))) return false;
+            if (OrganizationUnitType.COMPANY_CODE.equals(row.getOrganizationUnitType().getCode())) return id == company;
+            if (row.getOrganizationUnit() == null) return false;
+            id = row.getOrganizationUnit().getId();
+        }
+        return false;
+    }
 }

@@ -87,4 +87,18 @@ public interface FacilityRepository extends Repository<Facility, Long> {
     List<Facility> findCurrentChildren(long id, Set<Long> owners, LocalDate date, long afterId,
             Pageable page);
 
+    Facility save(Facility facility);
+    Optional<Facility> findById(long id);
+    boolean existsByParentFacilityIdAndOwnerOrganizationUnitIdNotIn(long parentId, Set<Long> owners);
+
+    @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+    @Query("select f from Facility f where f.id = :id")
+    Optional<Facility> lockFacility(long id);
+
+    @Query("""
+            select f from Facility f where f.ownerOrganizationUnitId in :owners and f.id > :afterId
+            and (lower(f.code) like :prefix escape '!' or lower(f.name) like :prefix escape '!')
+            order by f.id
+            """)
+    List<Facility> managementPage(Set<Long> owners, long afterId, String prefix, Pageable page);
 }

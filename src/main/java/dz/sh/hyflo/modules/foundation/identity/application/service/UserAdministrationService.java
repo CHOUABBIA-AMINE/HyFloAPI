@@ -20,6 +20,7 @@
 package dz.sh.hyflo.modules.foundation.identity.application.service;
 
 import dz.sh.hyflo.modules.coordination.audit.application.service.OrganizationManagementAuditService;
+import dz.sh.hyflo.modules.coordination.audit.application.service.FacilityManagementAuditService;
 import dz.sh.hyflo.modules.coordination.audit.application.service.AlarmReaderAppointmentAuditService;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
@@ -57,6 +58,7 @@ public class UserAdministrationService {
     private final GroupRoleGrantRepository groupGrants;
     private final AlarmReaderAppointmentAuditService alarmReaderAudit;
     private final OrganizationManagementAuditService organizationAudit;
+    private final FacilityManagementAuditService facilityAudit;
     private final PlatformRoleGrantRepository platformGrants;
     private final PlatformAuthorizationService platformAuthorization;
     private final PlatformRoleGrantService platformGrantService;
@@ -78,7 +80,8 @@ public class UserAdministrationService {
             UserEmployeeAssociationEventService employeeEvents, PlatformRoleGrantRepository platformGrants,
             PlatformAuthorizationService platformAuthorization, PlatformRoleGrantService platformGrantService,
             OperatingScopeQueryService operatingScopes, RoleRepository roles, GroupRoleGrantRepository groupGrants,
-            AlarmReaderAppointmentAuditService alarmReaderAudit, OrganizationManagementAuditService organizationAudit) {
+            AlarmReaderAppointmentAuditService alarmReaderAudit, OrganizationManagementAuditService organizationAudit,
+            FacilityManagementAuditService facilityAudit) {
         this.authorization = authorization;
         this.operatingScopes = operatingScopes;
         this.users = users;
@@ -89,6 +92,7 @@ public class UserAdministrationService {
         this.groupGrants = groupGrants;
         this.alarmReaderAudit = alarmReaderAudit;
         this.organizationAudit = organizationAudit;
+        this.facilityAudit = facilityAudit;
         this.platformGrants = platformGrants;
         this.platformAuthorization = platformAuthorization;
         this.platformGrantService = platformGrantService;
@@ -758,7 +762,9 @@ public class UserAdministrationService {
         if (companyId <= 0) throw new IllegalArgumentException("Invalid company");
         User actor = users.findForUpdate(principal.userId()).orElseThrow(UserAdministrationService::unauthenticated);
         LoginSession session = sessions.findForUpdate(principal.sessionId()).orElseThrow(UserAdministrationService::unauthenticated);
-        IdentityProvider provider = providers.findByCodeForWrite(IdentityProvider.LOCAL_CODE)
+        IdentityProvider provider = (CapabilityManifest.FACILITY_MANAGE.equals(requiredPermission)
+                ? providers.findByCodeExclusive(IdentityProvider.LOCAL_CODE)
+                : providers.findByCodeForWrite(IdentityProvider.LOCAL_CODE))
                 .filter(p -> IdentityProvider.LOCAL_CODE.equals(p.getCode()) && p.isEnabled())
                 .orElseThrow(UserAdministrationService::unauthenticated);
         Instant now = Instant.now();
@@ -816,5 +822,64 @@ public class UserAdministrationService {
         var actor = lockAuthority(principal, companyId, CapabilityManifest.ORGANIZATION_MANAGE);
         if (!actor.getUserType().hasCode(UserType.HUMAN_CODE)) throw denied();
         return new OrganizationManagementAuthorizationService.Actor(actor.getId(), actor.getUsername());
+    }
+
+    @Transactional(propagation = org.springframework.transaction.annotation.Propagation.MANDATORY)
+    FacilityManagementAuthorizationService.Actor requireFacilityManager(CurrentIdentity principal, long companyId) {
+        var actor = lockAuthority(principal, companyId, CapabilityManifest.FACILITY_MANAGE);
+        if (!actor.getUserType().hasCode(UserType.HUMAN_CODE) || actor.getOwningOrganizationUnitId() != companyId)
+            throw denied();
+        return new FacilityManagementAuthorizationService.Actor(actor.getId(), actor.getUsername());
+    }
+
+    public record FacilityAppointment(Grant readGrant, Grant manageGrant) {}
+
+    private User facilityAppointer(CurrentIdentity principal, long companyId) {
+        var actor = lockCompanyFirstAppointmentAuthority(principal, companyId);
+        if (!platformGrantService.hasSupportedCredential(actor.getId())
+                || !platformAuthorization.durablePermissions(actor.getId(), Instant.now(), null)
+                    .contains(PlatformAuthorizationService.GRANT_ASSIGN)) throw denied();
+        return actor;
+    }
+
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    public FacilityAppointment initializeFacilityManager(CurrentIdentity principal, long companyId, long userId,
+            long readRoleId, long manageRoleId, String reason, String correlation) {
+        var actor = facilityAppointer(principal, companyId);
+        if (readRoleId <= 0 || manageRoleId <= 0 || userId <= 0 || reason == null || reason.isBlank()
+                || reason.length() > 255) throw new IllegalArgumentException();
+        if (readRoleId == manageRoleId) throw rejected();
+        var target = lockGrantTarget(actor, userId);
+        if (target.getOwningOrganizationUnitId() != companyId || !target.getUserType().hasCode(UserType.HUMAN_CODE)
+                || !SessionAuthenticationService.eligible(target) || !platformGrantService.hasSupportedCredential(userId))
+            throw denied();
+        var required = java.util.Map.of(readRoleId, CapabilityManifest.FACILITY_READ,
+                manageRoleId, CapabilityManifest.FACILITY_MANAGE);
+        var selected = new java.util.TreeMap<Long, Role>();
+        for (long id : new java.util.TreeSet<>(required.keySet())) {
+            var role = roles.findForUpdate(id).orElseThrow(UserAdministrationService::denied);
+            if (!role.isEnabled() || role.isPlatformRole()) throw rejected();
+            selected.put(id, role);
+        }
+        for (long id : selected.keySet()) {
+            var links = permissions.findForRolesForWrite(Set.of(id));
+            if (links.size() != 1) throw rejected();
+            var permission = links.iterator().next().getPermission();
+            if (!required.get(id).equals(permission.getCode()) || !CapabilityManifest.supports(permission)
+                    || !EffectiveAuthorizationService.validCompanyPermission(permission)) throw rejected();
+        }
+        var codes = Set.copyOf(required.values());
+        Instant now = Instant.now();
+        if (facilityAudit.appointed(companyId) || grants.countOutstandingPermissions(companyId, codes, now) != 0
+                || groupGrants.countOutstandingPermissions(companyId, codes, now) != 0) throw rejected();
+        actor = facilityAppointer(principal, companyId);
+        now = Instant.now().truncatedTo(ChronoUnit.MICROS);
+        var read = grants.save(new UserRoleGrant(target, selected.get(readRoleId),
+                AuthorizationScope.global(companyId), reason, now, null, actor));
+        var manage = grants.save(new UserRoleGrant(target, selected.get(manageRoleId),
+                AuthorizationScope.global(companyId), reason, now, null, actor));
+        facilityAudit.appoint(companyId, actor.getId(), actor.getUsername(), userId, readRoleId, manageRoleId,
+                read.getId(), manage.getId(), reason, correlation);
+        return new FacilityAppointment(grantProjection(read), grantProjection(manage));
     }
 }
