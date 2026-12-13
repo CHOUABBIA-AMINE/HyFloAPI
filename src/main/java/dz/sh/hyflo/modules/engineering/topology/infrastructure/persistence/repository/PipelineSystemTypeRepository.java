@@ -23,4 +23,14 @@ import dz.sh.hyflo.modules.engineering.topology.domain.model.PipelineSystemType;
 import org.springframework.data.repository.Repository;
 
 public interface PipelineSystemTypeRepository extends Repository<PipelineSystemType, Long> {
+
+    java.util.Optional<PipelineSystemType> findById(Long id);
+
+    java.util.List<PipelineSystemType> findByActiveTrueAndIdGreaterThanOrderById(long after, org.springframework.data.domain.Pageable page);
+
+    @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+    @org.springframework.data.jpa.repository.Query("""
+            select x from PipelineSystemType x where x.id = :id
+            """)
+    java.util.Optional<PipelineSystemType> lockForManagement(long id);
 }

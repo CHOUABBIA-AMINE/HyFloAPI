@@ -117,7 +117,9 @@
       "managesAuthorizedExternalCounterparties",
       "serializesPartyAppointmentsAndRoleIntervalsAndRollsBackFailedChanges",
       "managesAuthorizedCoreFacilitiesAndRecordedMapReadback",
-      "serializesFacilityAppointmentsHierarchyAndRollsBackFailedChanges"
+      "serializesFacilityAppointmentsHierarchyAndRollsBackFailedChanges",
+      "managesAuthorizedCoreNetworkAndRecordedGeometryReadback",
+      "serializesNetworkAppointmentsRevisionGuardsAndRollsBackFailedChanges"
     ],
     "IdentityBootstrapIT": [
       "initializesExactlyOnceWithCompanyScopeAndAtomicRollback",

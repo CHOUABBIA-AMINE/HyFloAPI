@@ -23,4 +23,14 @@ import dz.sh.hyflo.modules.engineering.topology.domain.model.FlowDirection;
 import org.springframework.data.repository.Repository;
 
 public interface FlowDirectionRepository extends Repository<FlowDirection, Long> {
+
+    java.util.Optional<FlowDirection> findById(Long id);
+
+    java.util.List<FlowDirection> findByActiveTrueAndIdGreaterThanOrderById(long after, org.springframework.data.domain.Pageable page);
+
+    @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+    @org.springframework.data.jpa.repository.Query("""
+            select x from FlowDirection x where x.id = :id
+            """)
+    java.util.Optional<FlowDirection> lockForManagement(long id);
 }

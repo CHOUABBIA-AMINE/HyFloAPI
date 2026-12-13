@@ -267,3 +267,9 @@ Assets owns Facility, physical containment and current FacilityProduct and Facil
 | Audit | FacilityManagementAuditService records transactional changes and the Identity appointment marker. |
 
 These contracts grant no general access to another module's repositories. Physical parentage does not imply hydraulic connectivity. Network and workspace read admission stays with its existing owners.
+
+### P1-06.07 network management
+
+Topology owns system, pipeline, segment, coordinate, node, connection, supplier and system–facility changes. Identity checks independent company GLOBAL topology.read and topology.manage through TopologyManagementAuthorizationService. Manifest v18 supports 65 definitions with unchanged defaults. The first network manager receives two exact roles in one audited appointment.
+
+After authorization, Topology consumes OrganizationUnitScopeService for owner and manager paths, FacilityTopologyReferenceService for scoped facility labels and current eligibility, ProductService for system products and PartyFacilityReferenceService for supplier identity. These scalar contracts grant no access to private profiles or other modules' repositories. TopologyManagementAuditService records changes and Identity appointment evidence in the caller transaction. Network consultation, publication and equipment remain separate.

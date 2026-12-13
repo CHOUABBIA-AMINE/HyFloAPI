@@ -49,7 +49,7 @@ public class TopologyNode {
 
     @Size(max = 160)
     @NotBlank
-    @Column(name = "F_02", nullable = false, updatable = false, length = 160)
+    @Column(name = "F_02", nullable = false, updatable = true, length = 160)
     private String name;
 
     @Column(name = "F_03", nullable = true, updatable = false)
@@ -74,5 +74,11 @@ public class TopologyNode {
         this.code = code;
         this.name = name;
         this.facilityId = facilityId;
+    }
+
+    public void correctName(String name) {
+        var checked = new TopologyNode(
+                code, name, facilityId);
+        this.name = checked.name;
     }
 }

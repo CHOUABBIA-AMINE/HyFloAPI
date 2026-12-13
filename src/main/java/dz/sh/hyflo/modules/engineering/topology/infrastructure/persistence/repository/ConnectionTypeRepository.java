@@ -23,4 +23,14 @@ import dz.sh.hyflo.modules.engineering.topology.domain.model.ConnectionType;
 import org.springframework.data.repository.Repository;
 
 public interface ConnectionTypeRepository extends Repository<ConnectionType, Long> {
+
+    java.util.Optional<ConnectionType> findById(Long id);
+
+    java.util.List<ConnectionType> findByActiveTrueAndIdGreaterThanOrderById(long after, org.springframework.data.domain.Pageable page);
+
+    @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+    @org.springframework.data.jpa.repository.Query("""
+            select x from ConnectionType x where x.id = :id
+            """)
+    java.util.Optional<ConnectionType> lockForManagement(long id);
 }

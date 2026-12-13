@@ -165,4 +165,25 @@ public interface PipelineRepository extends Repository<Pipeline, Long> {
     @Query("select p " + CURRENT_PIPELINES + " and p.id = :pipelineId")
     Optional<Pipeline> findCurrentWorkspacePipeline(long systemId, Set<Long> owners, LocalDate date, long pipelineId);
 
+
+    java.util.Optional<Pipeline> findById(Long id);
+
+    Pipeline save(Pipeline row);
+
+    @org.springframework.data.jpa.repository.Query("""
+            select x from Pipeline x where x.pipelineSystem.id = :parent and x.ownerOrganizationUnitId in :owners
+            and (lower(x.code) like :prefix escape '!' or
+                 lower(x.name) like :prefix escape '!')
+            and x.id > :cursor order by x.id
+            """)
+    java.util.List<Pipeline> managementPage(long parent, java.util.Set<Long> owners, long cursor, String prefix,
+            org.springframework.data.domain.Pageable page);
+
+    boolean existsByPipelineSystemIdAndOwnerOrganizationUnitIdNotIn(long systemId, java.util.Set<Long> owners);
+
+    @org.springframework.data.jpa.repository.Query("""
+            select count(x) > 0 from Pipeline x where x.pipelineSystem.id = :systemId
+            and (x.departureFacilityId = :facility or x.arrivalFacilityId = :facility)
+            """)
+    boolean usesFacility(long systemId, long facility);
 }

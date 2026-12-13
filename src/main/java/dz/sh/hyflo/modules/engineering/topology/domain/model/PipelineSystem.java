@@ -48,36 +48,40 @@ public class PipelineSystem {
     private String code;
 
     @Size(max = 120)
-    @Column(name = "F_02", nullable = true, updatable = false, length = 120)
+    @Column(name = "F_02", nullable = true, updatable = true, length = 120)
     private String nameAr;
 
     @Size(max = 120)
-    @Column(name = "F_03", nullable = true, updatable = false, length = 120)
+    @Column(name = "F_03", nullable = true, updatable = true, length = 120)
     private String nameFr;
 
     @Size(max = 120)
-    @Column(name = "F_04", nullable = true, updatable = false, length = 120)
+    @Column(name = "F_04", nullable = true, updatable = true, length = 120)
     private String nameEn;
 
-    @Column(name = "F_05", nullable = true, updatable = false)
+    @Column(name = "F_05", nullable = true, updatable = true)
     private LocalDate commissioningDate;
 
-    @Column(name = "F_06", nullable = true, updatable = false)
+    @Column(name = "F_06", nullable = true, updatable = true)
     private LocalDate retirementDate;
 
-    @Column(name = "F_07", nullable = true, updatable = false)
+    @Column(name = "F_07", nullable = true, updatable = true)
     private Long productId;
 
-    @Column(name = "F_08", nullable = false, updatable = false)
+    @Column(name = "F_08", nullable = false, updatable = true)
     private Long ownerOrganizationUnitId;
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
-    @JoinColumn(name = "F_09", referencedColumnName = "F_00", nullable = false, updatable = false, foreignKey = @ForeignKey(name = "T_30_01_06_FK_01"))
+    @JoinColumn(name = "F_09", referencedColumnName = "F_00", nullable = false, updatable = true, foreignKey = @ForeignKey(name = "T_30_01_06_FK_01"))
     private PipelineSystemType pipelineSystemType;
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
-    @JoinColumn(name = "F_10", referencedColumnName = "F_00", nullable = false, updatable = false, foreignKey = @ForeignKey(name = "T_30_01_06_FK_02"))
+    @JoinColumn(name = "F_10", referencedColumnName = "F_00", nullable = false, updatable = true, foreignKey = @ForeignKey(name = "T_30_01_06_FK_02"))
     private OperationalStatus operationalStatus;
+
+    @Version
+    @Column(name = "A_01", nullable = false)
+    private long version;
 
     public PipelineSystem(String code, String nameAr, String nameFr, String nameEn, LocalDate commissioningDate, LocalDate retirementDate, Long productId, Long ownerOrganizationUnitId, PipelineSystemType pipelineSystemType, OperationalStatus operationalStatus) {
         if (code != null) {
@@ -126,5 +130,44 @@ public class PipelineSystem {
         this.ownerOrganizationUnitId = ownerOrganizationUnitId;
         this.pipelineSystemType = pipelineSystemType;
         this.operationalStatus = operationalStatus;
+    }
+
+    public void amendProfile(String nameAr, String nameFr, String nameEn, PipelineSystemType pipelineSystemType) {
+        var checked = new PipelineSystem(
+                code, nameAr, nameFr, nameEn, commissioningDate, retirementDate, productId, ownerOrganizationUnitId,
+                pipelineSystemType, operationalStatus);
+        this.nameAr = checked.nameAr;
+        this.nameFr = checked.nameFr;
+        this.nameEn = checked.nameEn;
+        this.pipelineSystemType = checked.pipelineSystemType;
+    }
+
+    public void correctOwnership(Long ownerOrganizationUnitId) {
+        var checked = new PipelineSystem(
+                code, nameAr, nameFr, nameEn, commissioningDate, retirementDate, productId, ownerOrganizationUnitId,
+                pipelineSystemType, operationalStatus);
+        this.ownerOrganizationUnitId = checked.ownerOrganizationUnitId;
+    }
+
+    public void changeStatus(OperationalStatus operationalStatus) {
+        var checked = new PipelineSystem(
+                code, nameAr, nameFr, nameEn, commissioningDate, retirementDate, productId, ownerOrganizationUnitId,
+                pipelineSystemType, operationalStatus);
+        this.operationalStatus = checked.operationalStatus;
+    }
+
+    public void recordLifecycle(LocalDate commissioningDate, LocalDate retirementDate) {
+        var checked = new PipelineSystem(
+                code, nameAr, nameFr, nameEn, commissioningDate, retirementDate, productId, ownerOrganizationUnitId,
+                pipelineSystemType, operationalStatus);
+        this.commissioningDate = checked.commissioningDate;
+        this.retirementDate = checked.retirementDate;
+    }
+
+    public void assignProduct(Long productId) {
+        var checked = new PipelineSystem(
+                code, nameAr, nameFr, nameEn, commissioningDate, retirementDate, productId, ownerOrganizationUnitId,
+                pipelineSystemType, operationalStatus);
+        this.productId = checked.productId;
     }
 }

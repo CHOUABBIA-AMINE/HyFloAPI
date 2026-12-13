@@ -52,4 +52,24 @@ public interface PipelineSystemRepository extends Repository<PipelineSystem, Lon
             + "and (s.retirementDate is null or s.retirementDate > :date) and s.id = :systemId")
     Optional<PipelineSystem> findOperatingScope(@Param("ownerIds") Set<Long> ownerIds,
             @Param("date") LocalDate date, @Param("systemId") long systemId);
+
+    java.util.Optional<PipelineSystem> findById(Long id);
+
+    PipelineSystem save(PipelineSystem row);
+
+    @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+    @org.springframework.data.jpa.repository.Query("""
+            select x from PipelineSystem x where x.id = :id
+            """)
+    java.util.Optional<PipelineSystem> lockForManagement(long id);
+
+    @org.springframework.data.jpa.repository.Query("""
+            select x from PipelineSystem x where x.ownerOrganizationUnitId in :owners
+            and (lower(x.code) like :prefix escape '!' or
+                 lower(x.nameAr) like :prefix escape '!' or
+                 lower(x.nameFr) like :prefix escape '!' or
+                 lower(x.nameEn) like :prefix escape '!')
+            and x.id > :cursor order by x.id
+            """)
+    java.util.List<PipelineSystem> managementPage(java.util.Set<Long> owners, long cursor, String prefix, org.springframework.data.domain.Pageable page);
 }

@@ -41,4 +41,16 @@ public interface PipelineSystemFacilityRepository extends Repository<PipelineSys
         Long getSystemId();
         Long getFacilityId();
     }
+
+    java.util.Optional<PipelineSystemFacility> findById(Long id);
+
+    PipelineSystemFacility save(PipelineSystemFacility row);
+
+    @org.springframework.data.jpa.repository.Query("""
+            select x from PipelineSystemFacility x where x.pipelineSystem.id = :parent
+            and x.id > :cursor order by x.id
+            """)
+    java.util.List<PipelineSystemFacility> managementPage(long parent, long cursor, org.springframework.data.domain.Pageable page);
+
+    void delete(PipelineSystemFacility link);
 }

@@ -23,4 +23,14 @@ import dz.sh.hyflo.modules.engineering.topology.domain.model.OperationalStatus;
 import org.springframework.data.repository.Repository;
 
 public interface OperationalStatusRepository extends Repository<OperationalStatus, Long> {
+
+    java.util.Optional<OperationalStatus> findById(Long id);
+
+    java.util.List<OperationalStatus> findByActiveTrueAndIdGreaterThanOrderById(long after, org.springframework.data.domain.Pageable page);
+
+    @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+    @org.springframework.data.jpa.repository.Query("""
+            select x from OperationalStatus x where x.id = :id
+            """)
+    java.util.Optional<OperationalStatus> lockForManagement(long id);
 }

@@ -52,66 +52,66 @@ public class Pipeline {
 
     @Size(max = 160)
     @NotBlank
-    @Column(name = "F_02", nullable = false, updatable = false, length = 160)
+    @Column(name = "F_02", nullable = false, updatable = true, length = 160)
     private String name;
 
     @Size(max = 160)
     @NotBlank
-    @Column(name = "F_03", nullable = false, updatable = false, length = 160)
+    @Column(name = "F_03", nullable = false, updatable = true, length = 160)
     private String nominalDiameter;
 
     @Size(max = 160)
-    @Column(name = "F_04", nullable = true, updatable = false, length = 160)
+    @Column(name = "F_04", nullable = true, updatable = true, length = 160)
     private String nominalThickness;
 
-    @Column(name = "F_05", nullable = false, updatable = false, precision = 19, scale = 6)
+    @Column(name = "F_05", nullable = false, updatable = true, precision = 19, scale = 6)
     private BigDecimal lengthKm;
 
     @Size(max = 160)
-    @Column(name = "F_06", nullable = true, updatable = false, length = 160)
+    @Column(name = "F_06", nullable = true, updatable = true, length = 160)
     private String nominalRoughness;
 
-    @Column(name = "F_07", nullable = true, updatable = false, precision = 19, scale = 6)
+    @Column(name = "F_07", nullable = true, updatable = true, precision = 19, scale = 6)
     private BigDecimal designMaxPressureBarAbsolute;
 
-    @Column(name = "F_08", nullable = true, updatable = false, precision = 19, scale = 6)
+    @Column(name = "F_08", nullable = true, updatable = true, precision = 19, scale = 6)
     private BigDecimal designMinPressureBarAbsolute;
 
-    @Column(name = "F_09", nullable = true, updatable = false, precision = 19, scale = 6)
+    @Column(name = "F_09", nullable = true, updatable = true, precision = 19, scale = 6)
     private BigDecimal operatingMaxPressureBarAbsolute;
 
-    @Column(name = "F_10", nullable = true, updatable = false, precision = 19, scale = 6)
+    @Column(name = "F_10", nullable = true, updatable = true, precision = 19, scale = 6)
     private BigDecimal operatingMinPressureBarAbsolute;
 
-    @Column(name = "F_11", nullable = true, updatable = false, precision = 19, scale = 6)
+    @Column(name = "F_11", nullable = true, updatable = true, precision = 19, scale = 6)
     private BigDecimal designCapacity;
 
-    @Column(name = "F_12", nullable = true, updatable = false, precision = 19, scale = 6)
+    @Column(name = "F_12", nullable = true, updatable = true, precision = 19, scale = 6)
     private BigDecimal operatingCapacity;
 
-    @Column(name = "F_13", nullable = true, updatable = false)
+    @Column(name = "F_13", nullable = true, updatable = true)
     private LocalDate installationDate;
 
-    @Column(name = "F_14", nullable = true, updatable = false)
+    @Column(name = "F_14", nullable = true, updatable = true)
     private LocalDate commissioningDate;
 
-    @Column(name = "F_15", nullable = true, updatable = false)
+    @Column(name = "F_15", nullable = true, updatable = true)
     private LocalDate decommissioningDate;
 
-    @Column(name = "F_16", nullable = true, updatable = false)
+    @Column(name = "F_16", nullable = true, updatable = true)
     private LocalDate retirementDate;
 
     @Size(max = 160)
-    @Column(name = "F_17", nullable = true, updatable = false, length = 160)
+    @Column(name = "F_17", nullable = true, updatable = true, length = 160)
     private String nominalConstructionMaterial;
 
-    @Column(name = "F_18", nullable = false, updatable = false)
+    @Column(name = "F_18", nullable = false, updatable = true)
     private Long ownerOrganizationUnitId;
 
-    @Column(name = "F_19", nullable = true, updatable = false)
+    @Column(name = "F_19", nullable = true, updatable = true)
     private Long departureFacilityId;
 
-    @Column(name = "F_20", nullable = true, updatable = false)
+    @Column(name = "F_20", nullable = true, updatable = true)
     private Long arrivalFacilityId;
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
@@ -119,11 +119,11 @@ public class Pipeline {
     private PipelineSystem pipelineSystem;
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
-    @JoinColumn(name = "F_22", referencedColumnName = "F_00", nullable = false, updatable = false, foreignKey = @ForeignKey(name = "T_30_01_07_FK_02"))
+    @JoinColumn(name = "F_22", referencedColumnName = "F_00", nullable = false, updatable = true, foreignKey = @ForeignKey(name = "T_30_01_07_FK_02"))
     private PipelineType pipelineType;
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
-    @JoinColumn(name = "F_23", referencedColumnName = "F_00", nullable = false, updatable = false, foreignKey = @ForeignKey(name = "T_30_01_07_FK_03"))
+    @JoinColumn(name = "F_23", referencedColumnName = "F_00", nullable = false, updatable = true, foreignKey = @ForeignKey(name = "T_30_01_07_FK_03"))
     private OperationalStatus operationalStatus;
 
     public Pipeline(String code, String name, String nominalDiameter, String nominalThickness, BigDecimal lengthKm, String nominalRoughness, BigDecimal designMaxPressureBarAbsolute, BigDecimal designMinPressureBarAbsolute, BigDecimal operatingMaxPressureBarAbsolute, BigDecimal operatingMinPressureBarAbsolute, BigDecimal designCapacity, BigDecimal operatingCapacity, LocalDate installationDate, LocalDate commissioningDate, LocalDate decommissioningDate, LocalDate retirementDate, String nominalConstructionMaterial, Long ownerOrganizationUnitId, Long departureFacilityId, Long arrivalFacilityId, PipelineSystem pipelineSystem, PipelineType pipelineType, OperationalStatus operationalStatus) {
@@ -245,6 +245,12 @@ public class Pipeline {
         if (decommissioningDate != null && retirementDate != null && decommissioningDate.compareTo(retirementDate) > 0) {
             throw new IllegalArgumentException("Invalid chronological order");
         }
+        if ((operatingMinPressureBarAbsolute != null && designMaxPressureBarAbsolute != null
+                && operatingMinPressureBarAbsolute.compareTo(designMaxPressureBarAbsolute) > 0)
+                || (operatingMaxPressureBarAbsolute != null && designMinPressureBarAbsolute != null
+                && operatingMaxPressureBarAbsolute.compareTo(designMinPressureBarAbsolute) < 0)) {
+            throw new IllegalArgumentException("Operating pressure outside design range");
+        }
         this.code = code;
         this.name = name;
         this.nominalDiameter = nominalDiameter;
@@ -268,5 +274,91 @@ public class Pipeline {
         this.pipelineSystem = pipelineSystem;
         this.pipelineType = pipelineType;
         this.operationalStatus = operationalStatus;
+    }
+
+    public void amendProfile(String name, PipelineType pipelineType) {
+        var checked = new Pipeline(
+                code, name, nominalDiameter, nominalThickness, lengthKm, nominalRoughness, designMaxPressureBarAbsolute,
+                designMinPressureBarAbsolute, operatingMaxPressureBarAbsolute,
+                operatingMinPressureBarAbsolute, designCapacity, operatingCapacity, installationDate,
+                commissioningDate, decommissioningDate, retirementDate, nominalConstructionMaterial,
+                ownerOrganizationUnitId, departureFacilityId, arrivalFacilityId, pipelineSystem,
+                pipelineType, operationalStatus);
+        this.name = checked.name;
+        this.pipelineType = checked.pipelineType;
+    }
+
+    public void reviseTechnical(String nominalDiameter, String nominalThickness, String nominalRoughness,
+                String nominalConstructionMaterial, BigDecimal lengthKm,
+                BigDecimal designMaxPressureBarAbsolute, BigDecimal designMinPressureBarAbsolute,
+                BigDecimal operatingMaxPressureBarAbsolute, BigDecimal operatingMinPressureBarAbsolute,
+                BigDecimal designCapacity, BigDecimal operatingCapacity) {
+        var checked = new Pipeline(
+                code, name, nominalDiameter, nominalThickness, lengthKm, nominalRoughness, designMaxPressureBarAbsolute,
+                designMinPressureBarAbsolute, operatingMaxPressureBarAbsolute,
+                operatingMinPressureBarAbsolute, designCapacity, operatingCapacity, installationDate,
+                commissioningDate, decommissioningDate, retirementDate, nominalConstructionMaterial,
+                ownerOrganizationUnitId, departureFacilityId, arrivalFacilityId, pipelineSystem,
+                pipelineType, operationalStatus);
+        this.nominalDiameter = checked.nominalDiameter;
+        this.nominalThickness = checked.nominalThickness;
+        this.nominalRoughness = checked.nominalRoughness;
+        this.nominalConstructionMaterial = checked.nominalConstructionMaterial;
+        this.lengthKm = checked.lengthKm;
+        this.designMaxPressureBarAbsolute = checked.designMaxPressureBarAbsolute;
+        this.designMinPressureBarAbsolute = checked.designMinPressureBarAbsolute;
+        this.operatingMaxPressureBarAbsolute = checked.operatingMaxPressureBarAbsolute;
+        this.operatingMinPressureBarAbsolute = checked.operatingMinPressureBarAbsolute;
+        this.designCapacity = checked.designCapacity;
+        this.operatingCapacity = checked.operatingCapacity;
+    }
+
+    public void changeEndpoints(Long departureFacilityId, Long arrivalFacilityId) {
+        var checked = new Pipeline(
+                code, name, nominalDiameter, nominalThickness, lengthKm, nominalRoughness, designMaxPressureBarAbsolute,
+                designMinPressureBarAbsolute, operatingMaxPressureBarAbsolute,
+                operatingMinPressureBarAbsolute, designCapacity, operatingCapacity, installationDate,
+                commissioningDate, decommissioningDate, retirementDate, nominalConstructionMaterial,
+                ownerOrganizationUnitId, departureFacilityId, arrivalFacilityId, pipelineSystem,
+                pipelineType, operationalStatus);
+        this.departureFacilityId = checked.departureFacilityId;
+        this.arrivalFacilityId = checked.arrivalFacilityId;
+    }
+
+    public void correctOwnership(Long ownerOrganizationUnitId) {
+        var checked = new Pipeline(
+                code, name, nominalDiameter, nominalThickness, lengthKm, nominalRoughness, designMaxPressureBarAbsolute,
+                designMinPressureBarAbsolute, operatingMaxPressureBarAbsolute,
+                operatingMinPressureBarAbsolute, designCapacity, operatingCapacity, installationDate,
+                commissioningDate, decommissioningDate, retirementDate, nominalConstructionMaterial,
+                ownerOrganizationUnitId, departureFacilityId, arrivalFacilityId, pipelineSystem,
+                pipelineType, operationalStatus);
+        this.ownerOrganizationUnitId = checked.ownerOrganizationUnitId;
+    }
+
+    public void changeStatus(OperationalStatus operationalStatus) {
+        var checked = new Pipeline(
+                code, name, nominalDiameter, nominalThickness, lengthKm, nominalRoughness, designMaxPressureBarAbsolute,
+                designMinPressureBarAbsolute, operatingMaxPressureBarAbsolute,
+                operatingMinPressureBarAbsolute, designCapacity, operatingCapacity, installationDate,
+                commissioningDate, decommissioningDate, retirementDate, nominalConstructionMaterial,
+                ownerOrganizationUnitId, departureFacilityId, arrivalFacilityId, pipelineSystem,
+                pipelineType, operationalStatus);
+        this.operationalStatus = checked.operationalStatus;
+    }
+
+    public void recordLifecycle(LocalDate installationDate, LocalDate commissioningDate, LocalDate decommissioningDate,
+                LocalDate retirementDate) {
+        var checked = new Pipeline(
+                code, name, nominalDiameter, nominalThickness, lengthKm, nominalRoughness, designMaxPressureBarAbsolute,
+                designMinPressureBarAbsolute, operatingMaxPressureBarAbsolute,
+                operatingMinPressureBarAbsolute, designCapacity, operatingCapacity, installationDate,
+                commissioningDate, decommissioningDate, retirementDate, nominalConstructionMaterial,
+                ownerOrganizationUnitId, departureFacilityId, arrivalFacilityId, pipelineSystem,
+                pipelineType, operationalStatus);
+        this.installationDate = checked.installationDate;
+        this.commissioningDate = checked.commissioningDate;
+        this.decommissioningDate = checked.decommissioningDate;
+        this.retirementDate = checked.retirementDate;
     }
 }

@@ -47,4 +47,26 @@ public interface CoordinateRepository extends Repository<Coordinate, Long> {
         BigDecimal getChainageKm();
         BigDecimal getElevationM();
     }
+
+    java.util.Optional<Coordinate> findById(Long id);
+
+    Coordinate save(Coordinate row);
+
+    @org.springframework.data.jpa.repository.Query("""
+            select x from Coordinate x where x.pipelineSegment.id = :parent
+            and x.sequence > :cursor order by x.sequence
+            """)
+    java.util.List<Coordinate> managementPage(long parent, int cursor, org.springframework.data.domain.Pageable page);
+
+    @org.springframework.data.jpa.repository.Query("""
+            select count(x) > 0 from Coordinate x where x.pipelineSegment.id = :parent
+            and (x.chainageKm < :start or x.chainageKm > :finish)
+            """)
+    boolean outside(long parent, java.math.BigDecimal start, java.math.BigDecimal finish);
+
+    @org.springframework.data.jpa.repository.Query("""
+            select count(x) > 0 from Coordinate x where x.pipelineSegment.id = :parent
+            and ((x.sequence < :position and x.chainageKm > :km) or (x.sequence > :position and x.chainageKm < :km))
+            """)
+    boolean outOfOrder(long parent, int position, java.math.BigDecimal km);
 }

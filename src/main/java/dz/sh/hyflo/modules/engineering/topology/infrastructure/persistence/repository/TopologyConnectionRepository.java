@@ -128,4 +128,48 @@ public interface TopologyConnectionRepository extends Repository<TopologyConnect
         String getToNodeCode();
         String getToNodeLabel();
     }
+
+    java.util.Optional<TopologyConnection> findById(Long id);
+
+    TopologyConnection save(TopologyConnection row);
+
+    @org.springframework.data.jpa.repository.Query("""
+            select x from TopologyConnection x where x.pipelineSystem.id = :parent
+            and x.id > :cursor order by x.id
+            """)
+    java.util.List<TopologyConnection> managementPage(long parent, long cursor, org.springframework.data.domain.Pageable page);
+
+    @org.springframework.data.jpa.repository.Query("""
+            select count(x) > 0 from TopologyConnection x where x.pipelineSystem.id = :systemId
+            and (x.fromTopologyNode.facilityId = :facility or x.toTopologyNode.facilityId = :facility)
+            """)
+    boolean usesFacility(long systemId, long facility);
+
+    @org.springframework.data.jpa.repository.Query("""
+            select count(x) > 0 from TopologyConnection x where x.pipelineSystem.id = :systemId
+            and (x.fromTopologyNode.id = :node or x.toTopologyNode.id = :node)
+            """)
+    boolean usesNode(long systemId, long node);
+
+    @org.springframework.data.jpa.repository.Query("""
+            select count(x) > 0 from TopologyConnection x where x.pipelineSystem.id <> :systemId
+            and (x.fromTopologyNode.id = :node or x.toTopologyNode.id = :node)
+            """)
+    boolean sharesNode(long systemId, long node);
+
+    @org.springframework.data.jpa.repository.Query("""
+            select count(x) > 0 from TopologyConnection x where x.pipelineSegment.id = :segment
+            and (x.pipelineSystem.id <> :systemId or x.fromTopologyNode.facilityId <> :departure
+            or x.toTopologyNode.facilityId <> :arrival)
+            """)
+    boolean incompatible(long systemId, long segment, Long departure, Long arrival);
+
+    @Query("""
+            select count(c) > 0 from TopologyConnection c
+            join c.pipelineSegment segment join segment.pipeline pipeline
+            where c.pipelineSystem.id = :systemId
+              and (c.fromTopologyNode.id = :node or c.toTopologyNode.id = :node)
+              and (pipeline.pipelineSystem.id <> :systemId or pipeline.ownerOrganizationUnitId not in :owners)
+            """)
+    boolean hasUnscopedAttribution(long systemId, long node, Set<Long> owners);
 }

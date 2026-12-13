@@ -60,6 +60,14 @@ class EngineeringModelTest {
         var pipelineSystem = new PipelineSystem("SYNTHETIC_PIPELINESYSTEM", null, null, "Synthetic PipelineSystem", DAY, DAY.plusYears(30), 1L, 1L, pipelineSystemType, operationalStatus);
         var pipeline = new Pipeline("SYNTHETIC_PIPELINE", "Synthetic name", "DN500", "10 mm", d("1.125"), "Typical coated steel", d("80"), d("10"), d("60"), d("20"), d("100"), d("90"), DAY, DAY.plusDays(1), null, null, "Carbon steel", 1L, 1L, 2L, pipelineSystem, pipelineType, operationalStatus);
         var pipelineSegment = new PipelineSegment("SYNTHETIC_PIPELINESEGMENT", "Synthetic name", d("500"), d("10"), d("0.1"), d("0.03"), d("0"), d("0.1"), null, null, null, null, "FLAT", 1L, 1L, null, null, null, null, pipeline, operationalStatus);
+        assertThat(pipelineSystem.getVersion()).isZero();
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> pipelineSegment.correctChainage(d("0.2"), d("0.1")))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThat(pipelineSegment.getStartPointKm()).isEqualByComparingTo("0");
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> pipeline.reviseTechnical("DN500", null, null,
+                null, d("1.125"), d("80"), null, null, d("90"), null, null))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThat(pipeline.getOperatingMinPressureBarAbsolute()).isEqualByComparingTo("20");
         java.util.function.Function<String, String> systemCode = code -> new PipelineSystem(code,
                 null, null, "Synthetic PipelineSystem", DAY, DAY.plusYears(30), 1L, 1L,
                 pipelineSystemType, operationalStatus).getCode();

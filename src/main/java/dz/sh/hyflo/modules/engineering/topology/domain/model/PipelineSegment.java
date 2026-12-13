@@ -49,44 +49,44 @@ public class PipelineSegment {
 
     @Size(max = 160)
     @NotBlank
-    @Column(name = "F_02", nullable = false, updatable = false, length = 160)
+    @Column(name = "F_02", nullable = false, updatable = true, length = 160)
     private String name;
 
-    @Column(name = "F_03", nullable = false, updatable = false, precision = 19, scale = 6)
+    @Column(name = "F_03", nullable = false, updatable = true, precision = 19, scale = 6)
     private BigDecimal outsideDiameterMm;
 
-    @Column(name = "F_04", nullable = false, updatable = false, precision = 19, scale = 6)
+    @Column(name = "F_04", nullable = false, updatable = true, precision = 19, scale = 6)
     private BigDecimal wallThicknessMm;
 
-    @Column(name = "F_05", nullable = false, updatable = false, precision = 19, scale = 6)
+    @Column(name = "F_05", nullable = false, updatable = true, precision = 19, scale = 6)
     private BigDecimal lengthKm;
 
-    @Column(name = "F_06", nullable = true, updatable = false, precision = 19, scale = 6)
+    @Column(name = "F_06", nullable = true, updatable = true, precision = 19, scale = 6)
     private BigDecimal roughnessMm;
 
-    @Column(name = "F_07", nullable = false, updatable = false, precision = 19, scale = 6)
+    @Column(name = "F_07", nullable = false, updatable = true, precision = 19, scale = 6)
     private BigDecimal startPointKm;
 
-    @Column(name = "F_08", nullable = false, updatable = false, precision = 19, scale = 6)
+    @Column(name = "F_08", nullable = false, updatable = true, precision = 19, scale = 6)
     private BigDecimal endPointKm;
 
-    @Column(name = "F_09", nullable = true, updatable = false)
+    @Column(name = "F_09", nullable = true, updatable = true)
     private LocalDate installationDate;
 
-    @Column(name = "F_10", nullable = true, updatable = false)
+    @Column(name = "F_10", nullable = true, updatable = true)
     private LocalDate commissioningDate;
 
-    @Column(name = "F_11", nullable = true, updatable = false)
+    @Column(name = "F_11", nullable = true, updatable = true)
     private LocalDate decommissioningDate;
 
-    @Column(name = "F_12", nullable = true, updatable = false)
+    @Column(name = "F_12", nullable = true, updatable = true)
     private LocalDate retirementDate;
 
     @Size(max = 64)
-    @Column(name = "F_13", nullable = true, updatable = false, length = 64)
+    @Column(name = "F_13", nullable = true, updatable = true, length = 64)
     private String terrainType;
 
-    @Column(name = "F_14", nullable = true, updatable = false)
+    @Column(name = "F_14", nullable = true, updatable = true)
     private Long managerOrganizationUnitId;
 
     @Column(name = "F_15", nullable = true, updatable = false)
@@ -98,10 +98,10 @@ public class PipelineSegment {
     @Column(name = "F_17", nullable = true, updatable = false)
     private Long interiorCoatingId;
 
-    @Column(name = "F_18", nullable = true, updatable = false)
+    @Column(name = "F_18", nullable = true, updatable = true)
     private Long departureFacilityId;
 
-    @Column(name = "F_19", nullable = true, updatable = false)
+    @Column(name = "F_19", nullable = true, updatable = true)
     private Long arrivalFacilityId;
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
@@ -109,7 +109,7 @@ public class PipelineSegment {
     private Pipeline pipeline;
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
-    @JoinColumn(name = "F_21", referencedColumnName = "F_00", nullable = false, updatable = false, foreignKey = @ForeignKey(name = "T_30_01_08_FK_02"))
+    @JoinColumn(name = "F_21", referencedColumnName = "F_00", nullable = false, updatable = true, foreignKey = @ForeignKey(name = "T_30_01_08_FK_02"))
     private OperationalStatus operationalStatus;
 
     public PipelineSegment(String code, String name, BigDecimal outsideDiameterMm, BigDecimal wallThicknessMm, BigDecimal lengthKm, BigDecimal roughnessMm, BigDecimal startPointKm, BigDecimal endPointKm, LocalDate installationDate, LocalDate commissioningDate, LocalDate decommissioningDate, LocalDate retirementDate, String terrainType, Long managerOrganizationUnitId, Long constructionMaterialId, Long exteriorCoatingId, Long interiorCoatingId, Long departureFacilityId, Long arrivalFacilityId, Pipeline pipeline, OperationalStatus operationalStatus) {
@@ -251,5 +251,78 @@ public class PipelineSegment {
         this.arrivalFacilityId = arrivalFacilityId;
         this.pipeline = pipeline;
         this.operationalStatus = operationalStatus;
+    }
+
+    public void amendProfile(String name, String terrainType) {
+        var checked = new PipelineSegment(
+                code, name, outsideDiameterMm, wallThicknessMm, lengthKm, roughnessMm, startPointKm, endPointKm,
+                installationDate, commissioningDate, decommissioningDate, retirementDate, terrainType,
+                managerOrganizationUnitId, constructionMaterialId, exteriorCoatingId, interiorCoatingId,
+                departureFacilityId, arrivalFacilityId, pipeline, operationalStatus);
+        this.name = checked.name;
+        this.terrainType = checked.terrainType;
+    }
+
+    public void reviseTechnical(BigDecimal outsideDiameterMm, BigDecimal wallThicknessMm, BigDecimal lengthKm, BigDecimal roughnessMm) {
+        var checked = new PipelineSegment(
+                code, name, outsideDiameterMm, wallThicknessMm, lengthKm, roughnessMm, startPointKm, endPointKm,
+                installationDate, commissioningDate, decommissioningDate, retirementDate, terrainType,
+                managerOrganizationUnitId, constructionMaterialId, exteriorCoatingId, interiorCoatingId,
+                departureFacilityId, arrivalFacilityId, pipeline, operationalStatus);
+        this.outsideDiameterMm = checked.outsideDiameterMm;
+        this.wallThicknessMm = checked.wallThicknessMm;
+        this.lengthKm = checked.lengthKm;
+        this.roughnessMm = checked.roughnessMm;
+    }
+
+    public void correctChainage(BigDecimal startPointKm, BigDecimal endPointKm) {
+        var checked = new PipelineSegment(
+                code, name, outsideDiameterMm, wallThicknessMm, lengthKm, roughnessMm, startPointKm, endPointKm,
+                installationDate, commissioningDate, decommissioningDate, retirementDate, terrainType,
+                managerOrganizationUnitId, constructionMaterialId, exteriorCoatingId, interiorCoatingId,
+                departureFacilityId, arrivalFacilityId, pipeline, operationalStatus);
+        this.startPointKm = checked.startPointKm;
+        this.endPointKm = checked.endPointKm;
+    }
+
+    public void changeEndpoints(Long departureFacilityId, Long arrivalFacilityId) {
+        var checked = new PipelineSegment(
+                code, name, outsideDiameterMm, wallThicknessMm, lengthKm, roughnessMm, startPointKm, endPointKm,
+                installationDate, commissioningDate, decommissioningDate, retirementDate, terrainType,
+                managerOrganizationUnitId, constructionMaterialId, exteriorCoatingId, interiorCoatingId,
+                departureFacilityId, arrivalFacilityId, pipeline, operationalStatus);
+        this.departureFacilityId = checked.departureFacilityId;
+        this.arrivalFacilityId = checked.arrivalFacilityId;
+    }
+
+    public void assignManager(Long managerOrganizationUnitId) {
+        var checked = new PipelineSegment(
+                code, name, outsideDiameterMm, wallThicknessMm, lengthKm, roughnessMm, startPointKm, endPointKm,
+                installationDate, commissioningDate, decommissioningDate, retirementDate, terrainType,
+                managerOrganizationUnitId, constructionMaterialId, exteriorCoatingId, interiorCoatingId,
+                departureFacilityId, arrivalFacilityId, pipeline, operationalStatus);
+        this.managerOrganizationUnitId = checked.managerOrganizationUnitId;
+    }
+
+    public void changeStatus(OperationalStatus operationalStatus) {
+        var checked = new PipelineSegment(
+                code, name, outsideDiameterMm, wallThicknessMm, lengthKm, roughnessMm, startPointKm, endPointKm,
+                installationDate, commissioningDate, decommissioningDate, retirementDate, terrainType,
+                managerOrganizationUnitId, constructionMaterialId, exteriorCoatingId, interiorCoatingId,
+                departureFacilityId, arrivalFacilityId, pipeline, operationalStatus);
+        this.operationalStatus = checked.operationalStatus;
+    }
+
+    public void recordLifecycle(LocalDate installationDate, LocalDate commissioningDate, LocalDate decommissioningDate,
+                LocalDate retirementDate) {
+        var checked = new PipelineSegment(
+                code, name, outsideDiameterMm, wallThicknessMm, lengthKm, roughnessMm, startPointKm, endPointKm,
+                installationDate, commissioningDate, decommissioningDate, retirementDate, terrainType,
+                managerOrganizationUnitId, constructionMaterialId, exteriorCoatingId, interiorCoatingId,
+                departureFacilityId, arrivalFacilityId, pipeline, operationalStatus);
+        this.installationDate = checked.installationDate;
+        this.commissioningDate = checked.commissioningDate;
+        this.decommissioningDate = checked.decommissioningDate;
+        this.retirementDate = checked.retirementDate;
     }
 }

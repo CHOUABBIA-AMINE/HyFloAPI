@@ -2801,6 +2801,315 @@ class IdentityAuthorizationIT {
         assertConfigured(post(won ? second : first, pair, admin), 409);
         assertProblem(get(row + query, token), 403, "ACCESS_DENIED");
     }
+    private static final String SYSTEMS = "/v1/topology/systems";
+
+    private static String networkBody(String fields, Object... values) {
+        return ("{" + fields.formatted(values) + ",'reason':'Synthetic topology test'}").replace('\'', '"');
+    }
+
+    private long topologyRole(String token, String code, String... verbs) throws Exception {
+        long role = responseId(post("/v1/platform/roles", networkBody(
+                "'code':'%s','displayName':'Synthetic role','platformRole':false", code), token), 201);
+        for (String verb : verbs) {
+            long id = jdbc.queryForObject("SELECT F_00 FROM T_10_01_09 WHERE F_01=?", Long.class, "topology." + verb);
+            assertConfigured(post("/v1/platform/roles/" + role + "/permissions/" + id + "/associate",
+                    "{\"reason\":\"Synthetic role setup\"}", token), 204);
+        }
+        return role;
+    }
+
+    private static String appointNetwork(long user, String company) {
+        return alarmGrants(user) + "/network-manager-initialize" + company;
+    }
+
+
+    private static String change(int version, String fields, Object... values) {
+        return networkBody("'expectedVersion':'%d'".formatted(version)
+                + (fields.isEmpty() ? "" : "," + fields.formatted(values)));
+    }
+
+    private static String acknowledged(HttpResponse<String> response, int status, int version) {
+        assertConfigured(response, status);
+        assertThat(JsonPath.<String>read(response.body(), "$.version")).isEqualTo(Integer.toString(version));
+        return JsonPath.read(response.body(), "$.resourceId");
+    }
+
+    private static String edgeFields(NetworkFixture network) {
+        return ("'from':{'newNode':{'code':'NET_FROM','name':'Origin','facilityId':'%d'}},"
+                + "'to':{'newNode':{'code':'NET_TO','name':'Destination','facilityId':'%d'}},"
+                + "'connectionTypeId':'%d','flowDirectionId':'%d'").formatted(network.station(),
+                        network.siblingFacility(), network.connectionType(), network.flowDirection());
+    }
+
+    @Test
+    void managesAuthorizedCoreNetworkAndRecordedGeometryReadback() throws Exception {
+        var setup = mapCuratorSetup();
+        long company = setup.companies().first();
+        String query = "?companyId=" + company;
+        String admin = setup.token();
+        long manager = createAccount(company, "fac-manager");
+        long reader = createAccount(company, "fac-reader");
+        long writer = createAccount(company, "fac-writer");
+        var network = createNetworkFixture(setup.companies(), setup.administrator(), reader, true);
+        String token = login("fac-manager");
+        String read = login("fac-reader");
+        String write = login("fac-writer");
+        assertProblem(get(SYSTEMS + query, null), 401, "AUTHENTICATION_REQUIRED");
+        assertProblem(get(SYSTEMS + query, token), 403, "ACCESS_DENIED");
+        long view = topologyRole(admin, "NET_VIEW", "read");
+        long edit = topologyRole(admin, "NET_EDIT", "manage");
+        String pair = networkBody("'readRoleId':%d,'manageRoleId':%d", view, edit);
+        assertConfigured(post(appointNetwork(manager, query), pair, admin), 201);
+        long identity = jdbc.queryForObject("SELECT F_00 FROM T_10_01_04 WHERE F_01='IDENTITY_ADMIN'", Long.class);
+        Instant end = Instant.now().truncatedTo(java.time.temporal.ChronoUnit.SECONDS).plusSeconds(1800);
+        long temporary = responseId(post(alarmGrants(manager) + query, grantBody(identity, end), admin), 201);
+        long grant = responseId(post(alarmGrants(reader) + query, grantBody(view, end.minusSeconds(60)), token), 201);
+        assertConfigured(post(alarmGrants(writer) + query, grantBody(edit, end.minusSeconds(60)), token), 201);
+        assertConfigured(post(alarmGrants(manager) + "/" + temporary + "/revoke" + query, "", admin), 204);
+        assertProblem(get(SYSTEMS + query, write), 403, "ACCESS_DENIED");
+        var data = partyData();
+        long product = new TransactionTemplate(transactions).execute(tx -> mapProduct("NET_GAS", true).getId());
+        long supplier = new TransactionTemplate(transactions).execute(tx -> {
+            var party = new Party("NET_SUP", "Supplier", null, null, null, "Private tax", null,
+                    entityManager.find(PartyType.class, data.type()), entityManager.find(PartyStatus.class, data.status()));
+            entityManager.persist(party);
+            return party.getId();
+        });
+        var catalog = new java.util.HashMap<String, String>();
+        for (String key : List.of("owners", "system-types", "pipeline-types", "operational-statuses", "products",
+                "facilities", "parties", "connection-types", "flow-directions")) {
+            var choices = get("/v1/topology/lookups/" + key + query, read);
+            assertConfigured(choices, 200);
+            assertThat(choices.body()).doesNotContain("Private tax", "R06_FOREIGN_STATION");
+            catalog.put(key, JsonPath.read(choices.body(), "$.items[0].id"));
+        }
+        assertThat(catalog.get("products")).isEqualTo(Long.toString(product));
+        assertThat(catalog.get("parties")).isEqualTo(Long.toString(supplier));
+        String status = catalog.get("operational-statuses");
+        String create = networkBody("'code':'NET_SYSTEM','nameEn':'Network','ownerOrganizationUnitId':'%d',"
+                + "'pipelineSystemTypeId':'%s','operationalStatusId':'%s'", company, catalog.get("system-types"), status);
+        assertProblem(post(SYSTEMS + query, create, read), 403, "ACCESS_DENIED");
+        assertProblem(get(SYSTEMS + "/" + network.foreign() + query, read), 403, "ACCESS_DENIED");
+        assertProblem(get(SYSTEMS + "/99999999" + query, read), 403, "ACCESS_DENIED");
+        String systemId = acknowledged(post(SYSTEMS + query, create, write), 201, 0);
+        String system = SYSTEMS + "/" + systemId;
+        assertConfigured(post(SYSTEMS + query, create, write), 409);
+        assertThat(get(SYSTEMS + query + "&search=net_", read).body()).contains("NET_SYSTEM").doesNotContain("R06_SELECTED");
+        acknowledged(putOrganization(system + "/product" + query, change(0, "'productId':'%d'", product), write), 200, 1);
+        assertThat(JsonPath.<String>read(get(system + query, read).body(), "$.version")).isEqualTo("1");
+        String pipes = system + "/pipelines";
+        String pipeline = change(1, "'code':'NET_LINE','name':'Synthetic line','nominalDiameter':'DN500',"
+                + "'lengthKm':'10','ownerOrganizationUnitId':'%d','pipelineTypeId':'%s','operationalStatusId':'%s',"
+                + "'departureFacilityId':'%d','arrivalFacilityId':'%d'", company, catalog.get("pipeline-types"),
+                status, network.station(), network.siblingFacility());
+        String pipeId = acknowledged(post(pipes + query, pipeline, write), 201, 2);
+        String pipe = pipes + "/" + pipeId;
+        assertConfigured(post(pipes + query, pipeline, write), 409);
+        assertThat(JsonPath.<String>read(get(pipe + query, read).body(), "$.version")).isEqualTo("2");
+        assertProblem(get(SYSTEMS + "/" + network.empty() + "/pipelines/" + pipeId + query, read), 403, "ACCESS_DENIED");
+        String sections = pipe + "/segments";
+        String interval = "'code':'NET_SEG','name':'Section','outsideDiameterMm':'500','wallThicknessMm':'10',"
+                + "'lengthKm':'9','startPointKm':'0','endPointKm':'9','operationalStatusId':'%s',"
+                + "'departureFacilityId':'%d','arrivalFacilityId':'%d'";
+        String segId = acknowledged(post(sections + query, change(2, interval, status, network.station(),
+                network.siblingFacility()), token), 201, 3);
+        String segment = sections + "/" + segId;
+        assertConfigured(post(sections + query, change(3, interval.replace("NET_SEG", "OVERLAP"), status,
+                network.station(), network.siblingFacility()), token), 409);
+        String technical = "'nominalDiameter':'DN600','nominalThickness':null,'nominalRoughness':null,"
+                + "'nominalConstructionMaterial':null,'lengthKm':'%s','designMaxPressureBarAbsolute':'70',"
+                + "'designMinPressureBarAbsolute':null,'operatingMaxPressureBarAbsolute':'60',"
+                + "'operatingMinPressureBarAbsolute':null,'designCapacity':null,'operatingCapacity':null";
+        assertConfigured(putOrganization(pipe + "/technical" + query, change(3, technical, "7"), token), 409);
+        acknowledged(putOrganization(pipe + "/technical" + query, change(3, technical, "11"), token), 200, 4);
+        String points = segment + "/coordinates";
+        String point = "'sequence':%d,'latitudeDeg':'%s','longitudeDeg':'3.25','chainageKm':%s";
+        assertConfigured(post(points + query, change(4, point, 1, "91", "null"), token), 400);
+        assertConfigured(post(points + query, change(4, point, 1, "35.12345678", "null"), token), 400);
+        assertConfigured(post(points + query, change(4, point + ",'unknown':1", 1, "35", "null"), token), 400);
+        String first = acknowledged(post(points + query, change(4, point, 1, "35", "'1'"), token), 201, 5);
+        acknowledged(post(points + query, change(5, point, 2, "35.1", "null"), token), 201, 6);
+        assertConfigured(post(points + query, change(6, point, 3, "35.2", "'0'"), token), 409);
+        acknowledged(post(points + query, change(6, point, 3, "35.2", "'8'"), token), 201, 7);
+        acknowledged(putOrganization(points + "/" + first + query, change(7, "'latitudeDeg':'35.025',"
+                + "'longitudeDeg':'3.25','elevationM':'123.625','chainageKm':'1'"), token), 200, 8);
+        assertThat(JsonPath.<List<Integer>>read(get(points + query + "&afterSequence=1", read).body(),
+                "$.items[*].sequence")).containsExactly(2, 3);
+        String bounds = "'startPointKm':'0','endPointKm':'%s'";
+        assertConfigured(putOrganization(segment + "/chainage" + query, change(8, bounds, "7"), token), 409);
+        acknowledged(putOrganization(segment + "/chainage" + query, change(8, bounds, "10"), token), 200, 9);
+        String edges = system + "/connections";
+        String edge = "'code':'NET_EDGE','pipelineSegmentId':'" + segId + "'," + edgeFields(network);
+        String edgeId = acknowledged(post(edges + query, change(9, edge), token), 201, 10);
+        var connection = get(edges + query, read);
+        String from = JsonPath.read(connection.body(), "$.items[0].fromNodeId");
+        String to = JsonPath.read(connection.body(), "$.items[0].toNodeId");
+        acknowledged(putOrganization(system + "/nodes/" + from + query,
+                change(10, "'name':'Corrected origin'"), token), 200, 11);
+        String mismatch = change(11, "'departureFacilityId':'%d','arrivalFacilityId':null", network.siblingFacility());
+        assertConfigured(putOrganization(segment + "/endpoints" + query, mismatch, token), 409);
+        String correction = "'from':{'nodeId':'%s'},'to':{'nodeId':'%s'},'pipelineSegmentId':null,"
+                + "'connectionTypeId':'%d','flowDirectionId':'%d'";
+        acknowledged(putOrganization(edges + "/" + edgeId + query,
+                change(11, correction, from, to, network.connectionType(), network.flowDirection()), token), 200, 12);
+        String suppliers = pipe + "/suppliers";
+        String supply = "'partyId':'%d','pipelineSegmentId':'%s','supplyDate':null,'contractReference':null,'batchReference':%s";
+        String link = acknowledged(post(suppliers + query, change(12, supply, supplier, segId, "null"), token), 201, 13);
+        acknowledged(putOrganization(suppliers + "/" + link + query,
+                change(13, supply, supplier, segId, "'B1'"), token), 200, 14);
+        assertThat(get(suppliers + query, read).body()).contains("B1", "Supplier").doesNotContain("Private tax");
+        String links = system + "/facilities";
+        assertProblem(post(links + query, change(14, "'facilityId':'%d'", network.foreignFacility()), token), 403, "ACCESS_DENIED");
+        String dependent = acknowledged(post(links + query, change(14, "'facilityId':'%d'", network.station()), token), 201, 15);
+        assertConfigured(post(links + "/" + dependent + "/unlink" + query, change(15, ""), token), 409);
+        String safe = acknowledged(post(links + query, change(15, "'facilityId':'%d'", network.pageIds().getFirst()), token), 201, 16);
+        assertThat(get(SHARED_FACILITIES, admin).body()).contains("R06_STATION").doesNotContain("R06_PAGE_0");
+        acknowledged(post(links + "/" + safe + "/unlink" + query, change(16, ""), token), 200, 17);
+        String workspace = "/v1/workspace/network/pipelines/" + pipeId;
+        var geometry = get(workspace + "/geometry", admin);
+        assertWorkspaceRead(geometry);
+        assertThat(geometry.body()).contains("123.625", "35.025", "DN600");
+        assertThat(get("/v1/network/map/pipelines/" + pipeId + "/geometry", admin).body()).contains("35.025");
+        assertSchematic(get(workspace + "/schematic", admin), "pipeline-system:" + systemId);
+        acknowledged(putOrganization(pipe + "/lifecycle" + query, change(17, "'installationDate':null,"
+                + "'commissioningDate':null,'decommissioningDate':null,'retirementDate':'2020-01-01'"), token), 200, 18);
+        assertNetworkDenied(get(workspace + "/geometry", admin));
+        assertThat(JsonPath.<String>read(get(system + query, read).body(), "$.version")).isEqualTo("18");
+        // Generating the complete OpenAPI document on first access includes all modules.
+        var api = client.send(HttpRequest.newBuilder(uri("/api-docs")).timeout(Duration.ofSeconds(60))
+                .header("Authorization", "Bearer " + token).GET().build(), HttpResponse.BodyHandlers.ofString());
+        assertThat(api.statusCode()).isEqualTo(200);
+        assertThat(JsonPath.<Map<String, Object>>read(api.body(), "$.components.schemas.TopologyCommandResult.properties"))
+                .containsOnlyKeys("systemId", "version", "resourceId");
+        String systemPath = SYSTEMS + "/{systemId}";
+        String segmentPath = systemPath + "/pipelines/{pipelineId}/segments/{segmentId}";
+        for (var contract : Map.of(SYSTEMS, List.of("post", "SystemCreate", "201", "TopologyCommandResult"),
+                segmentPath + "/chainage", List.of("put", "SegmentChainage", "200", "TopologyCommandResult"),
+                segmentPath + "/coordinates/{coordinateId}", List.of("put", "CoordinateCorrection", "200", "TopologyCommandResult"),
+                systemPath + "/connections", List.of("post", "ConnectionCreate", "201", "TopologyCommandResult"),
+                systemPath + "/facilities/{associationId}/unlink", List.of("post", "VersionedReason", "200", "TopologyCommandResult"),
+                "/v1/identity/users/{userId}/role-grants/network-manager-initialize",
+                List.of("post", "InitializeNetworkManagerRequest", "201", "NetworkManagerAppointmentResponse")).entrySet()) {
+            var expected = contract.getValue();
+            String op = "$.paths['" + contract.getKey() + "']." + expected.getFirst();
+            assertThat(JsonPath.<String>read(api.body(), op + ".requestBody.content['application/json'].schema['$ref']"))
+                    .endsWith("/" + expected.get(1));
+            assertThat(JsonPath.<Map<String, Object>>read(api.body(), op + ".responses['" + expected.get(2) + "'].content"))
+                    .values().anySatisfy(schema -> assertThat(schema.toString()).contains("#/components/schemas/" + expected.getLast()));
+        }
+        assertThat(JsonPath.<Map<String, Object>>read(api.body(), "$.paths['/v1/topology/systems'].get.responses['200']"))
+                .asString().contains("SystemPage");
+        assertConfigured(post(alarmGrants(reader) + "/" + grant + "/revoke" + query, "", admin), 204);
+        assertProblem(get(pipe + query, read), 403, "ACCESS_DENIED");
+    }
+
+    @Test
+    void serializesNetworkAppointmentsRevisionGuardsAndRollsBackFailedChanges() throws Exception {
+        var setup = mapCuratorSetup();
+        long company = setup.companies().first();
+        String query = "?companyId=" + company;
+        String admin = setup.token();
+        long a = createAccount(company, "facility-a");
+        long b = createAccount(company, "facility-b");
+        long other = createAccount(setup.companies().second(), "facility-other");
+        long view = topologyRole(admin, "NET_READ", "read");
+        long edit = topologyRole(admin, "NET_MANAGE", "manage");
+        long mixed = topologyRole(admin, "NET_MIXED", "read", "manage");
+        String fields = "'readRoleId':%d,'manageRoleId':%d";
+        String pair = networkBody(fields, view, edit);
+        String first = appointNetwork(a, query);
+        String second = appointNetwork(b, query);
+        assertConfigured(post(first, networkBody(fields, view, view), admin), 409);
+        assertConfigured(post(first, networkBody(fields, mixed, edit), admin), 409);
+        assertProblem(post(appointNetwork(setup.administrator(), query), pair, admin), 403, "ACCESS_DENIED");
+        assertProblem(post(appointNetwork(other, query), pair, admin), 403, "ACCESS_DENIED");
+        long service = createAccount(company, "fac-machine");
+        jdbc.update("UPDATE T_10_01_08 SET F_08=(SELECT F_00 FROM T_10_01_07 WHERE F_01='SERVICE') WHERE F_00=?", service);
+        assertProblem(post(appointNetwork(service, query), pair, admin), 403, "ACCESS_DENIED");
+        String grants = "SELECT COUNT(*) FROM T_10_01_15 WHERE F_09 IN (?,?)";
+        String markers = "SELECT COUNT(*) FROM T_20_02_01 WHERE F_02='network-manager.initialize'";
+        breakOrganizationAudit();
+        try {
+            assertConfigured(post(first, pair, admin), 503);
+        } finally {
+            jdbc.execute("DROP TRIGGER hyflo_test_org_audit_failure");
+        }
+        assertThat(jdbc.queryForObject(grants, Long.class, view, edit)).isZero();
+        assertThat(jdbc.queryForObject(markers, Long.class)).isZero();
+        var one = client.sendAsync(postRequest(first, pair, admin), HttpResponse.BodyHandlers.ofString());
+        var two = client.sendAsync(postRequest(second, pair, admin), HttpResponse.BodyHandlers.ofString());
+        var left = one.get(25, java.util.concurrent.TimeUnit.SECONDS);
+        var right = two.get(25, java.util.concurrent.TimeUnit.SECONDS);
+        assertThat(List.of(left.statusCode(), right.statusCode())).containsExactlyInAnyOrder(201, 409);
+        assertThat(jdbc.queryForObject(grants, Long.class, view, edit)).isEqualTo(2);
+        assertThat(jdbc.queryForObject(markers, Long.class)).isOne();
+        boolean won = left.statusCode() == 201;
+        long winner = won ? a : b;
+        String token = login(won ? "facility-a" : "facility-b");
+        var network = createNetworkFixture(setup.companies(), setup.administrator(), won ? b : a, true);
+        String row = SYSTEMS + "/" + network.empty();
+        String frozen = SYSTEMS + "/" + network.selected();
+        String link = change(0, "'facilityId':'%d'", network.station());
+        String revisions = "SELECT F_00,F_01,F_02,F_03,F_04,F_05,F_06,F_07 FROM T_30_01_14 ORDER BY F_00";
+        var evidence = jdbc.queryForList(revisions);
+        assertThat(JsonPath.<Boolean>read(get(frozen + query, token).body(), "$.revisionBlocked")).isTrue();
+        assertConfigured(post(frozen + "/facilities" + query, link, token), 409);
+        assertConfigured(post(SYSTEMS + "/" + jdbc.queryForObject("SELECT F_00 FROM T_30_01_06 WHERE F_01='R06_SIBLING'", Long.class) + "/facilities" + query, link, token), 409);
+        assertThat(jdbc.queryForList(revisions)).isEqualTo(evidence);
+        var shared = new TransactionTemplate(transactions).execute(tx -> {
+            var current = entityManager.find(PipelineSystem.class, network.empty());
+            var start = entityManager.find(TopologyNode.class, network.from());
+            var end = entityManager.find(TopologyNode.class, network.to());
+            entityManager.persist(new TopologyConnection("NET_SHARED", current, start, end, null,
+                    entityManager.find(ConnectionType.class, network.connectionType()),
+                    entityManager.find(FlowDirection.class, network.flowDirection())));
+            var source = entityManager.find(TopologyRevision.class, network.revision());
+            for (int i = 0; i < 2; i++) {
+                var guarded = new PipelineSystem("NET_GUARD_" + i, null, null, "Evidence", null, null, null,
+                        company, current.getPipelineSystemType(), current.getOperationalStatus());
+                entityManager.persist(guarded);
+                entityManager.persist(new TopologyRevision(1, "e".repeat(64), i == 0 ? null : Instant.now().plusSeconds(3600),
+                        source.getSnapshotFileId(), i == 0 ? null : 1L, i == 0 ? null : setup.administrator(), guarded));
+            }
+            return start.getId();
+        });
+        var guardedIds = jdbc.queryForList("SELECT F_00 FROM T_30_01_06 WHERE F_01 IN ('NET_GUARD_0','NET_GUARD_1')", Long.class);
+        assertThat(guardedIds).hasSize(2);
+        var allEvidence = jdbc.queryForList(revisions);
+        for (long id : guardedIds) assertConfigured(post(SYSTEMS + "/" + id + "/facilities" + query, link, token), 409);
+        assertConfigured(putOrganization(row + "/nodes/" + shared + query, change(0, "'name':'Unsafe'"), token), 409);
+        String links = row + "/facilities" + query;
+        String countNodes = "SELECT COUNT(*) FROM T_30_01_10";
+        String countEdges = "SELECT COUNT(*) FROM T_30_01_11";
+        long nodes = jdbc.queryForObject(countNodes, Long.class);
+        long edges = jdbc.queryForObject(countEdges, Long.class);
+        breakOrganizationAudit();
+        try {
+            var failed = post(row + "/connections" + query, change(0, "'code':'NET_ATOMIC'," + edgeFields(network)), token);
+            assertConfigured(failed, 503);
+            assertThat(failed.body()).doesNotContain("T_20_", "NET_ATOMIC", "synthetic organization");
+            assertConfigured(post(links, link, token), 503);
+        } finally {
+            jdbc.execute("DROP TRIGGER hyflo_test_org_audit_failure");
+        }
+        assertThat(jdbc.queryForObject(countNodes, Long.class)).isEqualTo(nodes);
+        assertThat(jdbc.queryForObject(countEdges, Long.class)).isEqualTo(edges);
+        assertThat(JsonPath.<List<Object>>read(get(links, token).body(), "$.items")).isEmpty();
+        assertThat(JsonPath.<String>read(get(row + query, token).body(), "$.version")).isEqualTo("0");
+        String alternative = change(0, "'facilityId':'%d'", network.siblingFacility());
+        var x = client.sendAsync(postRequest(links, link, token), HttpResponse.BodyHandlers.ofString());
+        var y = client.sendAsync(postRequest(links, alternative, token), HttpResponse.BodyHandlers.ofString());
+        assertThat(List.of(x.get().statusCode(), y.get().statusCode())).containsExactlyInAnyOrder(201, 409);
+        assertThat(JsonPath.<List<Object>>read(get(links, token).body(), "$.items")).hasSize(1);
+        assertThat(JsonPath.<String>read(get(row + query, token).body(), "$.version")).isEqualTo("1");
+        assertThat(jdbc.queryForList(revisions)).isEqualTo(allEvidence);
+        for (String field : List.of("readGrant", "manageGrant")) {
+            long grant = JsonPath.<Number>read((won ? left : right).body(), "$." + field + ".id").longValue();
+            assertConfigured(post(alarmGrants(winner) + "/" + grant + "/revoke" + query, "", admin), 204);
+        }
+        assertConfigured(post(won ? second : first, pair, admin), 409);
+        assertProblem(get(row + query, token), 403, "ACCESS_DENIED");
+    }
     private static final String FACILITIES = "/v1/facilities";
 
     private static String facilityBody(String fields, Object... values) {

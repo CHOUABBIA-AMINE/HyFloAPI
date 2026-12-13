@@ -18,9 +18,9 @@ INSERT INTO T_30_01_02 (F_00, F_01, F_04, F_05) VALUES (101, 'GAS', 'Gas pipelin
 INSERT INTO T_30_01_03 (F_00, F_01, F_04, F_05) VALUES (101, 'IN_SERVICE', 'In service', TRUE);
 INSERT INTO T_30_02_01 (F_00, F_01, F_04, F_05, A_01) VALUES (101, 'STATION', 'Station', TRUE, 0);
 INSERT INTO T_30_02_03 (F_00, F_01, F_04, F_05) VALUES (101, 'IN_SERVICE', 'In service', TRUE);
-INSERT INTO T_30_01_06 (F_00, F_01, F_04, F_07, F_08, F_09, F_10) VALUES
-    (101, 'R01_ALPHA_SYSTEM', 'Synthetic Alpha system', 101, 101, 101, 101),
-    (102, 'R01_BETA_SYSTEM', 'Synthetic Beta system', 101, 102, 101, 101);
+INSERT INTO T_30_01_06 (F_00, F_01, F_04, F_07, F_08, F_09, F_10, A_01) VALUES
+    (101, 'R01_ALPHA_SYSTEM', 'Synthetic Alpha system', 101, 101, 101, 101, 0),
+    (102, 'R01_BETA_SYSTEM', 'Synthetic Beta system', 101, 102, 101, 101, 0);
 INSERT INTO T_30_02_04 (F_00, F_01, F_02, F_09, F_12, F_13, A_01) VALUES
     (101, 'R01_ALPHA_STATION', 'Synthetic Alpha station', 101, 101, 101, 0),
     (102, 'R01_BETA_STATION', 'Synthetic Beta station', 102, 101, 101, 0);

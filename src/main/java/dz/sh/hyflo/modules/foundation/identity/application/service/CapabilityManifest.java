@@ -29,11 +29,13 @@ import java.util.Objects;
 
 /** Reviewed executable capabilities, not customer role configuration. */
 public final class CapabilityManifest {
-    public static final String ID = "hyflo-identity-capabilities-v17";
+    public static final String ID = "hyflo-identity-capabilities-v18";
     public static final String ORGANIZATION_READ = "organization.read";
     public static final String ORGANIZATION_MANAGE = "organization.manage";
     public static final String FACILITY_READ = "facility.read";
+    public static final String TOPOLOGY_READ = "topology.read";
     public static final String FACILITY_MANAGE = "facility.manage";
+    public static final String TOPOLOGY_MANAGE = "topology.manage";
     public static final String PARTY_READ = "platform-party.read";
     public static final String PARTY_MANAGE = "platform-party.manage";
     public static final String POSITION_READ = "platform-position.read";
@@ -52,6 +54,7 @@ public final class CapabilityManifest {
             entry("identity-catalog.read"), entry(OperatingScopeQueryService.READ),
             entry(ORGANIZATION_READ), entry(ORGANIZATION_MANAGE), entry(POSITION_READ), entry(POSITION_MANAGE),
             entry(FACILITY_READ), entry(FACILITY_MANAGE),
+            entry(TOPOLOGY_READ), entry(TOPOLOGY_MANAGE),
             entry(PARTY_READ), entry(PARTY_MANAGE),
             entry(ALARM_READ), entry(OVERVIEW_INVENTORY_READ), entry(NETWORK_READ), entry(NETWORK_GLOBAL_READ), entry(OVERVIEW_INVENTORY_GLOBAL_READ), entry(SecurityHistoryService.COMPANY_READ), entry(PlatformAuthorizationService.SECURITY_HISTORY_READ), entry(PlatformAuthorizationService.ROLE_READ),
             entry(PlatformAuthorizationService.ROLE_CREATE), entry(PlatformAuthorizationService.CAPABILITY_RECONCILE),

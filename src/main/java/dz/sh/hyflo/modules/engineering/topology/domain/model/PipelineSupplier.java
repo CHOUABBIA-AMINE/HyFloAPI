@@ -42,18 +42,18 @@ public class PipelineSupplier {
     @Column(name = "F_00")
     private Long id;
 
-    @Column(name = "F_01", nullable = true, updatable = false)
+    @Column(name = "F_01", nullable = true, updatable = true)
     private LocalDate supplyDate;
 
     @Size(max = 160)
-    @Column(name = "F_02", nullable = true, updatable = false, length = 160)
+    @Column(name = "F_02", nullable = true, updatable = true, length = 160)
     private String contractReference;
 
     @Size(max = 160)
-    @Column(name = "F_03", nullable = true, updatable = false, length = 160)
+    @Column(name = "F_03", nullable = true, updatable = true, length = 160)
     private String batchReference;
 
-    @Column(name = "F_04", nullable = false, updatable = false)
+    @Column(name = "F_04", nullable = false, updatable = true)
     private Long partyId;
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
@@ -61,7 +61,7 @@ public class PipelineSupplier {
     private Pipeline pipeline;
 
     @ManyToOne(fetch = FetchType.LAZY, optional = true)
-    @JoinColumn(name = "F_06", referencedColumnName = "F_00", nullable = true, updatable = false, foreignKey = @ForeignKey(name = "T_30_01_12_FK_02"))
+    @JoinColumn(name = "F_06", referencedColumnName = "F_00", nullable = true, updatable = true, foreignKey = @ForeignKey(name = "T_30_01_12_FK_02"))
     private PipelineSegment pipelineSegment;
 
     public PipelineSupplier(LocalDate supplyDate, String contractReference, String batchReference, Long partyId, Pipeline pipeline, PipelineSegment pipelineSegment) {
@@ -86,5 +86,16 @@ public class PipelineSupplier {
         this.partyId = partyId;
         this.pipeline = pipeline;
         this.pipelineSegment = pipelineSegment;
+    }
+
+    public void correctSupply(Long partyId, PipelineSegment pipelineSegment, LocalDate supplyDate, String contractReference,
+                String batchReference) {
+        var checked = new PipelineSupplier(
+                supplyDate, contractReference, batchReference, partyId, pipeline, pipelineSegment);
+        this.partyId = checked.partyId;
+        this.pipelineSegment = checked.pipelineSegment;
+        this.supplyDate = checked.supplyDate;
+        this.contractReference = checked.contractReference;
+        this.batchReference = checked.batchReference;
     }
 }

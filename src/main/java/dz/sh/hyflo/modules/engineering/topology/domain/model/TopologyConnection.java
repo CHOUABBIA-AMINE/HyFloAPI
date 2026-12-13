@@ -51,23 +51,23 @@ public class TopologyConnection {
     private PipelineSystem pipelineSystem;
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
-    @JoinColumn(name = "F_03", referencedColumnName = "F_00", nullable = false, updatable = false, foreignKey = @ForeignKey(name = "T_30_01_11_FK_02"))
+    @JoinColumn(name = "F_03", referencedColumnName = "F_00", nullable = false, updatable = true, foreignKey = @ForeignKey(name = "T_30_01_11_FK_02"))
     private TopologyNode fromTopologyNode;
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
-    @JoinColumn(name = "F_04", referencedColumnName = "F_00", nullable = false, updatable = false, foreignKey = @ForeignKey(name = "T_30_01_11_FK_03"))
+    @JoinColumn(name = "F_04", referencedColumnName = "F_00", nullable = false, updatable = true, foreignKey = @ForeignKey(name = "T_30_01_11_FK_03"))
     private TopologyNode toTopologyNode;
 
     @ManyToOne(fetch = FetchType.LAZY, optional = true)
-    @JoinColumn(name = "F_05", referencedColumnName = "F_00", nullable = true, updatable = false, foreignKey = @ForeignKey(name = "T_30_01_11_FK_04"))
+    @JoinColumn(name = "F_05", referencedColumnName = "F_00", nullable = true, updatable = true, foreignKey = @ForeignKey(name = "T_30_01_11_FK_04"))
     private PipelineSegment pipelineSegment;
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
-    @JoinColumn(name = "F_06", referencedColumnName = "F_00", nullable = false, updatable = false, foreignKey = @ForeignKey(name = "T_30_01_11_FK_05"))
+    @JoinColumn(name = "F_06", referencedColumnName = "F_00", nullable = false, updatable = true, foreignKey = @ForeignKey(name = "T_30_01_11_FK_05"))
     private ConnectionType connectionType;
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
-    @JoinColumn(name = "F_07", referencedColumnName = "F_00", nullable = false, updatable = false, foreignKey = @ForeignKey(name = "T_30_01_11_FK_06"))
+    @JoinColumn(name = "F_07", referencedColumnName = "F_00", nullable = false, updatable = true, foreignKey = @ForeignKey(name = "T_30_01_11_FK_06"))
     private FlowDirection flowDirection;
 
     public TopologyConnection(String code, PipelineSystem pipelineSystem, TopologyNode fromTopologyNode, TopologyNode toTopologyNode, PipelineSegment pipelineSegment, ConnectionType connectionType, FlowDirection flowDirection) {
@@ -108,5 +108,16 @@ public class TopologyConnection {
         this.pipelineSegment = pipelineSegment;
         this.connectionType = connectionType;
         this.flowDirection = flowDirection;
+    }
+
+    public void correctConnection(TopologyNode fromTopologyNode, TopologyNode toTopologyNode, PipelineSegment pipelineSegment,
+                ConnectionType connectionType, FlowDirection flowDirection) {
+        var checked = new TopologyConnection(
+                code, pipelineSystem, fromTopologyNode, toTopologyNode, pipelineSegment, connectionType, flowDirection);
+        this.fromTopologyNode = checked.fromTopologyNode;
+        this.toTopologyNode = checked.toTopologyNode;
+        this.pipelineSegment = checked.pipelineSegment;
+        this.connectionType = checked.connectionType;
+        this.flowDirection = checked.flowDirection;
     }
 }

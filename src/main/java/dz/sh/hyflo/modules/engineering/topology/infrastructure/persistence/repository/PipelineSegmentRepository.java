@@ -51,4 +51,33 @@ public interface PipelineSegmentRepository extends Repository<PipelineSegment, L
         BigDecimal getStartChainageKm();
         BigDecimal getEndChainageKm();
     }
+
+    java.util.Optional<PipelineSegment> findById(Long id);
+
+    PipelineSegment save(PipelineSegment row);
+
+    @org.springframework.data.jpa.repository.Query("""
+            select x from PipelineSegment x where x.pipeline.id = :parent
+            and (lower(x.code) like :prefix escape '!' or
+                 lower(x.name) like :prefix escape '!')
+            and x.id > :cursor order by x.id
+            """)
+    java.util.List<PipelineSegment> managementPage(long parent, long cursor, String prefix, org.springframework.data.domain.Pageable page);
+
+    boolean existsByPipelineIdAndEndPointKmGreaterThan(long pipelineId, java.math.BigDecimal length);
+
+    @org.springframework.data.jpa.repository.Query("""
+            select count(x) > 0 from PipelineSegment x where x.pipeline.id = :parent and x.id <> :excluded
+            and (x.retirementDate is null or x.retirementDate > :day)
+            and (x.decommissioningDate is null or x.decommissioningDate > :day)
+            and x.startPointKm < :finish and x.endPointKm > :start
+            """)
+    boolean overlaps(long parent, long excluded, java.time.LocalDate day, java.math.BigDecimal start,
+            java.math.BigDecimal finish);
+
+    @org.springframework.data.jpa.repository.Query("""
+            select count(x) > 0 from PipelineSegment x where x.pipeline.pipelineSystem.id = :systemId
+            and (x.departureFacilityId = :facility or x.arrivalFacilityId = :facility)
+            """)
+    boolean usesFacility(long systemId, long facility);
 }

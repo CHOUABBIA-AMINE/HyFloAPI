@@ -151,6 +151,11 @@ class HyFloApiIT {
 
     @Test
     void registersOneApplicationServiceForEveryFoundationEntity() throws ClassNotFoundException {
+        var networkAccess = dz.sh.hyflo.modules.foundation.identity.application.service.TopologyManagementAuthorizationService.class;
+        assertThat(applicationContext.getBeansOfType(networkAccess)).hasSize(1);
+        assertThat(java.util.Arrays.stream(networkAccess.getDeclaredMethods())
+                .filter(method -> java.lang.reflect.Modifier.isPublic(method.getModifiers()))
+                .map(java.lang.reflect.Method::getName)).containsExactlyInAnyOrder("read", "write");
         var repositories = new Repositories(applicationContext);
         var entities = entityManager.getMetamodel().getEntities().stream()
                 .map(entity -> entity.getJavaType())

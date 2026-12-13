@@ -24,4 +24,21 @@ import org.springframework.data.repository.Repository;
 
 public interface TopologyNodeRepository extends Repository<TopologyNode, Long> {
     boolean existsById(Long id);
+
+    java.util.Optional<TopologyNode> findById(Long id);
+
+    TopologyNode save(TopologyNode row);
+
+    @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+    @org.springframework.data.jpa.repository.Query("""
+            select x from TopologyNode x where x.id = :id
+            """)
+    java.util.Optional<TopologyNode> lockForManagement(long id);
+
+    @org.springframework.data.jpa.repository.Query("""
+            select x from TopologyNode x where exists (select c.id from TopologyConnection c where c.pipelineSystem.id = :parent
+            and (c.fromTopologyNode = x or c.toTopologyNode = x))
+            and x.id > :cursor order by x.id
+            """)
+    java.util.List<TopologyNode> managementPage(long parent, long cursor, org.springframework.data.domain.Pageable page);
 }

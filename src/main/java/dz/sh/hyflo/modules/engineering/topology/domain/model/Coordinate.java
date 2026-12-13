@@ -45,16 +45,16 @@ public class Coordinate {
     @Column(name = "F_01", nullable = false, updatable = false)
     private int sequence;
 
-    @Column(name = "F_02", nullable = false, updatable = false, precision = 10, scale = 7)
+    @Column(name = "F_02", nullable = false, updatable = true, precision = 10, scale = 7)
     private BigDecimal latitude;
 
-    @Column(name = "F_03", nullable = false, updatable = false, precision = 10, scale = 7)
+    @Column(name = "F_03", nullable = false, updatable = true, precision = 10, scale = 7)
     private BigDecimal longitude;
 
-    @Column(name = "F_04", nullable = true, updatable = false, precision = 19, scale = 6)
+    @Column(name = "F_04", nullable = true, updatable = true, precision = 19, scale = 6)
     private BigDecimal elevationM;
 
-    @Column(name = "F_05", nullable = true, updatable = false, precision = 19, scale = 6)
+    @Column(name = "F_05", nullable = true, updatable = true, precision = 19, scale = 6)
     private BigDecimal chainageKm;
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
@@ -101,5 +101,14 @@ public class Coordinate {
         this.elevationM = elevationM;
         this.chainageKm = chainageKm;
         this.pipelineSegment = pipelineSegment;
+    }
+
+    public void correctPosition(BigDecimal latitude, BigDecimal longitude, BigDecimal elevationM, BigDecimal chainageKm) {
+        var checked = new Coordinate(
+                sequence, latitude, longitude, elevationM, chainageKm, pipelineSegment);
+        this.latitude = checked.latitude;
+        this.longitude = checked.longitude;
+        this.elevationM = checked.elevationM;
+        this.chainageKm = checked.chainageKm;
     }
 }

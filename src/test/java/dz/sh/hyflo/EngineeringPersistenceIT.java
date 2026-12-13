@@ -241,6 +241,15 @@ class EngineeringPersistenceIT {
                 AND TABLE_NAME = 'T_30_02_04' AND COLUMN_NAME = 'A_01' AND DATA_TYPE = 'bigint'
                 """, String.class)).isEqualTo("NO");
         assertThat(jdbc.queryForList("""
+                SELECT COLUMN_NAME FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE()
+                AND TABLE_NAME = 'T_30_01_06' AND COLUMN_NAME LIKE 'F_%'
+                """, String.class)).containsExactlyInAnyOrderElementsOf(java.util.stream.IntStream.rangeClosed(0, 10)
+                        .mapToObj(i -> "F_%02d".formatted(i)).toList());
+        assertThat(jdbc.queryForObject("""
+                SELECT IS_NULLABLE FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE()
+                AND TABLE_NAME = 'T_30_01_06' AND COLUMN_NAME = 'A_01' AND DATA_TYPE = 'bigint'
+                """, String.class)).isEqualTo("NO");
+        assertThat(jdbc.queryForList("""
                 SELECT CONCAT(CONSTRAINT_NAME, ':', COLUMN_NAME, ':', REFERENCED_TABLE_NAME,
                     ':', REFERENCED_COLUMN_NAME)
                 FROM information_schema.KEY_COLUMN_USAGE
@@ -473,6 +482,17 @@ class EngineeringPersistenceIT {
         assertThat(entityManager.find(FlowDirection.class, flowDirectionId)).isNotNull();
         assertThat(entityManager.find(PipelineSystem.class, pipelineSystemId)).isNotNull();
         assertThat(entityManager.find(PipelineSystem.class, pipelineSystemId).getCode()).isEqualTo("OZ1/OZ2");
+        var managedSystem = entityManager.find(PipelineSystem.class, pipelineSystemId);
+        assertThat(managedSystem.getVersion()).isZero();
+        managedSystem.assignProduct(null);
+        entityManager.flush();
+        entityManager.refresh(managedSystem);
+        assertThat(managedSystem.getVersion()).isOne();
+        assertThat(managedSystem.getProductId()).isNull();
+        managedSystem.assignProduct(product.getId());
+        entityManager.flush();
+        assertThat(managedSystem.getVersion()).isEqualTo(2);
+
         assertThat(entityManager.find(Pipeline.class, pipelineId)).isNotNull();
         assertThat(entityManager.find(PipelineSegment.class, pipelineSegmentId)).isNotNull();
         var savedCoordinate = entityManager.find(Coordinate.class, coordinateId);

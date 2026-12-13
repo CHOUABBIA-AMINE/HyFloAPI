@@ -54,4 +54,6 @@ public interface TopologyRevisionRepository extends Repository<TopologyRevision,
         int getRevisionNumber();
         Instant getPublishedAt();
     }
+
+    boolean existsByPipelineSystemId(long systemId);
 }
