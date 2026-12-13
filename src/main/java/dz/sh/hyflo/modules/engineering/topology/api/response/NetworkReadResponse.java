@@ -146,6 +146,7 @@ public final class NetworkReadResponse {
             @Schema(requiredMode = REQUIRED) String code, @Schema(requiredMode = REQUIRED) String label) {}
 
     @JsonInclude(JsonInclude.Include.ALWAYS)
+    @Schema(name = "WorkspaceSegmentDetail")
     public record SegmentDetail(
             @Schema(requiredMode = REQUIRED) String segmentId,
             @Schema(requiredMode = REQUIRED, description = "Recorded length in kilometres, exact decimal") String lengthKm,

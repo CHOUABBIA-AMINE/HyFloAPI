@@ -1163,10 +1163,8 @@ class IdentityAuthorizationIT {
                 + "/geometry" + networkScope(network.selected()), authorized);
         assertThat(scopedGeometry.statusCode()).isEqualTo(200);
         assertThat(JsonPath.<Map<String, Object>>read(scopedGeometry.body(), "$")).doesNotContainKey("segmentDetails");
-        var companyGeometry = get("/v1/network/pipelines/" + routes.pipelineIds().getFirst()
-                + "/geometry" + protectedScope, authorized);
-        assertThat(companyGeometry.statusCode()).isEqualTo(200);
-        assertThat(JsonPath.<Map<String, Object>>read(companyGeometry.body(), "$")).doesNotContainKey("segmentDetails");
+        assertNetworkDenied(get("/v1/network/pipelines/" + routes.pipelineIds().getFirst()
+                + "/geometry" + protectedScope, authorized));
 
         var firstFacilities = get(facilities + "?scopeId=company:" + companies.second(), observer);
         assertSharedMapPage(firstFacilities);
@@ -1290,18 +1288,24 @@ class IdentityAuthorizationIT {
         assertThat(JsonPath.<List<String>>read(document, root + "WorkspaceRouteGeometry.required")).contains("segmentDetails");
         assertThat(JsonPath.<String>read(document, root + "WorkspaceRouteGeometry.properties.segmentDetails.type")).isEqualTo("array");
         assertThat(JsonPath.<String>read(document, root + "WorkspaceRouteGeometry.properties.segmentDetails.items['$ref']"))
-                .isEqualTo("#/components/schemas/SegmentDetail");
-        assertThat(JsonPath.<List<String>>read(document, root + "SegmentDetail.required")).containsExactlyInAnyOrder(
+                .isEqualTo("#/components/schemas/WorkspaceSegmentDetail");
+        assertThat(JsonPath.<List<String>>read(document, root + "WorkspaceSegmentDetail.required")).containsExactlyInAnyOrder(
                 "segmentId", "lengthKm", "startChainageKm", "endChainageKm", "outsideDiameterMm", "wallThicknessMm",
                 "roughnessMm", "operationalStatus", "terrainType", "installationDate", "commissioningDate",
                 "departureFacility", "arrivalFacility");
         for (String field : List.of("segmentId", "lengthKm", "startChainageKm", "endChainageKm", "outsideDiameterMm", "wallThicknessMm")) {
-            assertThat(JsonPath.<String>read(document, root + "SegmentDetail.properties." + field + ".type")).isEqualTo("string");
+            assertThat(JsonPath.<String>read(document, root + "WorkspaceSegmentDetail.properties." + field + ".type")).isEqualTo("string");
         }
         for (String field : List.of("roughnessMm", "terrainType", "installationDate", "commissioningDate", "departureFacility", "arrivalFacility")) {
-            assertNullableSchema(JsonPath.read(document, root + "SegmentDetail.properties." + field));
+            assertNullableSchema(JsonPath.read(document, root + "WorkspaceSegmentDetail.properties." + field));
         }
-        var roughnessSchema = JsonPath.<Map<String, Object>>read(document, root + "SegmentDetail.properties.roughnessMm");
+        // Keep the accepted management DTO and its schema identity distinct from workspace reads.
+        assertThat(JsonPath.<Map<String, Object>>read(document, root + "SegmentDetail.properties"))
+                .containsKeys("systemId", "pipelineId", "version", "startPointKm", "endPointKm")
+                .doesNotContainKeys("startChainageKm", "endChainageKm");
+        assertThat(JsonPath.<String>read(document, root + "SegmentPage.properties.items.items['$ref']"))
+                .isEqualTo("#/components/schemas/SegmentDetail");
+        var roughnessSchema = JsonPath.<Map<String, Object>>read(document, root + "WorkspaceSegmentDetail.properties.roughnessMm");
         assertThat(hasSchemaType(roughnessSchema, "string")).isTrue();
         assertThat(JsonPath.<List<String>>read(document, root + "SegmentFacilityReference.required"))
                 .containsExactlyInAnyOrder("assetId", "code", "label");
@@ -4000,6 +4004,7 @@ class IdentityAuthorizationIT {
 
         var routeResponse = get(geometry + company, admin);
         assertCompanyNetworkResponse(routeResponse, c.first());
+        assertThat(JsonPath.<Map<String, Object>>read(routeResponse.body(), "$")).doesNotContainKey("segmentDetails");
         assertThat(JsonPath.<String>read(routeResponse.body(), "$.pipeline.systemScopeId"))
                 .isEqualTo("pipeline-system:" + network.selected());
         assertThat(JsonPath.<List<String>>read(routeResponse.body(), "$.segments[*].code"))
