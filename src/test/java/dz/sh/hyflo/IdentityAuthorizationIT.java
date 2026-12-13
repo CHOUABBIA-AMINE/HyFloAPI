@@ -83,6 +83,7 @@ import dz.sh.hyflo.modules.engineering.assets.domain.model.EquipmentInstallation
 import dz.sh.hyflo.modules.engineering.assets.domain.model.EquipmentModel;
 import dz.sh.hyflo.modules.engineering.assets.domain.model.EquipmentType;
 import dz.sh.hyflo.modules.engineering.assets.domain.model.Facility;
+import dz.sh.hyflo.modules.engineering.assets.domain.model.FacilityCategory;
 import dz.sh.hyflo.modules.safety.alarm.domain.model.Alarm;
 import dz.sh.hyflo.modules.safety.alarm.domain.model.AlarmClassification;
 import dz.sh.hyflo.modules.safety.alarm.domain.model.AlarmLifecycleEvent;
@@ -1158,11 +1159,14 @@ class IdentityAuthorizationIT {
         String authorized = login("authz-admin");
         assertWorkspaceRead(get(workspaceGeometry, authorized));
         assertWorkspaceRead(get(workspaceAsset, authorized));
-        jdbc.update("UPDATE T_10_01_15 SET F_03=?, F_11=? WHERE F_00=?",
-                Timestamp.from(Instant.now()), adminId, network.networkGrant());
-        assertNetworkDenied(get(workspaceGeometry, authorized));
-        assertNetworkDenied(get(workspaceAsset, authorized));
-        assertSharedMapPage(get(pipelines, observer));
+        var scopedGeometry = get("/v1/network/pipelines/" + routes.pipelineIds().getFirst()
+                + "/geometry" + networkScope(network.selected()), authorized);
+        assertThat(scopedGeometry.statusCode()).isEqualTo(200);
+        assertThat(JsonPath.<Map<String, Object>>read(scopedGeometry.body(), "$")).doesNotContainKey("segmentDetails");
+        var companyGeometry = get("/v1/network/pipelines/" + routes.pipelineIds().getFirst()
+                + "/geometry" + protectedScope, authorized);
+        assertThat(companyGeometry.statusCode()).isEqualTo(200);
+        assertThat(JsonPath.<Map<String, Object>>read(companyGeometry.body(), "$")).doesNotContainKey("segmentDetails");
 
         var firstFacilities = get(facilities + "?scopeId=company:" + companies.second(), observer);
         assertSharedMapPage(firstFacilities);
@@ -1196,6 +1200,7 @@ class IdentityAuthorizationIT {
             for (int i = 0; i <= 500; i++) routeSegment("P101_LIMIT_" + i, pipeline, 0, 1, null, null);
         });
         assertSharedMapOverflow(get(pipelines + "/" + routes.pipelineIds().getLast() + "/geometry", observer));
+        assertSharedMapOverflow(get("/v1/workspace/network/pipelines/" + routes.pipelineIds().getLast() + "/geometry", authorized));
         jdbc.update("""
                 insert into T_30_01_09 (F_01, F_02, F_03, F_06)
                 with recursive numbers(n) as (
@@ -1205,6 +1210,13 @@ class IdentityAuthorizationIT {
                 from numbers a cross join numbers b
                 """, routes.firstSegment());
         assertSharedMapOverflow(get(firstGeometry, observer));
+        assertSharedMapOverflow(get(workspaceGeometry, authorized));
+        jdbc.update("UPDATE T_10_01_15 SET F_03=?, F_11=? WHERE F_00=?",
+                Timestamp.from(Instant.now()), adminId, network.networkGrant());
+        assertNetworkDenied(get(workspaceGeometry, authorized));
+        assertNetworkDenied(get(workspaceAsset, authorized));
+        assertNetworkDenied(get("/v1/workspace/network/pipelines/" + routes.pipelineIds().getFirst() + "/schematic", authorized));
+        assertSharedMapPage(get(pipelines, observer));
 
         var openApi = get("/api-docs", login("authz-admin"));
         assertThat(openApi.statusCode()).isEqualTo(200);
@@ -1274,6 +1286,69 @@ class IdentityAuthorizationIT {
             assertThat(JsonPath.<Map<String, Object>>read(document, "$.components.schemas." + page + ".properties"))
                     .containsOnlyKeys("items", "nextAfterId");
         }
+        String root = "$.components.schemas.";
+        assertThat(JsonPath.<List<String>>read(document, root + "WorkspaceRouteGeometry.required")).contains("segmentDetails");
+        assertThat(JsonPath.<String>read(document, root + "WorkspaceRouteGeometry.properties.segmentDetails.type")).isEqualTo("array");
+        assertThat(JsonPath.<String>read(document, root + "WorkspaceRouteGeometry.properties.segmentDetails.items['$ref']"))
+                .isEqualTo("#/components/schemas/SegmentDetail");
+        assertThat(JsonPath.<List<String>>read(document, root + "SegmentDetail.required")).containsExactlyInAnyOrder(
+                "segmentId", "lengthKm", "startChainageKm", "endChainageKm", "outsideDiameterMm", "wallThicknessMm",
+                "roughnessMm", "operationalStatus", "terrainType", "installationDate", "commissioningDate",
+                "departureFacility", "arrivalFacility");
+        for (String field : List.of("segmentId", "lengthKm", "startChainageKm", "endChainageKm", "outsideDiameterMm", "wallThicknessMm")) {
+            assertThat(JsonPath.<String>read(document, root + "SegmentDetail.properties." + field + ".type")).isEqualTo("string");
+        }
+        for (String field : List.of("roughnessMm", "terrainType", "installationDate", "commissioningDate", "departureFacility", "arrivalFacility")) {
+            assertNullableSchema(JsonPath.read(document, root + "SegmentDetail.properties." + field));
+        }
+        var roughnessSchema = JsonPath.<Map<String, Object>>read(document, root + "SegmentDetail.properties.roughnessMm");
+        assertThat(hasSchemaType(roughnessSchema, "string")).isTrue();
+        assertThat(JsonPath.<List<String>>read(document, root + "SegmentFacilityReference.required"))
+                .containsExactlyInAnyOrder("assetId", "code", "label");
+        assertThat(JsonPath.<List<String>>read(document, root + "SchematicConnection.required")).contains("segmentId");
+        var attribution = JsonPath.<Map<String, Object>>read(document, root + "SchematicConnection.properties.segmentId");
+        assertThat(hasSchemaType(attribution, "string")).isTrue();
+        assertNullableSchema(attribution);
+        assertThat(JsonPath.<List<String>>read(document, root + "SchematicFacility.required")).contains("markerKind");
+        assertThat(JsonPath.<String>read(document, root + "SchematicFacility.properties.markerKind.type")).isEqualTo("string");
+        assertThat(JsonPath.<List<String>>read(document, root + "SchematicFacility.properties.markerKind.enum"))
+                .containsExactlyInAnyOrder("compressor", "pump", "station", "terminal", "other");
+        String schematic = "$.paths['/v1/network/schematic'].get";
+        assertThat(JsonPath.<List<String>>read(document, schematic + ".parameters[*].name"))
+                .containsExactlyInAnyOrder("scopeId", "pipelineId");
+        assertThat(JsonPath.<List<String>>read(document, schematic + ".responses['200'].content.*.schema['$ref']"))
+                .contains("#/components/schemas/Schematic");
+        // Legacy wildcard-response routes need not publish an explicit schema.
+        // Their exact HTTP response keys are checked independently.
+        var components = JsonPath.<Map<String, Object>>read(document, "$.components.schemas");
+        for (String legacy : List.of("RouteGeometry", "CompanyRouteGeometry", "SharedMapGeometry")) {
+            if (components.containsKey(legacy)) {
+                assertThat(JsonPath.<Map<String, Object>>read(document, root + legacy + ".properties"))
+                        .doesNotContainKey("segmentDetails");
+            }
+        }
+        if (components.containsKey("Connection")) {
+            assertThat(JsonPath.<Map<String, Object>>read(document, root + "Connection.properties")).doesNotContainKey("segmentId");
+        }
+    }
+
+    private static void assertNullableSchema(Map<String, Object> schema) {
+        // Accept either OpenAPI 3.0 nullable or the equivalent OpenAPI 3.1 union.
+        assertThat(Boolean.TRUE.equals(schema.get("nullable")) || hasSchemaType(schema, "null"))
+                .as("explicit nullable schema: %s", schema).isTrue();
+    }
+
+    private static boolean hasSchemaType(Map<String, Object> schema, String type) {
+        if (type.equals(schema.get("type")) || (schema.get("type") instanceof List<?> types && types.contains(type))) {
+            return true;
+        }
+        for (String union : List.of("anyOf", "oneOf")) {
+            if (schema.get(union) instanceof List<?> alternatives
+                    && alternatives.stream().anyMatch(item -> item instanceof Map<?, ?> option && type.equals(option.get("type")))) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private CompanyMapFixture connectCompanyMapFixtures(Companies companies, NetworkFixture network, RouteFixture routes) {
@@ -1801,6 +1876,24 @@ class IdentityAuthorizationIT {
                     companyScope, now.minusSeconds(10), null, actor);
 
             var route = entityManager.find(PipelineSegment.class, routes.firstSegment());
+            // Synthetic precision/visibility probes; do not infer length from chainage.
+            route.reviseTechnical(new BigDecimal("1234567890123.123456"), new BigDecimal("10.123456"),
+                    new BigDecimal("2.123456"), BigDecimal.ZERO);
+            route.amendProfile(route.getName(), "SYNTHETIC_TERRAIN");
+            route.recordLifecycle(LocalDate.of(2020, 1, 2), LocalDate.of(2021, 2, 3), null, null);
+            route.changeEndpoints(network.station(), network.foreignFacility());
+            var second = entityManager.find(PipelineSegment.class, routes.secondSegment());
+            second.correctChainage(new BigDecimal("1.5"), new BigDecimal("4"));
+            second.changeEndpoints(Long.MAX_VALUE, network.retiredFacility());
+            // Explicit dangling membership proves owner lookup, not merely membership filtering, withholds the ID.
+            entityManager.persist(new PipelineSystemFacility(Long.MAX_VALUE, route.getPipeline().getPipelineSystem()));
+            entityManager.find(PipelineSegment.class, routes.thirdSegment()).changeEndpoints(network.siblingFacility(), null);
+            var localized = new OperationalStatus("A1_SEGMENT_STATUS", null, "En service", "In service", true);
+            entityManager.persist(localized);
+            route.changeStatus(localized);
+            var category = new FacilityCategory("TRANSPORT", null, null, "Transport");
+            entityManager.persist(category);
+            entityManager.find(Facility.class, network.station()).getFacilityType().classify(category, true, "compressor");
             entityManager.persist(new TopologyConnection("P105_SELECTED_EDGE", route.getPipeline().getPipelineSystem(),
                     entityManager.find(TopologyNode.class, network.from()), entityManager.find(TopologyNode.class, network.to()),
                     route, entityManager.find(ConnectionType.class, network.connectionType()),
@@ -1822,6 +1915,47 @@ class IdentityAuthorizationIT {
         assertThat(JsonPath.<String>read(geometry.body(), "$.information.pipelineType.label")).isEqualTo("Pipelines");
         assertThat(JsonPath.<String>read(geometry.body(), "$.information.capacityUnitCode")).isEqualTo("CUBIC_METRE_PER_HOUR");
         assertDecimal(geometry.body(), "$.segments[0].points[0].elevationM", "-12.625125");
+        var segmentIds = List.of(Long.toString(routes.firstSegment()), Long.toString(routes.secondSegment()),
+                Long.toString(routes.thirdSegment()));
+        assertThat(JsonPath.<List<String>>read(geometry.body(), "$.segments[*].segmentId")).containsExactlyElementsOf(segmentIds);
+        assertThat(JsonPath.<List<String>>read(geometry.body(), "$.segmentDetails[*].segmentId")).containsExactlyElementsOf(segmentIds);
+        var details = JsonPath.<List<Map<String, Object>>>read(geometry.body(), "$.segmentDetails");
+        assertThat(details).hasSize(3).allSatisfy(segment -> assertThat(segment).containsOnlyKeys(
+                "segmentId", "lengthKm", "startChainageKm", "endChainageKm", "outsideDiameterMm", "wallThicknessMm",
+                "roughnessMm", "operationalStatus", "terrainType", "installationDate", "commissioningDate",
+                "departureFacility", "arrivalFacility"));
+        assertThat(details.getFirst()).containsEntry("lengthKm", "2.123456")
+                .containsEntry("startChainageKm", "0.000000").containsEntry("endChainageKm", "2.000000")
+                .containsEntry("outsideDiameterMm", "1234567890123.123456").containsEntry("wallThicknessMm", "10.123456")
+                .containsEntry("roughnessMm", "0.000000").containsEntry("terrainType", "SYNTHETIC_TERRAIN")
+                .containsEntry("installationDate", "2020-01-02").containsEntry("commissioningDate", "2021-02-03")
+                .containsEntry("operationalStatus", Map.of("code", "A1_SEGMENT_STATUS", "label", "En service"))
+                .containsEntry("departureFacility", Map.of("assetId", "facility:" + network.station(),
+                        "code", "R06_STATION", "label", "R06_STATION")).containsEntry("arrivalFacility", null);
+        assertThat(details.get(1)).containsEntry("roughnessMm", null).containsEntry("terrainType", null)
+                .containsEntry("installationDate", null).containsEntry("commissioningDate", null)
+                .containsEntry("departureFacility", null).containsEntry("arrivalFacility", null)
+                .containsEntry("startChainageKm", "1.500000").containsEntry("endChainageKm", "4.000000")
+                .containsEntry("operationalStatus", Map.of("code", "R06_OPERATIONAL", "label", "Operational"));
+        assertThat(details.get(2)).containsEntry("startChainageKm", "5.000000")
+                .containsEntry("departureFacility", null).containsEntry("arrivalFacility", null);
+        assertDecimal(geometry.body(), "$.segments[1].startChainageKm", "1.5");
+        assertThat(JsonPath.<List<Object>>read(geometry.body(), "$.segments[1].points")).isEmpty();
+        assertThat(JsonPath.<Object>read(geometry.body(), "$.segments[0].points[1].chainageKm")).isNull();
+        assertThat(JsonPath.<Object>read(geometry.body(), "$.segments[0].points[2].elevationM")).isNull();
+        assertThat(geometry.body()).doesNotContain("R06_FOREIGN_STATION", "R06_RETIRED_STATION", "R06_SIBLING_STATION",
+                "9223372036854775807", "R0721_RETIRED_SEG", "R0721_DECOM_SEG");
+        var emptyGeometry = get(workspace + "/pipelines/" + routes.pipelineIds().getLast() + "/geometry", restrictedAccess);
+        assertWorkspaceRead(emptyGeometry);
+        assertThat(JsonPath.<List<Object>>read(emptyGeometry.body(), "$.segments")).isEmpty();
+        assertThat(JsonPath.<List<Object>>read(emptyGeometry.body(), "$.segmentDetails")).isEmpty();
+        assertProblem(get(pipe + "/geometry", null), 401, "AUTHENTICATION_REQUIRED");
+        assertNetworkDenied(get(pipe + "/geometry", mapAccess));
+        assertNetworkDenied(get(pipe + "/schematic", mapAccess));
+        for (long hidden : List.of(routes.sibling(), routes.foreignOwned(), routes.retired(), routes.decommissioned(), Long.MAX_VALUE)) {
+            assertNetworkDenied(get(workspace + "/pipelines/" + hidden + "/geometry", restrictedAccess));
+            assertNetworkDenied(get(workspace + "/pipelines/" + hidden + "/schematic", restrictedAccess));
+        }
         var detail = get(facility + "?language=fr", access);
         assertWorkspaceRead(detail);
         assertThat(JsonPath.<String>read(detail.body(), "$.information.assetStatus.code")).isEqualTo("R06_CURRENT");
@@ -1829,6 +1963,9 @@ class IdentityAuthorizationIT {
         var schematic = get(pipe + "/schematic", restrictedAccess);
         assertSchematic(schematic, "pipeline-system:" + network.selected());
         assertThat(JsonPath.<List<String>>read(schematic.body(), "$.connections[*].code")).containsExactly("P105_SELECTED_EDGE");
+        assertThat(JsonPath.<String>read(schematic.body(), "$.connections[0].segmentId")).isEqualTo(segmentIds.getFirst());
+        assertThat(JsonPath.<String>read(schematic.body(), "$.facilities[0].markerKind")).isEqualTo("compressor");
+        assertThat(JsonPath.<List<String>>read(schematic.body(), "$.facilities[*].assetId")).containsExactly("facility:" + network.station());
 
         var contents = get(composition + "?language=fr", access);
         assertWorkspaceRead(contents);
@@ -3381,6 +3518,12 @@ class IdentityAuthorizationIT {
         assertThat(JsonPath.<List<String>>read(system.body(), "$.connections[*].code")).containsExactly(
                 "R06_FORWARD", "R06_RETURN", "R0754_MAIN", "R0754_SPLIT", "R0754_BRANCH", "R0754_ISLAND");
         assertThat(JsonPath.<Object>read(system.body(), "$.connections[0].pipelineId")).isNull();
+        for (int i = 0; i < 2; i++) {
+            assertThat(JsonPath.<Map<String, Object>>read(system.body(), "$.connections[" + i + "]"))
+                    .containsEntry("segmentId", null);
+        }
+        assertThat(JsonPath.<List<String>>read(system.body(), "$.facilities[*].markerKind"))
+                .containsExactly("other", "other", "other");
         assertThat(JsonPath.<List<String>>read(system.body(), "$.endpointAttachments[*].role"))
                 .containsExactly("DEPARTURE", "ARRIVAL", "DEPARTURE", "ARRIVAL");
         assertThat(JsonPath.<List<String>>read(system.body(), "$.endpointAttachments[*].assetId"))
@@ -3397,6 +3540,11 @@ class IdentityAuthorizationIT {
                 .containsExactly("R0754_MAIN", "R0754_SPLIT");
         assertThat(JsonPath.<List<String>>read(mainResult.body(), "$.connections[*].pipelineId"))
                 .containsExactly(Long.toString(f.main()), Long.toString(f.main()));
+        var mainRoute = get("/v1/workspace/network/pipelines/" + f.main() + "/geometry", admin);
+        assertWorkspaceRead(mainRoute);
+        String mainSegment = JsonPath.read(mainRoute.body(), "$.segmentDetails[0].segmentId");
+        assertThat(JsonPath.<List<String>>read(mainResult.body(), "$.connections[*].segmentId"))
+                .containsExactly(mainSegment, mainSegment);
         assertThat(JsonPath.<Map<String, Object>>read(mainResult.body(), "$.connections[0]"))
                 .containsEntry("fromNodeId", Long.toString(network.from()))
                 .containsEntry("toNodeId", Long.toString(network.to()))
@@ -3413,12 +3561,43 @@ class IdentityAuthorizationIT {
         assertThat(JsonPath.<List<String>>read(branchResult.body(), "$.facilities[*].assetId"))
                 .containsExactly(station, booster);
         assertThat(JsonPath.<List<Object>>read(branchResult.body(), "$.endpointAttachments")).isEmpty();
+        String branchSegment = JsonPath.read(branchResult.body(), "$.connections[0].segmentId");
+        assertThat(JsonPath.<List<String>>read(branchResult.body(), "$.connections[*].segmentId"))
+                .containsExactly(branchSegment, branchSegment);
+        // A recorded edge survives segment retirement; only its new attribution is withheld.
+        new TransactionTemplate(transactions).executeWithoutResult(tx -> {
+            var retired = entityManager.find(PipelineSegment.class, Long.parseLong(branchSegment));
+            retired.recordLifecycle(null, null, null, LocalDate.now(ZoneOffset.UTC));
+        });
+        var stale = get(branch, admin);
+        assertSchematic(stale, "pipeline-system:" + network.selected());
+        assertThat(JsonPath.<List<String>>read(stale.body(), "$.connections[*].code"))
+                .containsExactly("R0754_BRANCH", "R0754_ISLAND");
+        assertThat(JsonPath.<List<Map<String, Object>>>read(stale.body(), "$.connections")).hasSize(2)
+                .allSatisfy(edge -> assertThat(edge).containsEntry("pipelineId", Long.toString(f.branch()))
+                        .containsEntry("segmentId", null));
+        var staleWorkspace = get("/v1/workspace/network/pipelines/" + f.branch() + "/schematic", admin);
+        assertSchematic(staleWorkspace, "pipeline-system:" + network.selected());
+        assertThat(JsonPath.<List<Map<String, Object>>>read(staleWorkspace.body(), "$.connections"))
+                .isEqualTo(JsonPath.<List<Map<String, Object>>>read(stale.body(), "$.connections"));
+        var staleGeometry = get("/v1/workspace/network/pipelines/" + f.branch() + "/geometry", admin);
+        assertWorkspaceRead(staleGeometry);
+        assertThat(JsonPath.<List<Object>>read(staleGeometry.body(), "$.segmentDetails")).isEmpty();
+        // Exercise the independent decommissioning predicate as well.
+        new TransactionTemplate(transactions).executeWithoutResult(tx -> {
+            var closed = entityManager.find(PipelineSegment.class, Long.parseLong(branchSegment));
+            closed.recordLifecycle(null, null, LocalDate.now(ZoneOffset.UTC), null);
+        });
+        assertThat(JsonPath.<List<Map<String, Object>>>read(get(branch, admin).body(), "$.connections")).hasSize(2)
+                .allSatisfy(edge -> assertThat(edge).containsEntry("pipelineId", Long.toString(f.branch()))
+                        .containsEntry("segmentId", null));
 
         var endpointResult = get(declarations, admin);
         assertSchematic(endpointResult, "pipeline-system:" + network.selected());
         assertThat(JsonPath.<List<Object>>read(endpointResult.body(), "$.nodes")).isEmpty();
         assertThat(JsonPath.<List<Object>>read(endpointResult.body(), "$.connections")).isEmpty();
         assertThat(JsonPath.<List<String>>read(endpointResult.body(), "$.facilities[*].assetId")).containsExactly(booster);
+        assertThat(JsonPath.<String>read(endpointResult.body(), "$.facilities[0].markerKind")).isEqualTo("other");
         assertThat(JsonPath.<List<Map<String, Object>>>read(endpointResult.body(), "$.endpointAttachments"))
                 .hasSize(2).allSatisfy(attachment -> assertThat(attachment)
                         .containsOnlyKeys("pipelineId", "pipelineCode", "pipelineLabel", "assetId", "role")
@@ -3446,6 +3625,26 @@ class IdentityAuthorizationIT {
         assertThat(paths).containsKey(endpoint);
         assertThat(JsonPath.<List<String>>read(openapi.body(),
                 "$.paths['/v1/network/schematic'].get.parameters[*].name")).containsExactlyInAnyOrder("scopeId", "pipelineId");
+
+        // Parallel edges must retain their independent recorded identity and attribution.
+        new TransactionTemplate(transactions).executeWithoutResult(tx -> {
+            var segment = entityManager.find(PipelineSegment.class, Long.parseLong(mainSegment));
+            entityManager.persist(new TopologyConnection("A1_PARALLEL", segment.getPipeline().getPipelineSystem(),
+                    entityManager.find(TopologyNode.class, network.from()), entityManager.find(TopologyNode.class, network.to()),
+                    segment, entityManager.find(ConnectionType.class, network.connectionType()),
+                    entityManager.find(FlowDirection.class, network.flowDirection())));
+            var category = new FacilityCategory("TRANSPORT", null, null, "Transport");
+            entityManager.persist(category);
+            entityManager.find(Facility.class, network.station()).getFacilityType().classify(category, true, "pump");
+        });
+        var parallel = get(main, admin);
+        assertSchematic(parallel, "pipeline-system:" + network.selected());
+        assertThat(JsonPath.<List<String>>read(parallel.body(), "$.connections[*].code"))
+                .containsExactly("R0754_MAIN", "R0754_SPLIT", "A1_PARALLEL");
+        assertThat(JsonPath.<List<String>>read(parallel.body(), "$.connections[*].segmentId"))
+                .containsExactly(mainSegment, mainSegment, mainSegment);
+        assertThat(JsonPath.<List<String>>read(parallel.body(), "$.connections[*].connectionId")).doesNotHaveDuplicates();
+        assertThat(JsonPath.<String>read(parallel.body(), "$.facilities[0].markerKind")).isEqualTo("pump");
 
         addSchematicOverflow(companies.first(), network, routes.foreignOwned());
         assertSchematicOverflow(get(selected, admin));
@@ -3815,7 +4014,7 @@ class IdentityAuthorizationIT {
         var resourceRoute = get(workspaceGeometry, admin);
         assertWorkspaceRead(resourceRoute);
         assertThat(JsonPath.<Map<String, Object>>read(resourceRoute.body(), "$")).containsOnlyKeys("asOfDate",
-                "pipeline", "source", "horizontalReference", "elevationReference", "segments", "systemContexts", "information");
+                "pipeline", "source", "horizontalReference", "elevationReference", "segments", "systemContexts", "information", "segmentDetails");
         for (String field : List.of("pipeline", "source", "horizontalReference", "elevationReference", "segments", "systemContexts")) {
             assertThat(JsonPath.<Object>read(resourceRoute.body(), "$." + field))
                     .isEqualTo(JsonPath.<Object>read(routeResponse.body(), "$." + field));

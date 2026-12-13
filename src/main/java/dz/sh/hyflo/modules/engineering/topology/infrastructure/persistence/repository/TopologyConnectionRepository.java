@@ -51,7 +51,11 @@ public interface TopologyConnectionRepository extends Repository<TopologyConnect
                 origin.id as fromNodeId, origin.code as fromNodeCode, origin.name as fromNodeLabel,
                 origin.facilityId as fromFacilityId,
                 destination.id as toNodeId, destination.code as toNodeCode, destination.name as toNodeLabel,
-                destination.facilityId as toFacilityId, pipeline.id as pipelineId
+                destination.facilityId as toFacilityId, pipeline.id as pipelineId,
+                case when segment.id is not null
+                    and (segment.retirementDate is null or segment.retirementDate > :date)
+                    and (segment.decommissioningDate is null or segment.decommissioningDate > :date)
+                    then segment.id else null end as segmentId
             """;
 
     @Query(GRAPH_PROJECTION + ELIGIBLE + " order by c.id")
@@ -118,6 +122,7 @@ public interface TopologyConnectionRepository extends Repository<TopologyConnect
     interface GraphConnection extends FacilityEndpoints {
         Long getConnectionId();
         Long getPipelineId();
+        Long getSegmentId();
         String getCode();
         String getConnectionTypeCode();
         String getFlowDirectionCode();

@@ -162,8 +162,18 @@ public class NetworkReadService {
             addEndpoint(attachments, referenced, visible, pipeline, pipeline.getDepartureId(), "DEPARTURE");
             addEndpoint(attachments, referenced, visible, pipeline, pipeline.getArrivalId(), "ARRIVAL");
         }
+        var referencedFacilities = referenced.stream().map(visible::get).toList();
+        var typeCodes = referencedFacilities.stream().map(FacilityItem::facilityTypeCode).distinct().sorted().toList();
+        Map<String, Classification> classifications = new HashMap<>();
+        for (int i = 0; i < typeCodes.size(); i += ASSET_LIMIT) {
+            classifications.putAll(facilities.recordedClassifications(
+                    Set.copyOf(typeCodes.subList(i, Math.min(i + ASSET_LIMIT, typeCodes.size()))), "en"));
+        }
+        var symbols = referencedFacilities.stream().map(facility -> new SchematicFacility(facility,
+                classifications.getOrDefault(facility.facilityTypeCode(),
+                        Classification.unclassified(facility.facilityTypeCode())).markerKind())).toList();
         return new Schematic(graph.context(), selected == null ? null : pipelineItem(selected), nodes,
-                graph.connections(), List.copyOf(attachments), referenced.stream().map(visible::get).toList());
+                graph.connections(), List.copyOf(attachments), symbols);
     }
 
     private List<GraphConnection> graphRows(ScopeRead read, Long pipelineId) {
@@ -198,7 +208,8 @@ public class NetworkReadService {
             nodes.putIfAbsent(row.getToNodeId(), new Node(row.getToNodeId(), row.getToNodeCode(),
                     row.getToNodeLabel(), row.getToFacilityId()));
             edges.add(new Connection(row.getConnectionId(), row.getCode(), row.getFromNodeId(),
-                    row.getToNodeId(), row.getConnectionTypeCode(), row.getFlowDirectionCode(), row.getPipelineId()));
+                    row.getToNodeId(), row.getConnectionTypeCode(), row.getFlowDirectionCode(), row.getPipelineId(),
+                    row.getSegmentId()));
         }
         return new Graph(context, List.copyOf(nodes.values()), List.copyOf(edges));
     }
@@ -275,7 +286,10 @@ public class NetworkReadService {
     }
 
     private List<RouteSegment> routeSegments(long id, LocalDate date) {
-        var rows = segments.findCurrentRouteSegments(id, date, PageRequest.of(0, ROUTE_SEGMENT_LIMIT + 1));
+        return routeSegments(segments.findCurrentRouteSegments(id, date, PageRequest.of(0, ROUTE_SEGMENT_LIMIT + 1)));
+    }
+
+    private List<RouteSegment> routeSegments(List<? extends PipelineSegmentRepository.RouteSegmentRow> rows) {
         if (rows.size() > ROUTE_SEGMENT_LIMIT) {
             throw new IllegalStateException("Network route exceeds the supported segment count");
         }
@@ -429,8 +443,26 @@ public class NetworkReadService {
                 item.getOperatingMaxPressureBarAbsolute(), item.getOperatingMinPressureBarAbsolute(),
                 item.getDesignCapacity(), item.getOperatingCapacity(), item.getInstallationDate(), item.getCommissioningDate());
         long system = item.getPipelineSystem().getId();
+        var rows = segments.findCurrentWorkspaceSegments(read.id(), read.date(), PageRequest.of(0, ROUTE_SEGMENT_LIMIT + 1));
+        var route = routeSegments(rows);
+        var candidateIds = new HashSet<Long>();
+        for (var row : rows) {
+            addId(candidateIds, row.getDepartureFacilityId());
+            addId(candidateIds, row.getArrivalFacilityId());
+        }
+        var scope = new ScopeRead(system, read.owners(), read.date(), read.now());
+        if (!candidateIds.isEmpty()) {
+            candidateIds.retainAll(facilityMembership(scope));
+        }
+        var visible = currentFacilityItems(candidateIds, scope);
+        var details = rows.stream().map(row -> new SegmentDetail(row.getId(), row.getLengthKm(),
+                row.getStartChainageKm(), row.getEndChainageKm(), row.getOutsideDiameterMm(), row.getWallThicknessMm(),
+                row.getRoughnessMm(), CatalogLabel.localized(row.getStatusCode(), row.getStatusNameEn(),
+                        row.getStatusNameFr(), row.getStatusNameAr(), locale),
+                row.getTerrainType(), row.getInstallationDate(), row.getCommissioningDate(),
+                visible.get(row.getDepartureFacilityId()), visible.get(row.getArrivalFacilityId()))).toList();
         return new WorkspaceRouteGeometry(read.date(), new CompanyPipelineItem(item.getId(), item.getCode(), item.getName(), system),
-                routeSegments(read.id(), read.date()), workspaceContexts(read), information);
+                route, workspaceContexts(read), information, details);
     }
 
     public Schematic workspaceSchematic(CurrentIdentity principal, String pipelineId) {
@@ -534,8 +566,13 @@ public class NetworkReadService {
             String nominalConstructionMaterial, BigDecimal designMaxPressureBarAbsolute, BigDecimal designMinPressureBarAbsolute,
             BigDecimal operatingMaxPressureBarAbsolute, BigDecimal operatingMinPressureBarAbsolute,
             BigDecimal designCapacity, BigDecimal operatingCapacity, LocalDate installationDate, LocalDate commissioningDate) {}
+    public record SegmentDetail(long segmentId, BigDecimal lengthKm, BigDecimal startChainageKm,
+            BigDecimal endChainageKm, BigDecimal outsideDiameterMm, BigDecimal wallThicknessMm, BigDecimal roughnessMm,
+            CatalogLabel operationalStatus, String terrainType, LocalDate installationDate, LocalDate commissioningDate,
+            FacilityItem departureFacility, FacilityItem arrivalFacility) {}
     public record WorkspaceRouteGeometry(LocalDate asOfDate, CompanyPipelineItem pipeline,
-            List<RouteSegment> segments, List<SystemContext> systemContexts, PipelineInformation information) {}
+            List<RouteSegment> segments, List<SystemContext> systemContexts, PipelineInformation information,
+            List<SegmentDetail> segmentDetails) {}
     public record WorkspaceAssetDetail(LocalDate asOfDate, CompanyAssetItem asset, List<SystemContext> systemContexts,
             FacilityInformation information, List<String> productCodes) {}
     public record WorkspaceComposition(String assetId, LocalDate asOfDate, Composition composition) {}
@@ -782,11 +819,12 @@ public class NetworkReadService {
     public record Revision(long id, int number, Instant publishedAt) {}
     public record Node(long id, String code, String label, Long facilityId) {}
     public record Connection(long id, String code, long fromNodeId, long toNodeId,
-            String connectionTypeCode, String flowDirectionCode, Long pipelineId) {}
+            String connectionTypeCode, String flowDirectionCode, Long pipelineId, Long segmentId) {}
     public record Graph(Context context, List<Node> nodes, List<Connection> connections) {}
     public record EndpointAttachment(PipelineItem pipeline, long facilityId, String role) {}
+    public record SchematicFacility(FacilityItem facility, String markerKind) {}
     public record Schematic(Context context, PipelineItem pipeline, List<Node> nodes, List<Connection> connections,
-            List<EndpointAttachment> endpointAttachments, List<FacilityItem> facilities) {}
+            List<EndpointAttachment> endpointAttachments, List<SchematicFacility> facilities) {}
     public record AssetItem(FacilityItem facility, LocationCoordinates location) {}
     public record AssetPage(Context context, List<AssetItem> items, Long nextAfterId) {}
     public record AssetDetail(Context context, AssetItem asset) {}

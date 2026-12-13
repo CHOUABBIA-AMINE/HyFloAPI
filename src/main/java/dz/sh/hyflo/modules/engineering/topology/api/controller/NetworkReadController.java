@@ -59,6 +59,7 @@ public class NetworkReadController {
     }
 
     @GetMapping("/v1/network/schematic")
+    @ApiResponse(responseCode = "200", content = @Content(schema = @Schema(implementation = NetworkReadResponse.Schematic.class)))
     public ResponseEntity<?> schematic(@AuthenticationPrincipal CurrentIdentity principal,
             @RequestParam(name = "scopeId", required = false) String scopeId,
             @RequestParam(name = "pipelineId", required = false) String pipelineId) {

@@ -32,15 +32,18 @@ import org.springframework.data.repository.query.Param;
 public interface PipelineSegmentRepository extends Repository<PipelineSegment, Long> {
     boolean existsById(Long id);
 
-    @Query("""
-            select s.id as id, s.code as code, s.name as label, s.startPointKm as startChainageKm,
-                s.endPointKm as endChainageKm
-            from PipelineSegment s
+    String ROUTE_FILTER = """
             where s.pipeline.id = :pipelineId
               and (s.retirementDate is null or s.retirementDate > :date)
               and (s.decommissioningDate is null or s.decommissioningDate > :date)
             order by s.startPointKm, s.endPointKm, s.id
-            """)
+            """;
+
+    @Query("""
+            select s.id as id, s.code as code, s.name as label, s.startPointKm as startChainageKm,
+                s.endPointKm as endChainageKm
+            from PipelineSegment s
+            """ + ROUTE_FILTER)
     List<RouteSegmentRow> findCurrentRouteSegments(@Param("pipelineId") long pipelineId,
             @Param("date") LocalDate date, Pageable page);
 
@@ -50,6 +53,35 @@ public interface PipelineSegmentRepository extends Repository<PipelineSegment, L
         String getLabel();
         BigDecimal getStartChainageKm();
         BigDecimal getEndChainageKm();
+    }
+
+    @Query("""
+            select s.id as id, s.code as code, s.name as label, s.startPointKm as startChainageKm,
+                s.endPointKm as endChainageKm, s.lengthKm as lengthKm, s.outsideDiameterMm as outsideDiameterMm,
+                s.wallThicknessMm as wallThicknessMm, s.roughnessMm as roughnessMm,
+                s.terrainType as terrainType, s.installationDate as installationDate,
+                s.commissioningDate as commissioningDate, s.departureFacilityId as departureFacilityId,
+                s.arrivalFacilityId as arrivalFacilityId, status.code as statusCode,
+                status.nameEn as statusNameEn, status.nameFr as statusNameFr, status.nameAr as statusNameAr
+            from PipelineSegment s join s.operationalStatus status
+            """ + ROUTE_FILTER)
+    List<WorkspaceSegmentRow> findCurrentWorkspaceSegments(@Param("pipelineId") long pipelineId,
+            @Param("date") LocalDate date, Pageable page);
+
+    interface WorkspaceSegmentRow extends RouteSegmentRow {
+        BigDecimal getLengthKm();
+        BigDecimal getOutsideDiameterMm();
+        BigDecimal getWallThicknessMm();
+        BigDecimal getRoughnessMm();
+        String getTerrainType();
+        LocalDate getInstallationDate();
+        LocalDate getCommissioningDate();
+        Long getDepartureFacilityId();
+        Long getArrivalFacilityId();
+        String getStatusCode();
+        String getStatusNameEn();
+        String getStatusNameFr();
+        String getStatusNameAr();
     }
 
     java.util.Optional<PipelineSegment> findById(Long id);

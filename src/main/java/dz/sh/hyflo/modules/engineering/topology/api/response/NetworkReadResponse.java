@@ -26,6 +26,7 @@ import java.time.LocalDate;
 import java.util.List;
 
 import dz.sh.hyflo.modules.engineering.assets.application.service.FacilityNetworkReadService.CatalogLabel;
+import dz.sh.hyflo.modules.engineering.assets.application.service.FacilityNetworkReadService.FacilityItem;
 import dz.sh.hyflo.modules.engineering.topology.application.service.NetworkReadService;
 import dz.sh.hyflo.modules.foundation.reference.application.service.GeographicMapPointService;
 import dz.sh.hyflo.modules.foundation.identity.application.service.OperatingScopeQueryService;
@@ -47,10 +48,12 @@ public final class NetworkReadResponse {
     public record Graph(String scopeId, LocalDate asOfDate, Revision latestPublishedRevision, String source,
             List<Node> nodes, List<Connection> connections) {}
     public record SchematicConnection(String connectionId, String code, String fromNodeId, String toNodeId,
-            String connectionTypeCode, String flowDirectionCode, String pipelineId) {}
+            String connectionTypeCode, String flowDirectionCode, String pipelineId,
+            @JsonInclude(JsonInclude.Include.ALWAYS) @Schema(requiredMode = REQUIRED, nullable = true) String segmentId) {}
     public record EndpointAttachment(String pipelineId, String pipelineCode, String pipelineLabel,
             String assetId, String role) {}
-    public record SchematicFacility(String assetId, String code, String label, String facilityTypeCode) {}
+    public record SchematicFacility(String assetId, String code, String label, String facilityTypeCode,
+            @Schema(requiredMode = REQUIRED, allowableValues = {"compressor", "pump", "station", "terminal", "other"}) String markerKind) {}
     public record Schematic(String scopeId, LocalDate asOfDate, Revision latestPublishedRevision, String source,
             PipelineItem pipeline, List<Node> nodes, List<SchematicConnection> connections,
             List<EndpointAttachment> endpointAttachments, List<SchematicFacility> facilities) {}
@@ -136,7 +139,27 @@ public final class NetworkReadResponse {
             @Schema(nullable = true) String horizontalReference, @Schema(nullable = true) String elevationReference,
             @Schema(requiredMode = REQUIRED) List<RouteSegment> segments,
             @Schema(requiredMode = REQUIRED) List<SystemContext> systemContexts,
-            @Schema(requiredMode = REQUIRED) PipelineInformation information) {}
+            @Schema(requiredMode = REQUIRED) PipelineInformation information,
+            @Schema(requiredMode = REQUIRED) List<SegmentDetail> segmentDetails) {}
+
+    public record SegmentFacilityReference(@Schema(requiredMode = REQUIRED) String assetId,
+            @Schema(requiredMode = REQUIRED) String code, @Schema(requiredMode = REQUIRED) String label) {}
+
+    @JsonInclude(JsonInclude.Include.ALWAYS)
+    public record SegmentDetail(
+            @Schema(requiredMode = REQUIRED) String segmentId,
+            @Schema(requiredMode = REQUIRED, description = "Recorded length in kilometres, exact decimal") String lengthKm,
+            @Schema(requiredMode = REQUIRED, description = "Recorded start PK in kilometres, exact decimal") String startChainageKm,
+            @Schema(requiredMode = REQUIRED, description = "Recorded end PK in kilometres, exact decimal") String endChainageKm,
+            @Schema(requiredMode = REQUIRED, description = "Outside diameter in millimetres, exact decimal") String outsideDiameterMm,
+            @Schema(requiredMode = REQUIRED, description = "Wall thickness in millimetres, exact decimal") String wallThicknessMm,
+            @Schema(requiredMode = REQUIRED, nullable = true, description = "Roughness in millimetres, exact decimal") String roughnessMm,
+            @Schema(requiredMode = REQUIRED) CatalogValue operationalStatus,
+            @Schema(requiredMode = REQUIRED, nullable = true) String terrainType,
+            @Schema(requiredMode = REQUIRED, nullable = true) LocalDate installationDate,
+            @Schema(requiredMode = REQUIRED, nullable = true) LocalDate commissioningDate,
+            @Schema(requiredMode = REQUIRED, nullable = true) SegmentFacilityReference departureFacility,
+            @Schema(requiredMode = REQUIRED, nullable = true) SegmentFacilityReference arrivalFacility) {}
     public record WorkspaceAssetDetail(@Schema(requiredMode = REQUIRED) LocalDate asOfDate,
             @Schema(requiredMode = REQUIRED) CompanyAsset asset,
             @Schema(requiredMode = REQUIRED) List<SystemContext> systemContexts,
@@ -221,7 +244,21 @@ public final class NetworkReadResponse {
                 info.operatingMinPressureBarAbsolute(), info.designCapacity(), info.operatingCapacity(),
                 "CUBIC_METRE_PER_HOUR", info.installationDate(), info.commissioningDate());
         return new WorkspaceRouteGeometry(result.asOfDate(), companyPipeline(result.pipeline()), "CURRENT_RECORDS",
-                null, null, routeSegments(result.segments()), contexts(result.systemContexts()), body);
+                null, null, routeSegments(result.segments()), contexts(result.systemContexts()), body,
+                result.segmentDetails().stream().map(NetworkReadResponse::segmentDetail).toList());
+    }
+
+    private static SegmentDetail segmentDetail(NetworkReadService.SegmentDetail detail) {
+        return new SegmentDetail(Long.toString(detail.segmentId()), detail.lengthKm().toPlainString(),
+                detail.startChainageKm().toPlainString(), detail.endChainageKm().toPlainString(),
+                detail.outsideDiameterMm().toPlainString(), detail.wallThicknessMm().toPlainString(),
+                detail.roughnessMm() == null ? null : detail.roughnessMm().toPlainString(),
+                catalog(detail.operationalStatus()), detail.terrainType(), detail.installationDate(),
+                detail.commissioningDate(), segmentFacility(detail.departureFacility()), segmentFacility(detail.arrivalFacility()));
+    }
+
+    private static SegmentFacilityReference segmentFacility(FacilityItem facility) {
+        return facility == null ? null : new SegmentFacilityReference(assetId(facility.id()), facility.code(), facility.label());
     }
 
     public static WorkspaceAssetDetail workspaceAsset(NetworkReadService.WorkspaceAssetDetail result) {
@@ -328,12 +365,16 @@ public final class NetworkReadResponse {
                 result.nodes().stream().map(NetworkReadResponse::node).toList(),
                 result.connections().stream().map(edge -> new SchematicConnection(Long.toString(edge.id()), edge.code(),
                         Long.toString(edge.fromNodeId()), Long.toString(edge.toNodeId()), edge.connectionTypeCode(),
-                        edge.flowDirectionCode(), edge.pipelineId() == null ? null : Long.toString(edge.pipelineId()))).toList(),
+                        edge.flowDirectionCode(), edge.pipelineId() == null ? null : Long.toString(edge.pipelineId()),
+                        edge.segmentId() == null ? null : Long.toString(edge.segmentId()))).toList(),
                 result.endpointAttachments().stream().map(attachment -> new EndpointAttachment(
                         Long.toString(attachment.pipeline().id()), attachment.pipeline().code(),
                         attachment.pipeline().label(), assetId(attachment.facilityId()), attachment.role())).toList(),
-                result.facilities().stream().map(facility -> new SchematicFacility(assetId(facility.id()),
-                        facility.code(), facility.label(), facility.facilityTypeCode())).toList());
+                result.facilities().stream().map(symbol -> {
+                    var facility = symbol.facility();
+                    return new SchematicFacility(assetId(facility.id()), facility.code(), facility.label(),
+                            facility.facilityTypeCode(), symbol.markerKind());
+                }).toList());
     }
 
     private static Node node(NetworkReadService.Node node) {
