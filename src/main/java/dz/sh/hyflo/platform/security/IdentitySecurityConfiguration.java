@@ -173,6 +173,26 @@ public class IdentitySecurityConfiguration {
                                 "/v1/facilities/{facilityId}/lifecycle",
                                 "/v1/facilities/{facilityId}/location").authenticated()
                         .requestMatchers(HttpMethod.GET,
+                                "/v1/equipment",
+                                "/v1/equipment/{equipmentId}",
+                                "/v1/equipment/{equipmentId}/installations",
+                                "/v1/equipment/{equipmentId}/attributes",
+                                "/v1/equipment/lookups/{catalog}").authenticated()
+                        .requestMatchers(HttpMethod.POST,
+                                "/v1/equipment",
+                                "/v1/equipment/{equipmentId}/installations",
+                                "/v1/equipment/{equipmentId}/attributes",
+                                "/v1/equipment/{equipmentId}/attributes/{valueId}/supersede",
+                                "/v1/identity/users/{userId}/role-grants/equipment-manager-initialize").authenticated()
+                        .requestMatchers(HttpMethod.PUT,
+                                "/v1/equipment/{equipmentId}/profile",
+                                "/v1/equipment/{equipmentId}/ownership",
+                                "/v1/equipment/{equipmentId}/status",
+                                "/v1/equipment/{equipmentId}/lifecycle",
+                                "/v1/equipment/{equipmentId}/installations/{installationId}/commission",
+                                "/v1/equipment/{equipmentId}/installations/{installationId}/remove",
+                                "/v1/equipment/{equipmentId}/attributes/{valueId}/end").authenticated()
+                        .requestMatchers(HttpMethod.GET,
                                 "/v1/topology/systems",
                                 "/v1/topology/systems/{systemId}",
                                 "/v1/topology/systems/{systemId}/pipelines",

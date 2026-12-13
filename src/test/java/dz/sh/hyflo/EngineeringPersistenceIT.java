@@ -173,7 +173,23 @@ class EngineeringPersistenceIT {
                 SELECT COLUMN_NAME FROM information_schema.COLUMNS
                 WHERE TABLE_SCHEMA = DATABASE() AND BINARY TABLE_NAME = BINARY 'T_30_02_05'
                 """, String.class)).containsExactlyInAnyOrder(
-                "F_00", "F_01", "F_02", "F_03", "F_04", "F_05", "F_06", "F_07", "F_08", "F_09", "F_10");
+                "F_00", "F_01", "F_02", "F_03", "F_04", "F_05", "F_06", "F_07", "F_08", "F_09", "F_10", "A_01");
+        assertThat(jdbc.queryForObject("""
+                SELECT IS_NULLABLE FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE()
+                AND TABLE_NAME = 'T_30_02_05' AND COLUMN_NAME = 'A_01' AND DATA_TYPE = 'bigint'
+                """, String.class)).isEqualTo("NO");
+        for (var table : java.util.List.of("T_30_02_07", "T_30_02_09")) {
+            assertThat(jdbc.queryForList("""
+                    SELECT COLUMN_NAME FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE()
+                    AND TABLE_NAME = ?
+                    """, String.class, table)).containsExactlyInAnyOrderElementsOf(
+                    java.util.stream.IntStream.rangeClosed(0, table.endsWith("07") ? 8 : 9)
+                            .mapToObj(i -> "F_%02d".formatted(i)).toList());
+        }
+        assertThat(jdbc.queryForObject("""
+                SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE()
+                AND TABLE_NAME='T_30_02_09' AND COLUMN_NAME IN ('F_05','F_06') AND DATETIME_PRECISION >= 6
+                """, Integer.class)).isEqualTo(2);
         assertThat(jdbc.queryForList("""
                 SELECT CONCAT(R.CONSTRAINT_NAME, ':', K.COLUMN_NAME, ':', K.REFERENCED_TABLE_NAME,
                     ':', K.REFERENCED_COLUMN_NAME, ':', C.IS_NULLABLE)
@@ -383,7 +399,7 @@ class EngineeringPersistenceIT {
         entityManager.persist(equipmentInstallation);
         var equipmentAttributeDefinition = new EquipmentAttributeDefinition("SYNTHETIC_EQUIPMENTATTRIBUTEDEFINITION", null, null, "Synthetic EquipmentAttributeDefinition", "NUMERIC", true, true, 1L, equipmentType);
         entityManager.persist(equipmentAttributeDefinition);
-        var equipmentAttributeValue = new EquipmentAttributeValue(d("10"), null, null, null, NOW, NOW.plusSeconds(60), 1L, equipment, equipmentAttributeDefinition);
+        var equipmentAttributeValue = new EquipmentAttributeValue(d("10"), null, null, null, NOW.plusNanos(123456000), NOW.plusSeconds(60), 1L, equipment, equipmentAttributeDefinition);
         entityManager.persist(equipmentAttributeValue);
         var assetLifecycleEvent = new AssetLifecycleEvent("REGISTERED", NOW, "Synthetic reason", 1L, equipment, null, null, assetStatus);
         entityManager.persist(assetLifecycleEvent);
@@ -564,6 +580,12 @@ class EngineeringPersistenceIT {
         assertThat(wholeSupply.getBatchReference()).isEqualTo("BATCH-2");
 
         var linked = entityManager.find(Equipment.class, equipmentId);
+        assertThat(linked.getVersion()).isZero();
+        linked.correctProfile("Amended equipment", linked.getSerialNumber(), linked.getBatchNumber(), DAY);
+        entityManager.flush();
+        assertThat(linked.getVersion()).isOne();
+        assertThat(entityManager.find(EquipmentAttributeValue.class, equipmentAttributeValueId).getEffectiveFrom())
+                .isEqualTo(NOW.plusNanos(123456000));
         assertThat(linked.getModelNumber()).isEqualTo("MODEL-1");
         assertThat(linked.getManufacturerPartyId()).isEqualTo(manufacturer.getId());
         assertThat(linked.getEquipmentType().getId()).isEqualTo(equipmentTypeId);

@@ -23,4 +23,13 @@ import dz.sh.hyflo.modules.engineering.assets.domain.model.EquipmentAttributeVal
 import org.springframework.data.repository.Repository;
 
 public interface EquipmentAttributeValueRepository extends Repository<EquipmentAttributeValue, Long> {
+
+    EquipmentAttributeValue save(EquipmentAttributeValue row);
+    java.util.Optional<EquipmentAttributeValue> findByIdAndEquipmentId(long id, long equipment);
+    java.util.List<EquipmentAttributeValue> findByEquipmentIdAndEquipmentAttributeDefinitionIdOrderByEffectiveFrom(long equipment, long definition);
+    @org.springframework.data.jpa.repository.Query("""
+            select v from EquipmentAttributeValue v where v.equipment.id=:equipment and v.id > :cursor
+            and (:definition is null or v.equipmentAttributeDefinition.id=:definition) order by v.id
+            """)
+    java.util.List<EquipmentAttributeValue> history(long equipment, Long definition, long cursor, org.springframework.data.domain.Pageable page);
 }

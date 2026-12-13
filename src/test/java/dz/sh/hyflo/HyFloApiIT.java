@@ -151,6 +151,20 @@ class HyFloApiIT {
 
     @Test
     void registersOneApplicationServiceForEveryFoundationEntity() throws ClassNotFoundException {
+        var equipmentAccess = dz.sh.hyflo.modules.foundation.identity.application.service.EquipmentManagementAuthorizationService.class;
+        assertThat(applicationContext.getBeansOfType(equipmentAccess)).hasSize(1);
+        assertThat(java.util.Arrays.stream(equipmentAccess.getDeclaredMethods())
+                .filter(method -> java.lang.reflect.Modifier.isPublic(method.getModifiers()))
+                .map(java.lang.reflect.Method::getName)).containsExactlyInAnyOrder("read", "write");
+        var dependency = dz.sh.hyflo.modules.engineering.assets.application.service.EquipmentPlacementDependencyService.class;
+        var reference = dz.sh.hyflo.modules.engineering.topology.application.service.EquipmentPlacementReferenceService.class;
+        for (var service : java.util.List.of(dependency, reference)) {
+            assertThat(applicationContext.getBeansOfType(service)).hasSize(1);
+            assertThat(java.util.Arrays.stream(service.getDeclaredFields())
+                    .filter(field -> !java.lang.reflect.Modifier.isStatic(field.getModifiers()))
+                    .map(field -> field.getType().getSimpleName())).allMatch(name -> name.endsWith("Repository")
+                            || name.equals("OrganizationUnitScopeService"));
+        }
         var networkAccess = dz.sh.hyflo.modules.foundation.identity.application.service.TopologyManagementAuthorizationService.class;
         assertThat(applicationContext.getBeansOfType(networkAccess)).hasSize(1);
         assertThat(java.util.Arrays.stream(networkAccess.getDeclaredMethods())

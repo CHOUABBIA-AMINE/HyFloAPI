@@ -34,6 +34,8 @@ import dz.sh.hyflo.modules.foundation.reference.application.service.ProductServi
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.LockModeType;
 import java.math.BigDecimal;
+import dz.sh.hyflo.modules.engineering.assets.application.service.EquipmentPlacementDependencyService;
+import dz.sh.hyflo.modules.engineering.assets.application.service.EquipmentPlacementDependencyService.Bounds;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.util.*;
@@ -63,6 +65,7 @@ public class FacilityManagementService {
     private final AssetStatusRepository statuses;
     private final FacilityProductRepository productLinks;
     private final FacilityPartyRepository partyLinks;
+    private final EquipmentPlacementDependencyService dependencies;
     private final EntityManager persistence;
 
     public record Scope(CurrentIdentity user, long company) {}
@@ -294,6 +297,9 @@ public class FacilityManagementService {
         var before = snapshot(row);
         var type = profileType(scope, row, p);
         access.write(scope.user(), scope.company());
+        dependencies.check(owners(scope), row.getOwnerOrganizationUnitId(), id, null,
+                new Bounds(row.getInstallationDate(), row.getDecommissioningDate(), row.getRetirementDate()),
+                new Bounds(p.installationDate(), row.getDecommissioningDate(), row.getRetirementDate()), false, null, null, today());
         row.amendProfile(p.name(), p.nominalCapacity(), p.installationDate(), p.commissioningDate(),
                 p.managerOrganizationUnitId(), p.supplierPartyId(), type);
         return finish(scope, row, "facility.profile", revision.reason(), before);
@@ -307,6 +313,9 @@ public class FacilityManagementService {
         parent(scope, parentId(row), id, false);
         if (facilities.existsByParentFacilityIdAndOwnerOrganizationUnitIdNotIn(id, owners(scope))) throw denied();
         access.write(scope.user(), scope.company());
+        dependencies.check(owners(scope), owner, id, null,
+                new Bounds(row.getInstallationDate(), row.getDecommissioningDate(), row.getRetirementDate()),
+                new Bounds(row.getInstallationDate(), row.getDecommissioningDate(), row.getRetirementDate()), false, null, null, today());
         row.correctOwnership(owner);
         return finish(scope, row, "facility.ownership", revision.reason(), before);
     }
@@ -332,6 +341,9 @@ public class FacilityManagementService {
     public Result lifecycle(Scope scope, long id, Revision revision, LocalDate decommission, LocalDate retire) {
         var row = begin(scope, id, revision);
         var before = snapshot(row);
+        dependencies.check(owners(scope), row.getOwnerOrganizationUnitId(), id, null,
+                new Bounds(row.getInstallationDate(), row.getDecommissioningDate(), row.getRetirementDate()),
+                new Bounds(row.getInstallationDate(), decommission, retire), false, null, null, today());
         row.recordLifecycle(decommission, retire);
         return finish(scope, row, "facility.lifecycle", revision.reason(), before);
     }

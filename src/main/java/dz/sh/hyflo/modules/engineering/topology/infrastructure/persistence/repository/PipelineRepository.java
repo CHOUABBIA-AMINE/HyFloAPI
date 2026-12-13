@@ -186,4 +186,7 @@ public interface PipelineRepository extends Repository<Pipeline, Long> {
             and (x.departureFacilityId = :facility or x.arrivalFacilityId = :facility)
             """)
     boolean usesFacility(long systemId, long facility);
+
+    @org.springframework.data.jpa.repository.Query("select x.id from Pipeline x where x.pipelineSystem.id=:parent and x.id>:cursor order by x.id")
+    java.util.List<Long> placementIds(long parent, long cursor, org.springframework.data.domain.Pageable page);
 }

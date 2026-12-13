@@ -40,4 +40,11 @@ public interface EquipmentInstallationRepository extends Repository<EquipmentIns
             """)
     List<EquipmentInstallation> findCurrentFacilityInstallations(long id, Set<Long> owners, LocalDate date,
             long afterId, Pageable page);
+
+    EquipmentInstallation save(EquipmentInstallation row);
+    java.util.Optional<EquipmentInstallation> findByIdAndEquipmentId(long id, long equipment);
+    java.util.List<EquipmentInstallation> findByEquipmentIdAndIdGreaterThanOrderById(long equipment, long after, org.springframework.data.domain.Pageable page);
+    java.util.List<EquipmentInstallation> findByEquipmentIdOrderByInstallationDate(long equipment);
+    java.util.List<EquipmentInstallation> findByFacilityIdAndIdGreaterThanOrderById(long facility, long after, org.springframework.data.domain.Pageable page);
+    java.util.List<EquipmentInstallation> findByPipelineSegmentIdInAndIdGreaterThanOrderById(java.util.Collection<Long> segments, long after, org.springframework.data.domain.Pageable page);
 }

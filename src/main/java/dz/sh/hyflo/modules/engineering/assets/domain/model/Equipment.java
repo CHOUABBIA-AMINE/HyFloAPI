@@ -49,27 +49,27 @@ public class Equipment {
 
     @Size(max = 160)
     @NotBlank
-    @Column(name = "F_02", nullable = false, updatable = false, length = 160)
+    @Column(name = "F_02", nullable = false, updatable = true, length = 160)
     private String name;
 
     @Size(max = 160)
-    @Column(name = "F_03", nullable = true, updatable = false, length = 160)
+    @Column(name = "F_03", nullable = true, updatable = true, length = 160)
     private String serialNumber;
 
     @Size(max = 160)
-    @Column(name = "F_04", nullable = true, updatable = false, length = 160)
+    @Column(name = "F_04", nullable = true, updatable = true, length = 160)
     private String batchNumber;
 
-    @Column(name = "F_05", nullable = true, updatable = false)
+    @Column(name = "F_05", nullable = true, updatable = true)
     private LocalDate manufacturingDate;
 
-    @Column(name = "F_06", nullable = true, updatable = false)
+    @Column(name = "F_06", nullable = true, updatable = true)
     private LocalDate decommissioningDate;
 
-    @Column(name = "F_07", nullable = true, updatable = false)
+    @Column(name = "F_07", nullable = true, updatable = true)
     private LocalDate retirementDate;
 
-    @Column(name = "F_08", nullable = false, updatable = false)
+    @Column(name = "F_08", nullable = false, updatable = true)
     private Long ownerOrganizationUnitId;
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
@@ -77,8 +77,12 @@ public class Equipment {
     private EquipmentModel equipmentModel;
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
-    @JoinColumn(name = "F_10", referencedColumnName = "F_00", nullable = false, updatable = false, foreignKey = @ForeignKey(name = "T_30_02_05_FK_02"))
+    @JoinColumn(name = "F_10", referencedColumnName = "F_00", nullable = false, updatable = true, foreignKey = @ForeignKey(name = "T_30_02_05_FK_02"))
     private AssetStatus assetStatus;
+
+    @jakarta.persistence.Version
+    @Column(name = "A_01", nullable = false)
+    private long version;
 
     public Equipment(String code, String name, String serialNumber, String batchNumber, LocalDate manufacturingDate, LocalDate decommissioningDate, LocalDate retirementDate, Long ownerOrganizationUnitId, EquipmentModel equipmentModel, AssetStatus assetStatus) {
         if (code != null) {
@@ -139,5 +143,31 @@ public class Equipment {
 
     public EquipmentType getEquipmentType() {
         return equipmentModel.getEquipmentType();
+    }
+
+    public void correctProfile(String name, String serial, String batch, LocalDate manufactured) {
+        new Equipment(code, name, serial, batch, manufactured, decommissioningDate, retirementDate,
+                ownerOrganizationUnitId, equipmentModel, assetStatus);
+        this.name = name;
+        serialNumber = serial;
+        batchNumber = batch;
+        manufacturingDate = manufactured;
+    }
+
+    public void correctOwner(long unit) {
+        if (unit <= 0) throw new IllegalArgumentException();
+        ownerOrganizationUnitId = unit;
+    }
+
+    public void recordLifecycle(LocalDate decommission, LocalDate retirement) {
+        new Equipment(code, name, serialNumber, batchNumber, manufacturingDate, decommission, retirement,
+                ownerOrganizationUnitId, equipmentModel, assetStatus);
+        decommissioningDate = decommission;
+        retirementDate = retirement;
+    }
+
+    public void changeStatus(AssetStatus next) {
+        if (next == null || !next.isActive()) throw new IllegalArgumentException();
+        assetStatus = next;
     }
 }

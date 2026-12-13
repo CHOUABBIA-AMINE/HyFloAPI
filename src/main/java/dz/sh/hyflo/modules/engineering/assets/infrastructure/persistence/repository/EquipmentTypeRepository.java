@@ -23,4 +23,10 @@ import dz.sh.hyflo.modules.engineering.assets.domain.model.EquipmentType;
 import org.springframework.data.repository.Repository;
 
 public interface EquipmentTypeRepository extends Repository<EquipmentType, Long> {
+
+    java.util.Optional<EquipmentType> findById(Long id);
+    @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+    @org.springframework.data.jpa.repository.Query("select t from EquipmentType t where t.id = :id")
+    java.util.Optional<EquipmentType> lockForEquipment(long id);
+    java.util.List<EquipmentType> findByActiveTrueAndIdGreaterThanOrderById(long after, org.springframework.data.domain.Pageable page);
 }

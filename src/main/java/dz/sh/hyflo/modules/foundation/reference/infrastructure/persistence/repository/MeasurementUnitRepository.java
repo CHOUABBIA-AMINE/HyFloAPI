@@ -25,4 +25,9 @@ import java.util.Optional;
 
 public interface MeasurementUnitRepository extends Repository<MeasurementUnit, Long> {
     Optional<MeasurementUnit> findById(Long id);
+
+    @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+    @org.springframework.data.jpa.repository.Query("select t from MeasurementUnit t where t.id = :id")
+    java.util.Optional<MeasurementUnit> lockForEquipment(long id);
+    java.util.List<MeasurementUnit> findByMeasurementDomainIdAndActiveTrueAndIdGreaterThanOrderById(long domain, long after, org.springframework.data.domain.Pageable page);
 }

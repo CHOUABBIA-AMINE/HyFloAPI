@@ -30,4 +30,8 @@ public interface AssetStatusRepository extends Repository<AssetStatus, Long> {
     @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
     @org.springframework.data.jpa.repository.Query("select t from AssetStatus t where t.id = :id")
     java.util.Optional<AssetStatus> lockForFacility(long id);
+
+    @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+    @org.springframework.data.jpa.repository.Query("select t from AssetStatus t where t.id = :id")
+    java.util.Optional<AssetStatus> lockForEquipment(long id);
 }

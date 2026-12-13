@@ -23,4 +23,6 @@ import dz.sh.hyflo.modules.engineering.assets.domain.model.AssetLifecycleEvent;
 import org.springframework.data.repository.Repository;
 
 public interface AssetLifecycleEventRepository extends Repository<AssetLifecycleEvent, Long> {
+
+    AssetLifecycleEvent save(AssetLifecycleEvent row);
 }

@@ -32,6 +32,8 @@ import dz.sh.hyflo.modules.engineering.assets.application.service.FacilityTopolo
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.LockModeType;
 import java.math.BigDecimal;
+import dz.sh.hyflo.modules.engineering.assets.application.service.EquipmentPlacementDependencyService;
+import dz.sh.hyflo.modules.engineering.assets.application.service.EquipmentPlacementDependencyService.Bounds;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.util.*;
@@ -69,6 +71,7 @@ public class TopologyManagementService {
     private final TopologyRevisionRepository revisions;
     private final FacilityTopologyReferenceService facilities;
     private final ProductService products;
+    private final EquipmentPlacementDependencyService dependencies;
     private final EntityManager persistence;
 
     public record Scope(CurrentIdentity user, long company) {}
@@ -919,6 +922,7 @@ public class TopologyManagementService {
         var before = snapshot(row);
         if (pipelines.existsByPipelineSystemIdAndOwnerOrganizationUnitIdNotIn(systemId, ctx.owners())) throw denied();
         requireUnit(ctx, data.ownerOrganizationUnitId());
+        checkSystem(ctx, row, data.ownerOrganizationUnitId(), row.getRetirementDate());
         recheck(ctx);
         row.correctOwnership(data.ownerOrganizationUnitId());
         return finish(ctx, root, revision, "system.ownership", "PipelineSystem", row.getId(),
@@ -943,6 +947,7 @@ public class TopologyManagementService {
         var row = root;
         var before = snapshot(row);
         if (pipelines.existsByPipelineSystemIdAndOwnerOrganizationUnitIdNotIn(systemId, ctx.owners())) throw denied();
+        checkSystem(ctx, row, row.getOwnerOrganizationUnitId(), data.retirementDate());
         recheck(ctx);
         row.recordLifecycle(data.commissioningDate(), data.retirementDate());
         return finish(ctx, root, revision, "system.lifecycle", "PipelineSystem", row.getId(),
@@ -1033,6 +1038,9 @@ public class TopologyManagementService {
         var row = line;
         var before = snapshot(row);
         requireUnit(ctx, data.ownerOrganizationUnitId());
+        checkLine(ctx, pipelineId, data.ownerOrganizationUnitId(),
+                new Bounds(row.getInstallationDate(), row.getDecommissioningDate(), row.getRetirementDate()),
+                new Bounds(row.getInstallationDate(), row.getDecommissioningDate(), row.getRetirementDate()));
         recheck(ctx);
         row.correctOwnership(data.ownerOrganizationUnitId());
         return finish(ctx, root, revision, "pipeline.ownership", "Pipeline", row.getId(),
@@ -1058,6 +1066,9 @@ public class TopologyManagementService {
         var line = pipeline(ctx, systemId, pipelineId, true);
         var row = line;
         var before = snapshot(row);
+        checkLine(ctx, pipelineId, row.getOwnerOrganizationUnitId(),
+                new Bounds(row.getInstallationDate(), row.getDecommissioningDate(), row.getRetirementDate()),
+                new Bounds(data.installationDate(), data.decommissioningDate(), data.retirementDate()));
         recheck(ctx);
         row.recordLifecycle(data.installationDate(), data.commissioningDate(), data.decommissioningDate(), data.retirementDate());
         return finish(ctx, root, revision, "pipeline.lifecycle", "Pipeline", row.getId(),
@@ -1135,6 +1146,10 @@ public class TopologyManagementService {
         endpoints(ctx, Objects.equals(row.getDepartureFacilityId(), data.departureFacilityId()) ? null : data.departureFacilityId(),
                 Objects.equals(row.getArrivalFacilityId(), data.arrivalFacilityId()) ? null : data.arrivalFacilityId(), true);
         if (connections.incompatible(systemId, segmentId, data.departureFacilityId(), data.arrivalFacilityId())) throw conflict();
+        dependencies.check(ctx.owners(), row.getManagerOrganizationUnitId(), null, List.of(segmentId),
+                new Bounds(row.getInstallationDate(), row.getDecommissioningDate(), row.getRetirementDate()),
+                new Bounds(row.getInstallationDate(), row.getDecommissioningDate(), row.getRetirementDate()),
+                true, data.departureFacilityId(), data.arrivalFacilityId(), ctx.day());
         recheck(ctx);
         row.changeEndpoints(data.departureFacilityId(), data.arrivalFacilityId());
         return finish(ctx, root, revision, "segment.endpoints", "PipelineSegment", row.getId(),
@@ -1149,6 +1164,10 @@ public class TopologyManagementService {
         var row = section;
         var before = snapshot(row);
         requireUnit(ctx, data.managerOrganizationUnitId());
+        dependencies.check(ctx.owners(), data.managerOrganizationUnitId(), null, List.of(segmentId),
+                new Bounds(row.getInstallationDate(), row.getDecommissioningDate(), row.getRetirementDate()),
+                new Bounds(row.getInstallationDate(), row.getDecommissioningDate(), row.getRetirementDate()),
+                false, null, null, ctx.day());
         recheck(ctx);
         row.assignManager(data.managerOrganizationUnitId());
         return finish(ctx, root, revision, "segment.manager", "PipelineSegment", row.getId(),
@@ -1176,6 +1195,10 @@ public class TopologyManagementService {
         var section = segment(ctx, pipelineId, segmentId, true);
         var row = section;
         var before = snapshot(row);
+        dependencies.check(ctx.owners(), row.getManagerOrganizationUnitId(), null, List.of(segmentId),
+                new Bounds(row.getInstallationDate(), row.getDecommissioningDate(), row.getRetirementDate()),
+                new Bounds(data.installationDate(), data.decommissioningDate(), data.retirementDate()),
+                false, null, null, ctx.day());
         recheck(ctx);
         row.recordLifecycle(data.installationDate(), data.commissioningDate(), data.decommissioningDate(), data.retirementDate());
         checkInterval(row, ctx.day());
@@ -1330,5 +1353,33 @@ public class TopologyManagementService {
         links.delete(row);
         return finish(ctx, root, revision, "systemfacility.unlink", "PipelineSystemFacility", row.getId(),
                 before, Map.of());
+    }
+
+    private void checkSystem(Context ctx, PipelineSystem row, Long owner, LocalDate retirement) {
+        long after = 0;
+        while (true) {
+            var ids = pipelines.placementIds(row.getId(), after, WINDOW);
+            for (long id : ids) {
+                pipeline(ctx, row.getId(), id, false);
+                checkLine(ctx, id, owner, new Bounds(null, null, row.getRetirementDate()), new Bounds(null, null, retirement));
+                after = id;
+            }
+            if (ids.size() < WINDOW.getPageSize()) return;
+        }
+    }
+
+    private void checkLine(Context ctx, long pipelineId, Long owner, Bounds old, Bounds next) {
+        long after = 0;
+        while (true) {
+            var ids = segments.placementIds(pipelineId, after, WINDOW);
+            if (ids.isEmpty()) return;
+            for (long id : ids) {
+                var manager = segment(ctx, pipelineId, id, false).getManagerOrganizationUnitId();
+                if (manager != null && !ctx.owners().contains(manager)) throw denied();
+            }
+            dependencies.check(ctx.owners(), owner, null, ids, old, next, false, null, null, ctx.day());
+            if (ids.size() < WINDOW.getPageSize()) return;
+            after = ids.getLast();
+        }
     }
 }

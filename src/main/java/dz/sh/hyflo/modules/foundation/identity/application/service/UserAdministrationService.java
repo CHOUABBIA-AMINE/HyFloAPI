@@ -21,6 +21,7 @@ package dz.sh.hyflo.modules.foundation.identity.application.service;
 
 import dz.sh.hyflo.modules.coordination.audit.application.service.OrganizationManagementAuditService;
 import dz.sh.hyflo.modules.coordination.audit.application.service.TopologyManagementAuditService;
+import dz.sh.hyflo.modules.coordination.audit.application.service.EquipmentManagementAuditService;
 import dz.sh.hyflo.modules.coordination.audit.application.service.FacilityManagementAuditService;
 import dz.sh.hyflo.modules.coordination.audit.application.service.AlarmReaderAppointmentAuditService;
 import java.nio.charset.StandardCharsets;
@@ -60,6 +61,7 @@ public class UserAdministrationService {
     private final AlarmReaderAppointmentAuditService alarmReaderAudit;
     private final OrganizationManagementAuditService organizationAudit;
     private final TopologyManagementAuditService topologyAudit;
+    private final EquipmentManagementAuditService equipmentAudit;
     private final FacilityManagementAuditService facilityAudit;
     private final PlatformRoleGrantRepository platformGrants;
     private final PlatformAuthorizationService platformAuthorization;
@@ -84,6 +86,7 @@ public class UserAdministrationService {
             OperatingScopeQueryService operatingScopes, RoleRepository roles, GroupRoleGrantRepository groupGrants,
             AlarmReaderAppointmentAuditService alarmReaderAudit, OrganizationManagementAuditService organizationAudit,
             TopologyManagementAuditService topologyAudit,
+            EquipmentManagementAuditService equipmentAudit,
             FacilityManagementAuditService facilityAudit) {
         this.authorization = authorization;
         this.operatingScopes = operatingScopes;
@@ -96,6 +99,7 @@ public class UserAdministrationService {
         this.alarmReaderAudit = alarmReaderAudit;
         this.organizationAudit = organizationAudit;
         this.topologyAudit = topologyAudit;
+        this.equipmentAudit = equipmentAudit;
         this.facilityAudit = facilityAudit;
         this.platformGrants = platformGrants;
         this.platformAuthorization = platformAuthorization;
@@ -768,6 +772,7 @@ public class UserAdministrationService {
         LoginSession session = sessions.findForUpdate(principal.sessionId()).orElseThrow(UserAdministrationService::unauthenticated);
         IdentityProvider provider = (CapabilityManifest.FACILITY_MANAGE.equals(requiredPermission)
                 || CapabilityManifest.TOPOLOGY_MANAGE.equals(requiredPermission)
+                || CapabilityManifest.EQUIPMENT_MANAGE.equals(requiredPermission)
                 ? providers.findByCodeExclusive(IdentityProvider.LOCAL_CODE)
                 : providers.findByCodeForWrite(IdentityProvider.LOCAL_CODE))
                 .filter(p -> IdentityProvider.LOCAL_CODE.equals(p.getCode()) && p.isEnabled())
@@ -845,6 +850,14 @@ public class UserAdministrationService {
         return new TopologyManagementAuthorizationService.Actor(actor.getId(), actor.getUsername());
     }
 
+    @Transactional(propagation = org.springframework.transaction.annotation.Propagation.MANDATORY)
+    EquipmentManagementAuthorizationService.Actor requireEquipmentManager(CurrentIdentity principal, long companyId) {
+        var actor = lockAuthority(principal, companyId, CapabilityManifest.EQUIPMENT_MANAGE);
+        if (!actor.getUserType().hasCode(UserType.HUMAN_CODE) || actor.getOwningOrganizationUnitId() != companyId)
+            throw denied();
+        return new EquipmentManagementAuthorizationService.Actor(actor.getId(), actor.getUsername());
+    }
+
     public record ManagerAppointment(Grant readGrant, Grant manageGrant) {}
 
     private User managementAppointer(CurrentIdentity principal, long companyId) {
@@ -858,17 +871,33 @@ public class UserAdministrationService {
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public ManagerAppointment initializeFacilityManager(CurrentIdentity principal, long companyId, long userId,
             long readRoleId, long manageRoleId, String reason, String correlation) {
-        return appointManager(principal, companyId, userId, readRoleId, manageRoleId, reason, correlation, false);
+        return appointManager(principal, companyId, userId, readRoleId, manageRoleId, reason, correlation, ManagerKind.FACILITY);
     }
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public ManagerAppointment initializeNetworkManager(CurrentIdentity principal, long companyId, long userId,
             long readRoleId, long manageRoleId, String reason, String correlation) {
-        return appointManager(principal, companyId, userId, readRoleId, manageRoleId, reason, correlation, true);
+        return appointManager(principal, companyId, userId, readRoleId, manageRoleId, reason, correlation, ManagerKind.NETWORK);
+    }
+
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    public ManagerAppointment initializeEquipmentManager(CurrentIdentity principal, long companyId, long userId,
+            long readRoleId, long manageRoleId, String reason, String correlation) {
+        return appointManager(principal, companyId, userId, readRoleId, manageRoleId, reason, correlation, ManagerKind.EQUIPMENT);
+    }
+
+    private enum ManagerKind {
+        FACILITY(CapabilityManifest.FACILITY_READ, CapabilityManifest.FACILITY_MANAGE),
+        NETWORK(CapabilityManifest.TOPOLOGY_READ, CapabilityManifest.TOPOLOGY_MANAGE),
+        EQUIPMENT(CapabilityManifest.EQUIPMENT_READ, CapabilityManifest.EQUIPMENT_MANAGE);
+
+        final String read;
+        final String manage;
+        ManagerKind(String read, String manage) { this.read = read; this.manage = manage; }
     }
 
     private ManagerAppointment appointManager(CurrentIdentity principal, long companyId, long userId,
-            long readRoleId, long manageRoleId, String reason, String correlation, boolean network) {
+            long readRoleId, long manageRoleId, String reason, String correlation, ManagerKind kind) {
         var actor = managementAppointer(principal, companyId);
         if (readRoleId <= 0 || manageRoleId <= 0 || userId <= 0 || reason == null || reason.isBlank()
                 || reason.length() > 255) throw new IllegalArgumentException();
@@ -877,8 +906,8 @@ public class UserAdministrationService {
         if (target.getOwningOrganizationUnitId() != companyId || !target.getUserType().hasCode(UserType.HUMAN_CODE)
                 || !SessionAuthenticationService.eligible(target) || !platformGrantService.hasSupportedCredential(userId))
             throw denied();
-        var required = java.util.Map.of(readRoleId, network ? CapabilityManifest.TOPOLOGY_READ : CapabilityManifest.FACILITY_READ,
-                manageRoleId, network ? CapabilityManifest.TOPOLOGY_MANAGE : CapabilityManifest.FACILITY_MANAGE);
+        var required = java.util.Map.of(readRoleId, kind.read,
+                manageRoleId, kind.manage);
         var selected = new java.util.TreeMap<Long, Role>();
         for (long id : new java.util.TreeSet<>(required.keySet())) {
             var role = roles.findForUpdate(id).orElseThrow(UserAdministrationService::denied);
@@ -894,7 +923,12 @@ public class UserAdministrationService {
         }
         var codes = Set.copyOf(required.values());
         Instant now = Instant.now();
-        if ((network ? topologyAudit.appointed(companyId) : facilityAudit.appointed(companyId)) || grants.countOutstandingPermissions(companyId, codes, now) != 0
+        boolean appointed = switch (kind) {
+            case FACILITY -> facilityAudit.appointed(companyId);
+            case NETWORK -> topologyAudit.appointed(companyId);
+            case EQUIPMENT -> equipmentAudit.appointed(companyId);
+        };
+        if (appointed || grants.countOutstandingPermissions(companyId, codes, now) != 0
                 || groupGrants.countOutstandingPermissions(companyId, codes, now) != 0) throw rejected();
         actor = managementAppointer(principal, companyId);
         now = Instant.now().truncatedTo(ChronoUnit.MICROS);
@@ -902,7 +936,10 @@ public class UserAdministrationService {
                 AuthorizationScope.global(companyId), reason, now, null, actor));
         var manage = grants.save(new UserRoleGrant(target, selected.get(manageRoleId),
                 AuthorizationScope.global(companyId), reason, now, null, actor));
-        if (network) {
+        if (kind == ManagerKind.EQUIPMENT) {
+            equipmentAudit.appoint(companyId, actor.getId(), actor.getUsername(), userId, readRoleId, manageRoleId,
+                    read.getId(), manage.getId(), reason, correlation);
+        } else if (kind == ManagerKind.NETWORK) {
             topologyAudit.appoint(companyId, actor.getId(), actor.getUsername(), userId, readRoleId, manageRoleId,
                 read.getId(), manage.getId(), reason, correlation);
         } else {

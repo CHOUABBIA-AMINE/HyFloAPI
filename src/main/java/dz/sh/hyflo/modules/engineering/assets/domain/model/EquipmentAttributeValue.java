@@ -58,7 +58,7 @@ public class EquipmentAttributeValue {
     @Column(name = "F_05", nullable = false, updatable = false)
     private Instant effectiveFrom;
 
-    @Column(name = "F_06", nullable = true, updatable = false)
+    @Column(name = "F_06", nullable = true, updatable = true)
     private Instant effectiveTo;
 
     @Column(name = "F_07", nullable = true, updatable = false)
@@ -115,5 +115,11 @@ public class EquipmentAttributeValue {
         this.measurementUnitId = measurementUnitId;
         this.equipment = equipment;
         this.equipmentAttributeDefinition = equipmentAttributeDefinition;
+    }
+
+    public void close(Instant end) {
+        if (effectiveTo != null || end == null || !end.isAfter(effectiveFrom) || end.getNano() % 1000 != 0)
+            throw new IllegalStateException("Invalid value boundary");
+        effectiveTo = end;
     }
 }

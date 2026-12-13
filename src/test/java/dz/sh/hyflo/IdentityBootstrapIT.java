@@ -125,7 +125,7 @@ class IdentityBootstrapIT {
             EXPECTED_PERMISSIONS.stream(),
             java.util.stream.Stream.of(
                     "organization.read", "organization.manage", "platform-position.read",
-                    "platform-position.manage", "platform-party.read", "platform-party.manage", "facility.read", "facility.manage", "topology.read", "topology.manage", "alarm.read",
+                    "platform-position.manage", "platform-party.read", "platform-party.manage", "facility.read", "facility.manage", "topology.read", "topology.manage", "equipment.read", "equipment.manage", "alarm.read",
                     "operating-scope.read", "overview-inventory.read", "network.read", "network.global-read",
                     "overview-inventory.global-read", "platform-role.read", "platform-role.create",
                     "platform-capability.reconcile", "platform-permission.read",
@@ -699,7 +699,8 @@ class IdentityBootstrapIT {
         assertSafe(initial, 200);
         String manifestId = JsonPath.read(initial.body(), "$.manifestId");
         String digest = JsonPath.read(initial.body(), "$.manifestDigest");
-        assertThat(manifestId).isEqualTo("hyflo-identity-capabilities-v18");
+        assertThat(manifestId).isEqualTo("hyflo-identity-capabilities-v19");
+        assertThat(EXPECTED_SUPPORTED_PERMISSIONS).hasSize(67);
         assertThat(jdbc.queryForList("""
                 SELECT p.F_01 FROM T_10_01_09 p LEFT JOIN T_10_01_14 link ON link.F_02 = p.F_00
                 WHERE (p.F_01 LIKE 'platform-facility-classification.%' OR p.F_01 LIKE 'platform-map-place.%')
@@ -871,11 +872,11 @@ class IdentityBootstrapIT {
     }
 
     private void assertNewCompanyDefinitionsUnassigned() {
-        assertThat(jdbc.queryForList("SELECT F_01 FROM T_10_01_09 WHERE F_01 IN ('alarm.read','facility.manage','facility.read','network.global-read','organization.manage','organization.read','overview-inventory.global-read','platform-party.manage','platform-party.read','platform-position.manage','platform-position.read','topology.manage','topology.read') ORDER BY F_01", String.class))
-                .containsExactly("alarm.read", "facility.manage", "facility.read", "network.global-read", "organization.manage", "organization.read",
+        assertThat(jdbc.queryForList("SELECT F_01 FROM T_10_01_09 WHERE F_01 IN ('alarm.read','equipment.manage','equipment.read','facility.manage','facility.read','network.global-read','organization.manage','organization.read','overview-inventory.global-read','platform-party.manage','platform-party.read','platform-position.manage','platform-position.read','topology.manage','topology.read') ORDER BY F_01", String.class))
+                .containsExactly("alarm.read", "equipment.manage", "equipment.read", "facility.manage", "facility.read", "network.global-read", "organization.manage", "organization.read",
                         "overview-inventory.global-read", "platform-party.manage", "platform-party.read", "platform-position.manage", "platform-position.read", "topology.manage", "topology.read");
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM T_10_01_14 rp JOIN T_10_01_09 p ON p.F_00=rp.F_02 "
-                + "WHERE p.F_01 IN ('alarm.read','facility.manage','facility.read','network.global-read','organization.manage','organization.read','overview-inventory.global-read','platform-party.manage','platform-party.read','platform-position.manage','platform-position.read','topology.manage','topology.read')", Long.class)).isZero();
+                + "WHERE p.F_01 IN ('alarm.read','equipment.manage','equipment.read','facility.manage','facility.read','network.global-read','organization.manage','organization.read','overview-inventory.global-read','platform-party.manage','platform-party.read','platform-position.manage','platform-position.read','topology.manage','topology.read')", Long.class)).isZero();
     }
 
     private long permissionId(String code) {

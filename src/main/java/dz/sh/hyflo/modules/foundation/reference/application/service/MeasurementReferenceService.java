@@ -61,4 +61,25 @@ public class MeasurementReferenceService {
     private static void requireId(Long id) {
         if (id == null || id <= 0) throw new IllegalArgumentException("Positive reference identity required");
     }
+
+    public record EquipmentUnit(long id, long domain, String code, String ar, String fr, String en,
+            String symbol, boolean active) {}
+
+    private EquipmentUnit project(dz.sh.hyflo.modules.foundation.reference.domain.model.MeasurementUnit unit) {
+        return new EquipmentUnit(unit.getId(), unit.getMeasurementDomain().getId(), unit.getCode(),
+                unit.getNameAr(), unit.getNameFr(), unit.getNameEn(), unit.getSymbol(), unit.isActive());
+    }
+
+    public java.util.List<EquipmentUnit> equipmentUnits(long domain, long after) {
+        return units.findByMeasurementDomainIdAndActiveTrueAndIdGreaterThanOrderById(domain, after,
+                org.springframework.data.domain.PageRequest.of(0, 101)).stream().map(this::project).toList();
+    }
+
+    public EquipmentUnit equipmentUnit(long id, Long selectionDomain) {
+        if (selectionDomain == null) return units.findById(id).map(this::project).orElse(null);
+        var unit = units.lockForEquipment(id).map(this::project)
+                .orElseThrow(() -> new org.springframework.security.access.AccessDeniedException("Access denied"));
+        if (!unit.active() || unit.domain() != selectionDomain) throw new IllegalStateException("Ineligible unit");
+        return unit;
+    }
 }

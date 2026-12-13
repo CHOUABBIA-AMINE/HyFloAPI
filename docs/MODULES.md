@@ -273,3 +273,11 @@ These contracts grant no general access to another module's repositories. Physic
 Topology owns system, pipeline, segment, coordinate, node, connection, supplier and system–facility changes. Identity checks independent company GLOBAL topology.read and topology.manage through TopologyManagementAuthorizationService. Manifest v18 supports 65 definitions with unchanged defaults. The first network manager receives two exact roles in one audited appointment.
 
 After authorization, Topology consumes OrganizationUnitScopeService for owner and manager paths, FacilityTopologyReferenceService for scoped facility labels and current eligibility, ProductService for system products and PartyFacilityReferenceService for supplier identity. These scalar contracts grant no access to private profiles or other modules' repositories. TopologyManagementAuditService records changes and Identity appointment evidence in the caller transaction. Network consultation, publication and equipment remain separate.
+
+### P1-06.08 equipment management
+
+Manifest v19 provides 67 capabilities. Identity keeps equipment.read and equipment.manage independent, GLOBAL and initially unassigned. EquipmentManagementAuthorizationService verifies same-company HUMAN access. An authorized appointer can initialize one named LOCAL equipment manager with two exact roles in a single transaction. EquipmentManagementAuditService owns the permanent marker and records changes for Assets in the caller transaction.
+
+EquipmentManagementService calls OrganizationUnitScopeService, PartyFacilityReferenceService, MeasurementReferenceService and the Topology-owned EquipmentPlacementReferenceService. The latter uses only Organization scope and its own system, pipeline, segment and revision repositories. It returns scalar placement ancestry and locks the selected system without advancing its version.
+
+FacilityManagementService and TopologyManagementService call the Assets-owned EquipmentPlacementDependencyService before relevant host changes. That service depends only on EquipmentInstallationRepository. Neither narrow service calls back into a management service. All three writer families use the existing exclusive LOCAL provider gate before aggregate selection. This preserves ordering across owners without adding a lock table or introducing a constructor cycle.

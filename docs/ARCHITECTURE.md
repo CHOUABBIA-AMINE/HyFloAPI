@@ -721,3 +721,11 @@ The 16 company-scoped operations under /v1/facilities use decimal string IDs, ve
 ### P1-06.07 network management
 
 PipelineSystem retains F_00 through F_10 and adds non-null BIGINT A_01, initially zero. One system version covers the root and every nested command. The authorized writer locks the system and rejects stale versions or any recorded topology revision, including drafts. Current operational reads retain their existing admission rules. A published revision is never rewritten. Coordinates retain stable sequence, WGS84 degrees and nullable recorded elevation in metres and absolute chainage in kilometres. Segment intervals permit gaps and touching boundaries. No inference from geometry or recalculation of recorded length occurs.
+
+### P1-06.08 equipment management
+
+Assets owns the physical Equipment root. T_30_02_05 retains F_00 through F_10 and adds the non-null BIGINT version A_01, initially zero. Code and model are permanent. Each accepted change advances the root version once, including a child-only write. A stale version or a no-op conflicts. The same transaction records masked audit evidence and, for an actual status change, a STATUS_CHANGED event. Serial, batch and text values stay in the owner records. Management reads use repeatable-read snapshots. The existing direct Facility composition and map rules remain in force.
+
+Installation dates form half-open calendar intervals. A removal permits another placement on that date. A dual placement needs a verified segment endpoint. A retained topology revision freezes the graph while allowing an independent Assets placement against it. A host correction checks dependent placements before commit and never rewrites their history. An authorized removal can close legacy history without reconstructing past endpoints.
+
+Attribute values use half-open UTC intervals at microsecond precision. A successor closes an open predecessor at the new start. Required active definitions must continuously cover commissioning from UTC midnight until removal. Numeric values retain the selected domain-compatible unit and decimal precision. No conversion or interpolation is implied. API IDs, versions and engineering decimals travel as strings. The Identity appointment keeps numeric role IDs.

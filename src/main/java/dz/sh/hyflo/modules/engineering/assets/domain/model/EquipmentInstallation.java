@@ -45,10 +45,10 @@ public class EquipmentInstallation {
     @Column(name = "F_01", nullable = false, updatable = false)
     private LocalDate installationDate;
 
-    @Column(name = "F_02", nullable = true, updatable = false)
+    @Column(name = "F_02", nullable = true, updatable = true)
     private LocalDate commissioningDate;
 
-    @Column(name = "F_03", nullable = true, updatable = false)
+    @Column(name = "F_03", nullable = true, updatable = true)
     private LocalDate removalDate;
 
     @Column(name = "F_04", nullable = true, updatable = false)
@@ -104,5 +104,19 @@ public class EquipmentInstallation {
         this.evidenceFileId = evidenceFileId;
         this.equipment = equipment;
         this.facility = facility;
+    }
+
+    public void commission(LocalDate date, LocalDate today) {
+        if (commissioningDate != null || date == null || date.isBefore(installationDate)
+                || removalDate != null && (!today.isBefore(removalDate) || !date.isBefore(removalDate)))
+            throw new IllegalStateException("Invalid commissioning interval");
+        commissioningDate = date;
+    }
+
+    public void remove(LocalDate date) {
+        if (removalDate != null || date == null || !date.isAfter(installationDate)
+                || commissioningDate != null && !date.isAfter(commissioningDate))
+            throw new IllegalStateException("Invalid removal boundary");
+        removalDate = date;
     }
 }

@@ -25,8 +25,10 @@ import java.util.function.Function;
 import dz.sh.hyflo.modules.foundation.identity.api.mapper.UserAccountMapper;
 import dz.sh.hyflo.modules.foundation.identity.api.request.InitializeFacilityManagerRequest;
 import dz.sh.hyflo.modules.foundation.identity.api.request.InitializeNetworkManagerRequest;
+import dz.sh.hyflo.modules.foundation.identity.api.request.InitializeEquipmentManagerRequest;
 import dz.sh.hyflo.modules.foundation.identity.api.response.FacilityManagerAppointmentResponse;
 import dz.sh.hyflo.modules.foundation.identity.api.response.NetworkManagerAppointmentResponse;
+import dz.sh.hyflo.modules.foundation.identity.api.response.EquipmentManagerAppointmentResponse;
 import dz.sh.hyflo.modules.foundation.identity.api.request.CreateUserRequest;
 import dz.sh.hyflo.modules.foundation.identity.api.request.LinkEmployeeRequest;
 import dz.sh.hyflo.modules.foundation.identity.api.response.UserEmployeeAssociationResponse;
@@ -427,6 +429,18 @@ public class UserAdministrationController {
             var result = accounts.initializeNetworkManager(principal, positive(company), positive(userId),
                     request.readRoleId(), request.manageRoleId(), request.reason().strip(), correlation);
             return new NetworkManagerAppointmentResponse(grantResponse(result.readGrant()), grantResponse(result.manageGrant()));
+        }, false);
+    }
+
+    @ApiResponse(responseCode = "201", content = @Content(schema = @Schema(implementation = EquipmentManagerAppointmentResponse.class)))
+    @PostMapping(path = "/{userId}/role-grants/equipment-manager-initialize", consumes = MediaType.APPLICATION_JSON_VALUE)
+    public ResponseEntity<?> initializeEquipmentManager(@AuthenticationPrincipal CurrentIdentity principal,
+            @RequestParam("companyId") String company, @PathVariable("userId") String userId,
+            @Valid @RequestBody InitializeEquipmentManagerRequest request) {
+        return execute(HttpStatus.CREATED, correlation -> {
+            var result = accounts.initializeEquipmentManager(principal, positive(company), positive(userId),
+                    request.readRoleId(), request.manageRoleId(), request.reason().strip(), correlation);
+            return new EquipmentManagerAppointmentResponse(grantResponse(result.readGrant()), grantResponse(result.manageGrant()));
         }, false);
     }
 }

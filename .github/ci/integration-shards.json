@@ -119,7 +119,9 @@
       "managesAuthorizedCoreFacilitiesAndRecordedMapReadback",
       "serializesFacilityAppointmentsHierarchyAndRollsBackFailedChanges",
       "managesAuthorizedCoreNetworkAndRecordedGeometryReadback",
-      "serializesNetworkAppointmentsRevisionGuardsAndRollsBackFailedChanges"
+      "serializesNetworkAppointmentsRevisionGuardsAndRollsBackFailedChanges",
+      "managesAuthorizedCoreEquipmentAndRecordedCompositionReadback",
+      "serializesEquipmentAppointmentsPlacementsAndRollsBackFailedChanges"
     ],
     "IdentityBootstrapIT": [
       "initializesExactlyOnceWithCompanyScopeAndAtomicRollback",

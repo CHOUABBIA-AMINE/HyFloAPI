@@ -76,6 +76,9 @@ import dz.sh.hyflo.modules.foundation.reference.domain.model.State;
 import dz.sh.hyflo.modules.foundation.reference.domain.model.Product;
 import dz.sh.hyflo.modules.engineering.assets.domain.model.AssetStatus;
 import dz.sh.hyflo.modules.engineering.assets.domain.model.Equipment;
+import dz.sh.hyflo.modules.engineering.assets.domain.model.EquipmentAttributeDefinition;
+import dz.sh.hyflo.modules.foundation.reference.domain.model.MeasurementDomain;
+import dz.sh.hyflo.modules.foundation.reference.domain.model.MeasurementUnit;
 import dz.sh.hyflo.modules.engineering.assets.domain.model.EquipmentInstallation;
 import dz.sh.hyflo.modules.engineering.assets.domain.model.EquipmentModel;
 import dz.sh.hyflo.modules.engineering.assets.domain.model.EquipmentType;
@@ -5719,4 +5722,356 @@ class IdentityAuthorizationIT {
     private record Companies(long first, long second, long third, long division, long inactive,
             long expired, long future, long retired) {}
     private record GrantFixture(long otherCatalogGrant, long readRole, long adminRole, long catalogPermission) {}
+
+    private static final String EQUIPMENT = "/v1/equipment";
+
+    private long equipmentRole(String token, String code, String... verbs) throws Exception {
+        long role = responseId(post("/v1/platform/roles", networkBody(
+                "'code':'%s','displayName':'Synthetic role','platformRole':false", code), token), 201);
+        for (String verb : verbs) {
+            long id = jdbc.queryForObject("SELECT F_00 FROM T_10_01_09 WHERE F_01=?", Long.class, "equipment." + verb);
+            assertConfigured(post("/v1/platform/roles/" + role + "/permissions/" + id + "/associate",
+                    "{\"reason\":\"Synthetic role setup\"}", token), 204);
+        }
+        return role;
+    }
+
+    private static String appointEquipment(long user, String company) {
+        return alarmGrants(user) + "/equipment-manager-initialize" + company;
+    }
+
+
+    private record EquipmentData(long model, long type, long manufacturer, long status, long next, long owner,
+            long numeric, long text, long flag, long date, long retired, long wrong, long unit, long incompatible,
+            long pipe, long segment) {}
+
+    private EquipmentData equipmentData(Companies companies, NetworkFixture network, long system) {
+        var data = partyData();
+        return new TransactionTemplate(transactions).execute(tx -> {
+            var company = entityManager.find(OrganizationUnit.class, companies.first());
+            var owner = new OrganizationUnit("EQ_OWNER", null, null, "Eligible division",
+                    entityManager.find(OrganizationUnit.class, companies.division()).getOrganizationUnitType(),
+                    company, LocalDate.now(ZoneOffset.UTC).minusDays(5), null, company.getOrganizationUnitStatus());
+            var party = new Party("EQ_MAKER", "Synthetic manufacturer", null, null, null, null, null,
+                    entityManager.find(PartyType.class, data.type()), entityManager.find(PartyStatus.class, data.status()));
+            var type = new EquipmentType("EQ_TYPE", null, null, "Pump", true);
+            var other = new EquipmentType("EQ_OTHER", null, null, "Motor", true);
+            var pressure = new MeasurementDomain("EQ_PRESSURE", null, null, "Pressure");
+            var length = new MeasurementDomain("EQ_LENGTH", null, null, "Length");
+            var next = new AssetStatus("EQ_NEXT", null, null, "Checked", true);
+            var pipeType = new PipelineType("EQ_LINE", null, null, "Line", true);
+            var status = new OperationalStatus("EQ_STATUS", null, null, "Current", true);
+            for (var row : List.of(owner, party, type, other, pressure, length, next, pipeType, status)) entityManager.persist(row);
+            var model = new EquipmentModel("EQ_MODEL", "Test pump", "SYN-01", null, party.getId(), type);
+            var unit = new MeasurementUnit("EQ_BAR", null, null, "Bar", "bar", pressure);
+            var incompatible = new MeasurementUnit("EQ_METRE", null, null, "Metre", "m", length);
+            var numeric = new EquipmentAttributeDefinition("EQ_NUM", null, null, "Pressure", "NUMERIC", true, true, pressure.getId(), type);
+            var text = new EquipmentAttributeDefinition("EQ_TEXT", null, null, "Text", "TEXT", false, true, null, type);
+            var flag = new EquipmentAttributeDefinition("EQ_FLAG", null, null, "Flag", "BOOLEAN", false, true, null, type);
+            var date = new EquipmentAttributeDefinition("EQ_DATE", null, null, "Date", "DATE", false, true, null, type);
+            var retired = new EquipmentAttributeDefinition("EQ_RETIRED", null, null, "Old", "TEXT", false, false, null, type);
+            var wrong = new EquipmentAttributeDefinition("EQ_WRONG", null, null, "Other", "TEXT", false, true, null, other);
+            for (var row : List.of(model, unit, incompatible, numeric, text, flag, date, retired, wrong)) entityManager.persist(row);
+            var station = entityManager.find(Facility.class, network.station());
+            var line = inventoryPipeline("EQ_PIPE", entityManager.find(PipelineSystem.class, system), pipeType, status,
+                    companies.first(), station, entityManager.find(Facility.class, network.siblingFacility()), null, null);
+            var segment = routeSegment("EQ_SEG", line, 0, 10, null, null);
+            segment.changeEndpoints(network.station(), network.siblingFacility());
+            return new EquipmentData(model.getId(), type.getId(), party.getId(), station.getAssetStatus().getId(),
+                    next.getId(), owner.getId(), numeric.getId(), text.getId(), flag.getId(), date.getId(), retired.getId(),
+                    wrong.getId(), unit.getId(), incompatible.getId(), line.getId(), segment.getId());
+        });
+    }
+
+    private static String equipmentBody(EquipmentData data, long owner) {
+        return networkBody("'code':'EQ_MASTER','name':'Synthetic pump','ownerOrganizationUnitId':'%d',"
+                + "'equipmentModelId':'%d','assetStatusId':'%d'", owner, data.model(), data.status());
+    }
+
+    private static String pressureValue(EquipmentData data, long unit) {
+        return ("'equipmentAttributeDefinitionId':'%d','numericValue':'1234567890123.123456',"
+                + "'measurementUnitId':'%d','effectiveFrom':'2020-01-01T00:00:00.123456Z'").formatted(data.numeric(), unit);
+    }
+
+    private static String successor(int version, long unit) {
+        return change(version, "'numericValue':'4.25','textValue':null,'booleanValue':null,'dateValue':null,"
+                + "'measurementUnitId':'%d','effectiveFrom':'2023-01-01T00:00:00Z','effectiveTo':null", unit);
+    }
+
+    @Test
+    void managesAuthorizedCoreEquipmentAndRecordedCompositionReadback() throws Exception {
+        var setup = mapCuratorSetup();
+        long company = setup.companies().first();
+        String query = "?companyId=" + company;
+        String admin = setup.token();
+        long manager = createAccount(company, "fac-manager");
+        long reader = createAccount(company, "fac-reader");
+        long writer = createAccount(company, "fac-writer");
+        var network = createNetworkFixture(setup.companies(), setup.administrator(), reader, true);
+        String token = login("fac-manager");
+        String read = login("fac-reader");
+        String write = login("fac-writer");
+        assertProblem(get(EQUIPMENT + query, null), 401, "AUTHENTICATION_REQUIRED");
+        assertProblem(get(EQUIPMENT + query, token), 403, "ACCESS_DENIED");
+        long view = equipmentRole(admin, "EQ_VIEW", "read");
+        long edit = equipmentRole(admin, "EQ_EDIT", "manage");
+        String pair = networkBody("'readRoleId':%d,'manageRoleId':%d", view, edit);
+        assertConfigured(post(appointEquipment(manager, query), networkBody("'readRoleId':'%d','manageRoleId':%d", view, edit), admin), 400);
+        assertConfigured(post(appointEquipment(manager, query), pair, admin), 201);
+        long identity = jdbc.queryForObject("SELECT F_00 FROM T_10_01_04 WHERE F_01='IDENTITY_ADMIN'", Long.class);
+        Instant end = Instant.now().truncatedTo(java.time.temporal.ChronoUnit.SECONDS).plusSeconds(1800);
+        long temporary = responseId(post(alarmGrants(manager) + query, grantBody(identity, end), admin), 201);
+        long grant = responseId(post(alarmGrants(reader) + query, grantBody(view, end.minusSeconds(60)), token), 201);
+        assertConfigured(post(alarmGrants(writer) + query, grantBody(edit, end.minusSeconds(60)), token), 201);
+        assertConfigured(post(alarmGrants(manager) + "/" + temporary + "/revoke" + query, "", admin), 204);
+        assertProblem(get(EQUIPMENT + query, write), 403, "ACCESS_DENIED");
+        var d = equipmentData(setup.companies(), network, network.selected());
+        String lookups = EQUIPMENT + "/lookups/";
+        var model = get(lookups + "models" + query + "&equipmentTypeId=" + d.type() + "&search=eq_", read);
+        assertConfigured(model, 200);
+        assertThat(JsonPath.<String>read(model.body(), "$.items[0].manufacturerPartyId")).isEqualTo(String.valueOf(d.manufacturer()));
+        assertThat(get(lookups + "units" + query + "&equipmentAttributeDefinitionId=" + d.numeric(), read).body())
+                .contains("EQ_BAR").doesNotContain("EQ_METRE");
+        assertConfigured(get(lookups + "models" + query, token), 400);
+        assertConfigured(get(lookups + "pipelines" + query + "&systemId=" + network.foreign(), token), 403);
+        var create = equipmentBody(d, company);
+        assertConfigured(post(EQUIPMENT + query, create, read), 403);
+        assertConfigured(post(EQUIPMENT + query, equipmentBody(d, setup.companies().second()), token), 403);
+        var id = acknowledged(post(EQUIPMENT + query, create, write), 201, 0);
+        String row = EQUIPMENT + "/" + id;
+        assertConfigured(get(row + "?companyId=" + setup.companies().second(), read), 403);
+        assertConfigured(get(EQUIPMENT + "/999999999" + query, read), 403);
+        assertConfigured(get(EQUIPMENT + query + "&afterId=01", read), 400);
+        assertConfigured(post(EQUIPMENT + query, create, token), 409);
+        var profile = "'name':'Verified pump','serialNumber':'Private serial','batchNumber':'Private batch','manufacturingDate':'2020-01-01'";
+        assertConfigured(putOrganization(row + "/profile" + query, change(0, profile + ",'code':'NEW'"), token), 400);
+        assertConfigured(putOrganization(row + "/profile" + query, change(0, profile + ",'equipmentModelId':'99'"), token), 400);
+        acknowledged(putOrganization(row + "/profile" + query, change(0, profile), token), 200, 1);
+        acknowledged(putOrganization(row + "/ownership" + query, change(1, "'ownerOrganizationUnitId':'%d'", d.owner()), token), 200, 2);
+        acknowledged(putOrganization(row + "/status" + query, change(2, "'assetStatusId':'%d'", d.next()), token), 200, 3);
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM T_30_02_10 WHERE F_01='STATUS_CHANGED' AND F_05=?", Long.class, id)).isOne();
+        String history = row + "/installations";
+        var place = "'installationDate':'2021-01-01','facilityId':'%d'";
+        assertConfigured(post(history + query, change(3, place, network.foreignFacility()), token), 403);
+        String install = acknowledged(post(history + query, change(3, place, network.station()), token), 201, 4);
+        String composition = "/v1/workspace/network/assets/facility:" + network.station() + "/composition";
+        assertThat(get(composition, admin).body()).contains("EQ_MASTER");
+        String commission = history + "/" + install + "/commission" + query;
+        assertConfigured(putOrganization(commission, change(4, "'commissioningDate':'2022-01-01'"), token), 409);
+        String attrs = row + "/attributes";
+        String text = "'equipmentAttributeDefinitionId':'%d','textValue':'Private text','effectiveFrom':'2021-01-01T00:00:00Z'";
+        assertConfigured(post(attrs + query, change(4, text, d.wrong()), token), 403);
+        assertConfigured(post(attrs + query, change(4, text, d.retired()), token), 409);
+        assertConfigured(post(attrs + query, change(4, text, d.numeric()), token), 400);
+        assertConfigured(post(attrs + query, change(4, pressureValue(d, d.incompatible())), token), 409);
+        String pressure = pressureValue(d, d.unit());
+        for (var invalid : List.of(pressure.replace("1234567890123.123456", "1e3"), pressure.replace("123456Z", "1234567Z"),
+                pressure.replace("123456Z", "123456+00:00"), pressure.replace("'1234567890123.123456'", "3"),
+                pressure + ",'booleanValue':false")) assertConfigured(post(attrs + query, change(4, invalid), token), 400);
+        String number = acknowledged(post(attrs + query, change(4, pressure), token), 201, 5);
+        assertConfigured(post(attrs + query, change(5, pressure), token), 409);
+        acknowledged(post(attrs + query, change(5, text, d.text()), token), 201, 6);
+        var bool = text.replace("'textValue':'Private text'", "'booleanValue':false");
+        assertConfigured(post(attrs + query, change(6, bool.replace("false", "'false'"), d.flag()), token), 400);
+        acknowledged(post(attrs + query, change(6, bool, d.flag()), token), 201, 7);
+        var date = text.replace("'textValue':'Private text'", "'dateValue':'2020-05-01'");
+        acknowledged(post(attrs + query, change(7, date, d.date()), token), 201, 8);
+        assertThat(get(attrs + query, read).body()).contains("1234567890123.123456", "2020-01-01T00:00:00.123456Z",
+                "\"booleanValue\":false", "2020-05-01", "Private text");
+        acknowledged(putOrganization(commission, change(8, "'commissioningDate':'2022-01-01'"), token), 200, 9);
+        String successor = acknowledged(post(attrs + "/" + number + "/supersede" + query, successor(9, d.unit()), token), 201, 10);
+        assertThat(successor).isNotEqualTo(number);
+        var retained = get(attrs + query + "&equipmentAttributeDefinitionId=" + d.numeric(), read);
+        assertThat(JsonPath.<String>read(retained.body(), "$.items[0].effectiveTo")).isEqualTo("2023-01-01T00:00:00Z");
+        assertConfigured(putOrganization(attrs + "/" + successor + "/end" + query,
+                change(10, "'effectiveTo':'2024-01-01T00:00:00Z'"), token), 409);
+        assertConfigured(post(history + query, change(10, place, network.station()), token), 409);
+        acknowledged(putOrganization(history + "/" + install + "/remove" + query,
+                change(10, "'removalDate':'2024-01-01'"), token), 200, 11);
+        assertThat(get(composition, admin).body()).doesNotContain("EQ_MASTER");
+        String path = "'systemId':'%d','pipelineId':'%d','pipelineSegmentId':'%d'";
+        String dates = "'installationDate':'2024-01-01','removalDate':'2024-02-01',";
+        assertConfigured(post(history + query, change(11, dates + path, network.empty(), d.pipe(), d.segment()), token), 403);
+        assertConfigured(post(history + query, change(11, dates + path + ",'facilityId':'%d'", network.selected(),
+                d.pipe(), d.segment(), network.pageIds().getFirst()), token), 409);
+        acknowledged(post(history + query, change(11, dates + path, network.selected(), d.pipe(), d.segment()), token), 201, 12);
+        var historyPage = get(history + query, read);
+        assertThat(JsonPath.<Boolean>read(historyPage.body(), "$.items[1].revisionBlocked")).isTrue();
+        assertThat(JsonPath.<Object>read(historyPage.body(), "$.items[1].facilityId")).isNull();
+        acknowledged(post(history + query, change(12, "'installationDate':'2024-02-01','removalDate':'2024-03-01',"
+                + path + ",'facilityId':'%d'", network.selected(), d.pipe(), d.segment(), network.station()), token), 201, 13);
+        assertThat(jdbc.queryForObject("SELECT A_01 FROM T_30_01_06 WHERE F_00=?", Long.class, network.selected())).isZero();
+        acknowledged(putOrganization(row + "/lifecycle" + query,
+                change(13, "'decommissioningDate':'2025-01-01','retirementDate':'2025-02-01'"), token), 200, 14);
+        acknowledged(putOrganization(attrs + "/" + successor + "/end" + query,
+                change(14, "'effectiveTo':'2024-01-01T00:00:00Z'"), token), 200, 15);
+        assertThat(get(composition, admin).body()).doesNotContain("EQ_MASTER");
+        assertThat(get(row + query, read).body()).contains("EQ_MASTER", "Verified pump", "EQ_MODEL", "2025-02-01");
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM T_20_02_01 WHERE F_02 LIKE 'equipment.%'", Long.class)).isEqualTo(16);
+        assertThat(jdbc.queryForObject("""
+                SELECT COUNT(DISTINCT f.F_01) FROM T_20_02_02 f JOIN T_20_02_01 e ON e.F_00=f.F_05
+                WHERE e.F_02 LIKE 'equipment.%' AND f.F_01 IN ('serialNumber','batchNumber','textValue')
+                AND f.F_04=TRUE AND f.F_02 IS NULL AND f.F_03 IS NULL
+                """, Long.class)).isEqualTo(3);
+        var api = client.send(HttpRequest.newBuilder(uri("/api-docs")).timeout(Duration.ofSeconds(60))
+                .header("Authorization", "Bearer " + token).GET().build(), HttpResponse.BodyHandlers.ofString());
+        assertThat(api.statusCode()).isEqualTo(200);
+        assertThat(JsonPath.<Map<String, Object>>read(api.body(), "$.components.schemas.EquipmentCommandResult.properties"))
+                .containsOnlyKeys("equipmentId", "version", "resourceId");
+        String base = EQUIPMENT + "/{equipmentId}";
+        String installation = base + "/installations/{installationId}";
+        String attribute = base + "/attributes/{valueId}";
+        for (var contract : Map.of(EQUIPMENT, List.of("post", "EquipmentCreate", "201", "EquipmentCommandResult"),
+                base + "/installations", List.of("post", "InstallationCreate", "201", "EquipmentCommandResult"),
+                installation + "/commission", List.of("put", "InstallationCommission", "200", "EquipmentCommandResult"),
+                installation + "/remove", List.of("put", "InstallationRemove", "200", "EquipmentCommandResult"),
+                base + "/attributes", List.of("post", "AttributeCreate", "201", "EquipmentCommandResult"),
+                attribute + "/supersede", List.of("post", "AttributeSupersede", "201", "EquipmentCommandResult"),
+                attribute + "/end", List.of("put", "AttributeEnd", "200", "EquipmentCommandResult"),
+                "/v1/identity/users/{userId}/role-grants/equipment-manager-initialize",
+                List.of("post", "InitializeEquipmentManagerRequest", "201", "EquipmentManagerAppointmentResponse")).entrySet()) {
+            var expected = contract.getValue();
+            String op = "$.paths['" + contract.getKey() + "']." + expected.getFirst();
+            assertThat(JsonPath.<String>read(api.body(), op + ".requestBody.content['application/json'].schema['$ref']"))
+                    .endsWith("/" + expected.get(1));
+            assertThat(JsonPath.<Map<String, Object>>read(api.body(), op + ".responses['" + expected.get(2) + "'].content"))
+                    .values().anySatisfy(schema -> assertThat(schema.toString()).contains("#/components/schemas/" + expected.getLast()));
+        }
+        assertThat(JsonPath.<Map<String, Object>>read(api.body(), "$.paths['/v1/equipment'].get.responses['200']"))
+                .asString().contains("EquipmentPage");
+        assertConfigured(post(alarmGrants(reader) + "/" + grant + "/revoke" + query, "", admin), 204);
+        assertProblem(get(row + query, read), 403, "ACCESS_DENIED");
+    }
+
+    @Test
+    void serializesEquipmentAppointmentsPlacementsAndRollsBackFailedChanges() throws Exception {
+        var setup = mapCuratorSetup();
+        long company = setup.companies().first();
+        String query = "?companyId=" + company;
+        String admin = setup.token();
+        long a = createAccount(company, "facility-a");
+        long b = createAccount(company, "facility-b");
+        long other = createAccount(setup.companies().second(), "facility-other");
+        long view = equipmentRole(admin, "EQ_READ", "read");
+        long edit = equipmentRole(admin, "EQ_MANAGE", "manage");
+        long mixed = equipmentRole(admin, "EQ_MIXED", "read", "manage");
+        String fields = "'readRoleId':%d,'manageRoleId':%d";
+        String pair = networkBody(fields, view, edit);
+        String first = appointEquipment(a, query);
+        String second = appointEquipment(b, query);
+        assertConfigured(post(first, networkBody(fields, view, view), admin), 409);
+        assertConfigured(post(first, networkBody(fields, mixed, edit), admin), 409);
+        assertProblem(post(appointEquipment(setup.administrator(), query), pair, admin), 403, "ACCESS_DENIED");
+        assertProblem(post(appointEquipment(other, query), pair, admin), 403, "ACCESS_DENIED");
+        long service = createAccount(company, "fac-machine");
+        jdbc.update("UPDATE T_10_01_08 SET F_08=(SELECT F_00 FROM T_10_01_07 WHERE F_01='SERVICE') WHERE F_00=?", service);
+        assertProblem(post(appointEquipment(service, query), pair, admin), 403, "ACCESS_DENIED");
+        String grants = "SELECT COUNT(*) FROM T_10_01_15 WHERE F_09 IN (?,?)";
+        String markers = "SELECT COUNT(*) FROM T_20_02_01 WHERE F_02='equipment-manager.initialize'";
+        breakOrganizationAudit();
+        try {
+            assertConfigured(post(first, pair, admin), 503);
+        } finally {
+            jdbc.execute("DROP TRIGGER hyflo_test_org_audit_failure");
+        }
+        assertThat(jdbc.queryForObject(grants, Long.class, view, edit)).isZero();
+        assertThat(jdbc.queryForObject(markers, Long.class)).isZero();
+        var one = client.sendAsync(postRequest(first, pair, admin), HttpResponse.BodyHandlers.ofString());
+        var two = client.sendAsync(postRequest(second, pair, admin), HttpResponse.BodyHandlers.ofString());
+        var left = one.get(25, java.util.concurrent.TimeUnit.SECONDS);
+        var right = two.get(25, java.util.concurrent.TimeUnit.SECONDS);
+        assertThat(List.of(left.statusCode(), right.statusCode())).containsExactlyInAnyOrder(201, 409);
+        assertThat(jdbc.queryForObject(grants, Long.class, view, edit)).isEqualTo(2);
+        assertThat(jdbc.queryForObject(markers, Long.class)).isOne();
+        boolean won = left.statusCode() == 201;
+        String token = login(won ? "facility-a" : "facility-b");
+        var network = createNetworkFixture(setup.companies(), setup.administrator(), won ? b : a, true);
+        assertConfigured(post(won ? second : first, pair, admin), 409);
+        var d = equipmentData(setup.companies(), network, network.empty());
+        var hostUser = won ? b : a;
+        String fPair = networkBody(fields, facilityRole(admin, "EQ_F_READ", "read"), facilityRole(admin, "EQ_F_WRITE", "manage"));
+        String tPair = networkBody(fields, topologyRole(admin, "EQ_T_READ", "read"), topologyRole(admin, "EQ_T_WRITE", "manage"));
+        assertConfigured(post(appointFacility(hostUser, query), fPair, admin), 201);
+        assertConfigured(post(appointNetwork(hostUser, query), tPair, admin), 201);
+        String host = login(won ? "facility-b" : "facility-a");
+        var create = equipmentBody(d, company);
+        var id = acknowledged(post(EQUIPMENT + query, create, token), 201, 0);
+        String row = EQUIPMENT + "/" + id;
+        String attrs = row + "/attributes";
+        String installs = row + "/installations" + query;
+        String number = acknowledged(post(attrs + query, change(0, pressureValue(d, d.unit())), token), 201, 1);
+        var dual = ("'installationDate':'2022-01-01','facilityId':'%d','systemId':'%d','pipelineId':'%d',"
+                + "'pipelineSegmentId':'%d'").formatted(network.station(), network.empty(), d.pipe(), d.segment());
+        var eventCount = jdbc.queryForObject("SELECT COUNT(*) FROM T_20_02_01", Long.class);
+        breakOrganizationAudit();
+        try {
+            assertConfigured(post(EQUIPMENT + query, create.replace("EQ_MASTER", "EQ_FAILED"), token), 503);
+            assertConfigured(putOrganization(row + "/status" + query, change(1, "'assetStatusId':'%d'", d.next()), token), 503);
+            assertConfigured(post(installs, change(1, dual), token), 503);
+            assertConfigured(post(attrs + "/" + number + "/supersede" + query, successor(1, d.unit()), token), 503);
+        } finally {
+            jdbc.execute("DROP TRIGGER hyflo_test_org_audit_failure");
+        }
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM T_20_02_01", Long.class)).isEqualTo(eventCount);
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM T_30_02_05 WHERE F_01='EQ_FAILED'", Long.class)).isZero();
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM T_30_02_10 WHERE F_05=?", Long.class, id)).isZero();
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM T_30_02_07 WHERE F_07=?", Long.class, id)).isZero();
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM T_30_02_09 WHERE F_08=?", Long.class, id)).isOne();
+        assertThat(jdbc.queryForObject("SELECT F_06 IS NULL FROM T_30_02_09 WHERE F_00=?", Integer.class, number)).isOne();
+        assertThat(jdbc.queryForObject("SELECT A_01 FROM T_30_02_05 WHERE F_00=?", Long.class, id)).isOne();
+        String text = change(1, "'equipmentAttributeDefinitionId':'%d','textValue':'A','effectiveFrom':'2022-01-01T00:00:00Z'", d.text());
+        String flag = change(1, "'equipmentAttributeDefinitionId':'%d','booleanValue':false,'effectiveFrom':'2022-01-01T00:00:00Z'", d.flag());
+        var p = client.sendAsync(postRequest(attrs + query, text, token), HttpResponse.BodyHandlers.ofString());
+        var q = client.sendAsync(postRequest(attrs + query, flag, token), HttpResponse.BodyHandlers.ofString());
+        assertThat(List.of(p.get().statusCode(), q.get().statusCode())).containsExactlyInAnyOrder(201, 409);
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM T_30_02_09 WHERE F_08=?", Long.class, id)).isEqualTo(2);
+        var installation = acknowledged(post(installs, change(2, dual), token), 201, 3);
+        String facility = FACILITIES + "/" + network.station();
+        String system = SYSTEMS + "/" + network.empty();
+        String line = system + "/pipelines/" + d.pipe();
+        String segment = line + "/segments/" + d.segment();
+        String retirement = "'retirementDate':'2025-01-01'";
+        String lifecycle = "'decommissioningDate':null," + retirement;
+        String dates = "'installationDate':null,'commissioningDate':null," + lifecycle;
+        assertConfigured(putOrganization(facility + "/lifecycle" + query, change(0, lifecycle), host), 409);
+        assertConfigured(putOrganization(system + "/lifecycle" + query, change(0, "'commissioningDate':null," + retirement), host), 409);
+        assertConfigured(putOrganization(line + "/lifecycle" + query, change(0, dates), host), 409);
+        assertConfigured(putOrganization(segment + "/lifecycle" + query, change(0, dates), host), 409);
+        String endpoints = "'departureFacilityId':null,'arrivalFacilityId':null";
+        assertConfigured(putOrganization(segment + "/endpoints" + query, change(0, endpoints), host), 409);
+        for (var target : List.of(facility, system, line)) {
+            assertConfigured(putOrganization(target + "/ownership" + query,
+                    change(0, "'ownerOrganizationUnitId':'%d'", setup.companies().second()), host), 403);
+        }
+        assertConfigured(putOrganization(segment + "/manager" + query,
+                change(0, "'managerOrganizationUnitId':'%d'", setup.companies().second()), host), 403);
+        String same = "'ownerOrganizationUnitId':'%d'".formatted(d.owner());
+        facilityResult(putOrganization(facility + "/ownership" + query, change(0, same), host), 200, 1);
+        acknowledged(putOrganization(system + "/ownership" + query, change(0, same), host), 200, 1);
+        acknowledged(putOrganization(line + "/ownership" + query, change(1, same), host), 200, 2);
+        acknowledged(putOrganization(segment + "/manager" + query, change(2, "'managerOrganizationUnitId':'%d'", d.owner()), host), 200, 3);
+        acknowledged(putOrganization(row + "/installations/" + installation + "/remove" + query,
+                change(3, "'removalDate':'2023-01-01'"), token), 200, 4);
+
+        // Competing authorized writers share the provider gate. A closed dual record must survive either result.
+        var endpointEdit = HttpRequest.newBuilder(uri(segment + "/endpoints" + query)).timeout(Duration.ofSeconds(25))
+                .header("Authorization", "Bearer " + host).header("Content-Type", "application/json")
+                .PUT(HttpRequest.BodyPublishers.ofString(change(3, endpoints))).build();
+        var placement = client.sendAsync(postRequest(installs, change(4, dual.replace("2022-", "2024-")), token),
+                HttpResponse.BodyHandlers.ofString());
+        var editHost = client.sendAsync(endpointEdit, HttpResponse.BodyHandlers.ofString());
+        int installed = placement.get(30, java.util.concurrent.TimeUnit.SECONDS).statusCode();
+        int edited = editHost.get(30, java.util.concurrent.TimeUnit.SECONDS).statusCode();
+        assertThat(installed == 201 && edited == 409 || installed == 409 && edited == 200).isTrue();
+        assertThat(jdbc.queryForObject("SELECT A_01 FROM T_30_02_05 WHERE F_00=?", Long.class, id))
+                .isEqualTo(installed == 201 ? 5L : 4L);
+        assertThat(jdbc.queryForObject("SELECT A_01 FROM T_30_01_06 WHERE F_00=?", Long.class, network.empty()))
+                .isEqualTo(edited == 200 ? 4L : 3L);
+        var history = get(installs, token);
+        assertConfigured(history, 200);
+        assertThat(JsonPath.<List<Object>>read(history.body(), "$.items")).hasSize(installed == 201 ? 2 : 1);
+        assertThat(JsonPath.<String>read(history.body(), "$.items[0].removalDate")).isEqualTo("2023-01-01");
+        assertThat(JsonPath.<String>read(history.body(), "$.items[0].facilityId")).isEqualTo(String.valueOf(network.station()));
+        assertThat(jdbc.queryForObject(markers, Long.class)).isOne();
+    }
 }

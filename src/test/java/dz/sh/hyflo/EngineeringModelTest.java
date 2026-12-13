@@ -201,6 +201,11 @@ class EngineeringModelTest {
         }
         var equipment = new Equipment("SYNTHETIC_EQUIPMENT", "Synthetic name", "SERIAL-1", null, DAY, null, null, 1L, equipmentModel, assetStatus);
         var equipmentInstallation = new EquipmentInstallation(DAY.plusDays(1), DAY.plusDays(2), null, 1L, null, null, equipment, facility);
+        assertThat(equipment.getVersion()).isZero();
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> equipmentInstallation.commission(DAY.plusDays(3), DAY))
+                .isInstanceOf(IllegalStateException.class);
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> equipmentInstallation.remove(DAY.plusDays(2)))
+                .isInstanceOf(IllegalStateException.class);
         assertThat(equipment.getModelNumber()).isEqualTo(equipmentModel.getModelNumber());
         assertThat(equipment.getManufacturerPartyId()).isEqualTo(equipmentModel.getManufacturerPartyId());
         assertThat(equipment.getEquipmentType()).isSameAs(equipmentModel.getEquipmentType());
@@ -208,6 +213,8 @@ class EngineeringModelTest {
                 null, null, DAY, null, null, 1L, null, assetStatus));
         var equipmentAttributeDefinition = new EquipmentAttributeDefinition("SYNTHETIC_EQUIPMENTATTRIBUTEDEFINITION", null, null, "Synthetic EquipmentAttributeDefinition", "NUMERIC", true, true, 1L, equipmentType);
         var equipmentAttributeValue = new EquipmentAttributeValue(d("10"), null, null, null, NOW, NOW.plusSeconds(60), 1L, equipment, equipmentAttributeDefinition);
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> equipmentAttributeValue.close(NOW.plusSeconds(90)))
+                .isInstanceOf(IllegalStateException.class);
         var assetLifecycleEvent = new AssetLifecycleEvent("REGISTERED", NOW, "Synthetic reason", 1L, equipment, null, null, assetStatus);
         var maintenanceWorkOrder = new MaintenanceWorkOrder("SYNTHETIC_MAINTENANCEWORKORDER", "Synthetic description", NOW, NOW.plusSeconds(60), NOW.plusSeconds(120), "OPEN", null, null, null, equipment);
         var facilityProduct = new FacilityProduct(1L, facility);
