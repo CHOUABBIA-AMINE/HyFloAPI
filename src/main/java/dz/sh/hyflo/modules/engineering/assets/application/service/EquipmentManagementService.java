@@ -548,6 +548,8 @@ public class EquipmentManagementService {
         chronology(data.manufacturingDate(), root.getDecommissioningDate(), root.getRetirementDate());
         boolean dates = !Objects.equals(root.getManufacturingDate(), data.manufacturingDate());
         recheck(ctx);
+        if (dates && data.manufacturingDate() != null
+                && events.existsByEquipment_IdAndOccurredAtBefore(id, midnight(data.manufacturingDate()))) throw conflict();
         root.correctProfile(data.name(), data.serialNumber(), data.batchNumber(), data.manufacturingDate());
         if (dates) retained(ctx, root, true);
         return master(ctx, root, rev, "profile", before);
@@ -636,13 +638,19 @@ public class EquipmentManagementService {
     }
 
     private EquipmentCommandResult placed(Context ctx, Equipment root, EquipmentInstallation row, Revision rev, String action) {
-        return finish(ctx, root, rev, "equipment.installation." + action, "EquipmentInstallation", row.getId(), List.of(
-                Change.value("facilityId", null, row.getFacility() == null ? null : row.getFacility().getId()),
-                Change.value("pipelineSegmentId", null, row.getPipelineSegmentId()),
-                Change.value("installerPartyId", null, row.getInstallerPartyId()),
-                Change.value("installationDate", null, row.getInstallationDate()),
-                Change.value("commissioningDate", null, row.getCommissioningDate()),
-                Change.value("removalDate", null, row.getRemovalDate())));
+        var changes = switch (action) {
+            case "create" -> List.of(
+                    Change.value("facilityId", null, row.getFacility() == null ? null : row.getFacility().getId()),
+                    Change.value("pipelineSegmentId", null, row.getPipelineSegmentId()),
+                    Change.value("installerPartyId", null, row.getInstallerPartyId()),
+                    Change.value("installationDate", null, row.getInstallationDate()),
+                    Change.value("commissioningDate", null, row.getCommissioningDate()),
+                    Change.value("removalDate", null, row.getRemovalDate()));
+            case "commission" -> List.of(Change.value("commissioningDate", null, row.getCommissioningDate()));
+            case "remove" -> List.of(Change.value("removalDate", null, row.getRemovalDate()));
+            default -> throw new IllegalArgumentException();
+        };
+        return finish(ctx, root, rev, "equipment.installation." + action, "EquipmentInstallation", row.getId(), changes);
     }
 
     public EquipmentCommandResult installationCreate(Scope scope, long id, InstallationCreate data, Revision rev) {
@@ -701,6 +709,10 @@ public class EquipmentManagementService {
                 if (installation.getCommissioningDate() != null && (installation.getRemovalDate() == null
                         || midnight(installation.getRemovalDate()).isAfter(boundary))) requireCoverage(root, d, installation, false);
             }
+        }
+        if (action.equals("end")) {
+            return finish(ctx, root, rev, "equipment.attribute.end", "EquipmentAttributeValue", row.getId(),
+                    List.of(Change.value("effectiveTo", null, row.getEffectiveTo())));
         }
         var changes = new ArrayList<Change>();
         changes.add(Change.value("equipmentAttributeDefinitionId", null, d.getId()));

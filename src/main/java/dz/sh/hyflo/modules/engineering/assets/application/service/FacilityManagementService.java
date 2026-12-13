@@ -297,9 +297,11 @@ public class FacilityManagementService {
         var before = snapshot(row);
         var type = profileType(scope, row, p);
         access.write(scope.user(), scope.company());
-        dependencies.check(owners(scope), row.getOwnerOrganizationUnitId(), id, null,
-                new Bounds(row.getInstallationDate(), row.getDecommissioningDate(), row.getRetirementDate()),
-                new Bounds(p.installationDate(), row.getDecommissioningDate(), row.getRetirementDate()), false, null, null, today());
+        if (!Objects.equals(row.getInstallationDate(), p.installationDate())) {
+            dependencies.check(owners(scope), row.getOwnerOrganizationUnitId(), id, null,
+                    new Bounds(row.getInstallationDate(), row.getDecommissioningDate(), row.getRetirementDate()),
+                    new Bounds(p.installationDate(), row.getDecommissioningDate(), row.getRetirementDate()), false, null, null, today());
+        }
         row.amendProfile(p.name(), p.nominalCapacity(), p.installationDate(), p.commissioningDate(),
                 p.managerOrganizationUnitId(), p.supplierPartyId(), type);
         return finish(scope, row, "facility.profile", revision.reason(), before);

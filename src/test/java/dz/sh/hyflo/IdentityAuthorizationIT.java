@@ -5798,6 +5798,19 @@ class IdentityAuthorizationIT {
                 + "'measurementUnitId':'%d','effectiveFrom':'2023-01-01T00:00:00Z','effectiveTo':null", unit);
     }
 
+    private void assertEquipmentAuditDelta(String action, String target, String id, String field, String after) {
+        assertThat(jdbc.queryForList("""
+                SELECT f.F_01 FROM T_20_02_02 f JOIN T_20_02_01 e ON e.F_00=f.F_05
+                WHERE e.F_01='assets' AND e.F_02=? AND e.F_05=? AND e.F_06=?
+                AND f.F_01 NOT IN ('reason','companyId','equipmentId','resourceId','version')
+                """, String.class, action, target, id)).containsExactly(field);
+        assertThat(jdbc.queryForObject("""
+                SELECT COUNT(*) FROM T_20_02_02 f JOIN T_20_02_01 e ON e.F_00=f.F_05
+                WHERE e.F_01='assets' AND e.F_02=? AND e.F_05=? AND e.F_06=?
+                AND f.F_01=? AND f.F_02 IS NULL AND f.F_03=? AND f.F_04=FALSE
+                """, Long.class, action, target, id, field, after)).isOne();
+    }
+
     @Test
     void managesAuthorizedCoreEquipmentAndRecordedCompositionReadback() throws Exception {
         var setup = mapCuratorSetup();
@@ -5850,6 +5863,19 @@ class IdentityAuthorizationIT {
         acknowledged(putOrganization(row + "/ownership" + query, change(1, "'ownerOrganizationUnitId':'%d'", d.owner()), token), 200, 2);
         acknowledged(putOrganization(row + "/status" + query, change(2, "'assetStatusId':'%d'", d.next()), token), 200, 3);
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM T_30_02_10 WHERE F_01='STATUS_CHANGED' AND F_05=?", Long.class, id)).isOne();
+        var eventTime = new TransactionTemplate(transactions).execute(tx -> entityManager.createQuery(
+                "select e.occurredAt from AssetLifecycleEvent e where e.equipment.id = :id", Instant.class)
+                .setParameter("id", Long.valueOf(id)).getSingleResult());
+        var masterBefore = jdbc.queryForMap("SELECT * FROM T_30_02_05 WHERE F_00=?", id);
+        var eventsBefore = jdbc.queryForList("SELECT * FROM T_30_02_10 WHERE F_05=?", id);
+        var auditsBefore = jdbc.queryForObject("SELECT COUNT(*) FROM T_20_02_01", Long.class);
+        var tooLate = eventTime.atOffset(ZoneOffset.UTC).toLocalDate().plusDays(1);
+        assertConfigured(putOrganization(row + "/profile" + query,
+                change(3, profile.replace("2020-01-01", tooLate.toString())), token), 409);
+        assertThat(jdbc.queryForMap("SELECT * FROM T_30_02_05 WHERE F_00=?", id)).isEqualTo(masterBefore);
+        assertThat(jdbc.queryForList("SELECT * FROM T_30_02_10 WHERE F_05=?", id)).isEqualTo(eventsBefore);
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM T_20_02_01", Long.class)).isEqualTo(auditsBefore);
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM T_30_02_07 WHERE F_07=?", Long.class, id)).isZero();
         String history = row + "/installations";
         var place = "'installationDate':'2021-01-01','facilityId':'%d'";
         assertConfigured(post(history + query, change(3, place, network.foreignFacility()), token), 403);
@@ -5870,7 +5896,7 @@ class IdentityAuthorizationIT {
                 pressure + ",'booleanValue':false")) assertConfigured(post(attrs + query, change(4, invalid), token), 400);
         String number = acknowledged(post(attrs + query, change(4, pressure), token), 201, 5);
         assertConfigured(post(attrs + query, change(5, pressure), token), 409);
-        acknowledged(post(attrs + query, change(5, text, d.text()), token), 201, 6);
+        String textId = acknowledged(post(attrs + query, change(5, text, d.text()), token), 201, 6);
         var bool = text.replace("'textValue':'Private text'", "'booleanValue':false");
         assertConfigured(post(attrs + query, change(6, bool.replace("false", "'false'"), d.flag()), token), 400);
         acknowledged(post(attrs + query, change(6, bool, d.flag()), token), 201, 7);
@@ -5907,7 +5933,36 @@ class IdentityAuthorizationIT {
                 change(14, "'effectiveTo':'2024-01-01T00:00:00Z'"), token), 200, 15);
         assertThat(get(composition, admin).body()).doesNotContain("EQ_MASTER");
         assertThat(get(row + query, read).body()).contains("EQ_MASTER", "Verified pump", "EQ_MODEL", "2025-02-01");
-        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM T_20_02_01 WHERE F_02 LIKE 'equipment.%'", Long.class)).isEqualTo(16);
+        acknowledged(putOrganization(attrs + "/" + textId + "/end" + query,
+                change(15, "'effectiveTo':'2024-01-01T00:00:00Z'"), token), 200, 16);
+        assertThat(jdbc.queryForObject("SELECT A_01 FROM T_30_02_05 WHERE F_00=?", Long.class, id)).isEqualTo(16);
+        assertThat(jdbc.queryForObject("SELECT F_02 FROM T_30_02_09 WHERE F_00=?", String.class, textId)).isEqualTo("Private text");
+        assertEquipmentAuditDelta("equipment.installation.commission", "EquipmentInstallation", install,
+                "commissioningDate", "2022-01-01");
+        assertEquipmentAuditDelta("equipment.installation.remove", "EquipmentInstallation", install,
+                "removalDate", "2024-01-01");
+        assertEquipmentAuditDelta("equipment.attribute.end", "EquipmentAttributeValue", successor,
+                "effectiveTo", "2024-01-01T00:00:00Z");
+        assertEquipmentAuditDelta("equipment.attribute.end", "EquipmentAttributeValue", textId,
+                "effectiveTo", "2024-01-01T00:00:00Z");
+        assertThat(jdbc.queryForList("""
+                SELECT CONCAT(f.F_01, '=', f.F_03) FROM T_20_02_02 f JOIN T_20_02_01 e ON e.F_00=f.F_05
+                WHERE e.F_02='equipment.attribute.supersede' AND e.F_05='EquipmentAttributeValue'
+                AND e.F_06=? AND f.F_02 IS NULL AND f.F_04=FALSE
+                AND f.F_01 IN ('previousValueId','previousEffectiveTo','effectiveFrom')
+                """, String.class, successor)).containsExactlyInAnyOrder("previousValueId=" + number,
+                        "previousEffectiveTo=2023-01-01T00:00:00Z", "effectiveFrom=2023-01-01T00:00:00Z");
+        assertThat(new BigDecimal(jdbc.queryForObject("""
+                SELECT f.F_03 FROM T_20_02_02 f JOIN T_20_02_01 e ON e.F_00=f.F_05
+                WHERE e.F_02='equipment.attribute.supersede' AND e.F_05='EquipmentAttributeValue' AND e.F_06=?
+                AND f.F_01='numericValue' AND f.F_02 IS NULL AND f.F_04=FALSE
+                """, String.class, successor))).isEqualByComparingTo("4.25");
+        assertThat(jdbc.queryForObject("""
+                SELECT COUNT(*) FROM T_20_02_02 f JOIN T_20_02_01 e ON e.F_00=f.F_05
+                WHERE e.F_02='equipment.attribute.create' AND e.F_05='EquipmentAttributeValue' AND e.F_06=?
+                AND f.F_01='textValue' AND f.F_04=TRUE AND f.F_02 IS NULL AND f.F_03 IS NULL
+                """, Long.class, textId)).isOne();
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM T_20_02_01 WHERE F_02 LIKE 'equipment.%'", Long.class)).isEqualTo(17);
         assertThat(jdbc.queryForObject("""
                 SELECT COUNT(DISTINCT f.F_01) FROM T_20_02_02 f JOIN T_20_02_01 e ON e.F_00=f.F_05
                 WHERE e.F_02 LIKE 'equipment.%' AND f.F_01 IN ('serialNumber','batchNumber','textValue')
@@ -6052,6 +6107,37 @@ class IdentityAuthorizationIT {
         acknowledged(putOrganization(segment + "/manager" + query, change(2, "'managerOrganizationUnitId':'%d'", d.owner()), host), 200, 3);
         acknowledged(putOrganization(row + "/installations/" + installation + "/remove" + query,
                 change(3, "'removalDate':'2023-01-01'"), token), 200, 4);
+
+        // Admit a synthetic legacy open placement predating its host's recorded installation.
+        String legacyHost = FACILITIES + "/" + network.siblingFacility();
+        long legacyType = jdbc.queryForObject("SELECT F_12 FROM T_30_02_04 WHERE F_00=?", Long.class, network.siblingFacility());
+        String legacyProfile = "'name':'Legacy host','nominalCapacity':null,'installationDate':'2025-01-01',"
+                + "'commissioningDate':null,'managerOrganizationUnitId':null,'supplierPartyId':null,'facilityTypeId':'%d'";
+        facilityResult(putOrganization(legacyHost + "/profile" + query, change(0, legacyProfile, legacyType), host), 200, 1);
+        long legacyId = new TransactionTemplate(transactions).execute(tx -> {
+            var legacy = new EquipmentInstallation(LocalDate.parse("2023-01-01"), null, null, null, null, null,
+                    entityManager.find(Equipment.class, Long.valueOf(id)),
+                    entityManager.find(Facility.class, network.siblingFacility()));
+            entityManager.persist(legacy);
+            entityManager.flush();
+            return legacy.getId();
+        });
+        try {
+            var legacyBefore = jdbc.queryForMap("SELECT * FROM T_30_02_07 WHERE F_00=?", legacyId);
+            String unrelated = legacyProfile.replace("Legacy host", "Renamed legacy host");
+            facilityResult(putOrganization(legacyHost + "/profile" + query, change(1, unrelated, legacyType), host), 200, 2);
+            var hostBefore = jdbc.queryForMap("SELECT * FROM T_30_02_04 WHERE F_00=?", network.siblingFacility());
+            var auditBefore = jdbc.queryForObject("SELECT COUNT(*) FROM T_20_02_01", Long.class);
+            assertConfigured(putOrganization(legacyHost + "/profile" + query,
+                    change(2, unrelated.replace("2025-01-01", "2025-02-01"), legacyType), host), 409);
+            assertThat(jdbc.queryForMap("SELECT * FROM T_30_02_04 WHERE F_00=?", network.siblingFacility())).isEqualTo(hostBefore);
+            assertThat(jdbc.queryForMap("SELECT * FROM T_30_02_07 WHERE F_00=?", legacyId)).isEqualTo(legacyBefore);
+            assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM T_20_02_01", Long.class)).isEqualTo(auditBefore);
+            assertThat(jdbc.queryForObject("SELECT A_01 FROM T_30_02_05 WHERE F_00=?", Long.class, id)).isEqualTo(4);
+        } finally {
+            new TransactionTemplate(transactions).executeWithoutResult(tx ->
+                    jdbc.update("DELETE FROM T_30_02_07 WHERE F_00=?", legacyId));
+        }
 
         // Competing authorized writers share the provider gate. A closed dual record must survive either result.
         var endpointEdit = HttpRequest.newBuilder(uri(segment + "/endpoints" + query)).timeout(Duration.ofSeconds(25))
