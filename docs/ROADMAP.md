@@ -6479,3 +6479,13 @@ Publish with `docs(roadmap): close P1-04D paired facility and geographic map dev
 ### W6D — Operating owner dependency amendment — 2026-12-14
 
 **BLOCKED under the original allowlist.** Owner selected W6D after [#344](https://github.com/CHOUABBIA-AMINE/HyFloAPI/actions/runs/49301417337). Source review found an unassigned leaf may still control operating visibility. The [W6D amendment](API_Roadmap_Details.md#w6d-amendment--protect-operating-owners-during-unit-deactivation) registers the missing Assets, Topology and Alarm checks, current locked eligibility and concurrency evidence. Documentation only. After successful amendment CI, owner Next selects one amended W6D implementation. All prior acceptance gates stand. W6E and W7 remain pending.
+
+### P1-01.01 — Company Map segment endpoint facility correction — 2026-12-14
+
+**Status: PLANNED (owner-selected registration).** [Scope and acceptance](API_Roadmap_Details.md#p1-0101--company-map-segment-endpoint-facility-correction--2026-12-14). Include recorded current segment departure and arrival facility references in the existing company map union. Preserve company and lifecycle admission, protected details and ordered deduplication. The next task-specific stage is implementation envelope registration upon owner selection.
+
+### R05.01 — Overview Inventory configured facility counts correction — 2026-12-14
+
+**Status: PLANNED (owner-selected registration).** [Scope and acceptance](API_Roadmap_Details.md#r0501--overview-inventory-configured-facility-counts-correction--2026-12-14). Use configured facility classification for counts and retain distinct recorded pipeline departure/inlet and arrival/outlet roles. The next task-specific stage is implementation envelope registration upon owner selection.
+
+**Registration publication.** `docs(roadmap): register map and inventory facility corrections`. API baseline `a2a2710a1a1c5c45c66a62748faef77506c9d1a1` ([Build](https://github.com/CHOUABBIA-AMINE/HyFloAPI/actions/runs/49307616532)). WEB baseline `e76d143043eba6b3a8d0aa482b6ec385e7c1af50` ([Build](https://github.com/CHOUABBIA-AMINE/HyFloWEB/actions/runs/49298392557)). Publish the synchronized shared roadmap and append the two API entries. This registration leaves current delivery selections in place.

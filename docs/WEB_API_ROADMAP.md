@@ -55,6 +55,15 @@ The operational twin develops through C1–C5 using synthetic development data, 
 | W11 | WEB | Planned | **Equipment** (P1-06A.08). Equipment and contextual read-only Types with model and attribute lookups. | Verify immutable identifiers, host compatibility, installation periods, units, supersession, version conflicts and retained history. | W5 |
 | P1-07 | API + WEB validation | Planned | **Verify the complete journey.** Exercise sign in → geographic map → select an asset → switch tabs → return to the map. Verify Overview remains reachable from navigation. Include classified facilities, geographic layers and representative authorized maintenance/readback; record operator feedback. | On exact API and WEB SHAs, verify permission differences and company isolation, overlapping and unlocated assets, satellite failure and narrow layouts. Retain separate system and company acceptance evidence for R07.3.7 and R07.4.6 in that order. | P1-01–P1-06 including P1-04A/B/C/D, A1 and W1–W11 |
 
+**Owner-selected correction registrations · 14 December 2026**
+
+| Task ID | Platform | Status | Deliverable | Acceptance | Dependencies |
+|---|---|---|---|---|---|
+| P1-01.01 | API | Planned | Include facilities recorded at current pipeline-segment departure and arrival in the Company Map. | Check both endpoint roles, deduplication across existing links, pagination, company and lifecycle isolation, and facilities with and without usable geography. | P1-01 and P1-04D |
+| R05.01 | API | Planned | Count configured station and terminal types in Overview Inventory. | Verify classified stations and terminals, distinct totals, and existing pipeline departure/inlet and arrival/outlet rules for company and system contexts. | R05 and P1-04D |
+
+P1-07 exercises the map and Overview after both corrections are accepted. Each correction requires its own implementation envelope and owner selection. The two corrections have independent implementation scopes.
+
 **Owner amendment · 13 December 2026.** After P1-06.13, review A1 first, then W1–W11 in listed order before P1-07. Dependencies identify contract prerequisites. The follow-up references preserve proposal lineage without reopening completed work. Registration does not start implementation. Prepare scoped test actors and classified fixtures alongside the work. Record unavailable real data explicitly. Reuse focused evidence at P1-07 and retain separate R07.3.7 then R07.4.6 gates.
 
 **Access and ownership.** The server derives company network membership and connections from authoritative records. It exposes only the shared-map projection to signed-in company users. Protected details and tab data use live asset-specific and operation-specific authorization. Filters change the visible view and convey no additional access authority.
