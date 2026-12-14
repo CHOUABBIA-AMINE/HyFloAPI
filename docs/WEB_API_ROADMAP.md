@@ -59,7 +59,7 @@ The operational twin develops through C1–C5 using synthetic development data, 
 
 | Task ID | Platform | Status | Deliverable | Acceptance | Dependencies |
 |---|---|---|---|---|---|
-| P1-01.01 | API | Planned | Include facilities recorded at current pipeline-segment departure and arrival in the Company Map. | Check both endpoint roles, deduplication across existing links, pagination, company and lifecycle isolation, and facilities with and without usable geography. | P1-01 and P1-04D |
+| P1-01.01 | API | Planned | Publish all current facilities owned by the signed-in company or an eligible unit on the Company Map, regardless of network linkage. | Verify standalone facilities including for a company with no eligible pipelines, company and lifecycle isolation, full API pagination, nullable locations, and independent detail authorization. | P1-01 and P1-04D |
 | R05.01 | API | Planned | Count configured station and terminal types in Overview Inventory. | Verify classified stations and terminals, distinct totals, and existing pipeline departure/inlet and arrival/outlet rules for company and system contexts. | R05 and P1-04D |
 
 P1-07 exercises the map and Overview after both corrections are accepted. Each correction requires its own implementation envelope and owner selection. The two corrections have independent implementation scopes.

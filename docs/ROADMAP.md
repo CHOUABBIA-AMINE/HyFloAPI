@@ -6493,3 +6493,9 @@ Publish with `docs(roadmap): close P1-04D paired facility and geographic map dev
 ### W6D — Organization API development acceptance — 2026-12-14
 
 **COMPLETED for bounded development.** The amended implementation [a2a2710](https://github.com/CHOUABBIA-AMINE/HyFloAPI/commit/a2a2710a1a1c5c45c66a62748faef77506c9d1a1) passed [HyFloAPI Build #346](https://github.com/CHOUABBIA-AMINE/HyFloAPI/actions/runs/49307616532). The [acceptance evidence](API_Roadmap_Details.md#w6d--development-acceptance-and-web-handoff) resolves the earlier owner dependency block. Use this executable commit for W6E. P1-01.01 and R05.01 remain independently planned. Preserve the shared roadmap and previous W6 evidence. Employee photos and owner graphical acceptance remain outstanding. W7 stays paused.
+
+### P1-01.01 — Company Map company-wide facility scope amendment — 2026-12-14
+
+**Status: PLANNED (owner-approved scope amendment).** The owner confirmed publication of all current company facilities regardless of network linkage. This supersedes the segment-endpoint-only correction registered above and replaces the connected-network facility admission rule for this endpoint. See the [amended scope and acceptance](API_Roadmap_Details.md#p1-0101--company-map-company-wide-facility-scope-amendment--2026-12-14). The next task-specific stage is implementation envelope registration upon owner selection.
+
+**Publication.** `docs(roadmap): amend P1-01.01 company facility scope`. Append this amendment to both API registers and update the single P1-01.01 row in the synchronized shared roadmap. Registration baselines [HyFloAPI Build](https://github.com/CHOUABBIA-AMINE/HyFloAPI/actions/runs/49311355852) on `0293f30f3766ddbc46d80bd42ac44317c3414410` and [HyFloWEB Build](https://github.com/CHOUABBIA-AMINE/HyFloWEB/actions/runs/49311376087) on `ea49e1cf2d427e98ab8cbf8b9f7a2075d515ad5a` passed.
