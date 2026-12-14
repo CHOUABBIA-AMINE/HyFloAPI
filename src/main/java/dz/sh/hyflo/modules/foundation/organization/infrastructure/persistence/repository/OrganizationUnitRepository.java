@@ -64,4 +64,14 @@ public interface OrganizationUnitRepository extends Repository<OrganizationUnit,
 
     @Query("select u from OrganizationUnit u where u.organizationUnit.id in :parents")
     List<OrganizationUnit> structuralChildren(Set<Long> parents);
+
+    boolean existsByOrganizationUnit_Id(long id);
+
+    // Scalar read after the unit lock, even if eligibility traversal already loaded the entity.
+    @Query("""
+        select u.id from OrganizationUnit u where u.id = :id and u.organizationUnitType.active = true
+          and u.organizationUnitStatus.code = 'ACTIVE' and u.validFrom <= :day
+          and (u.validTo is null or u.validTo > :day)
+        """)
+    Optional<Long> currentEligibleId(long id, java.time.LocalDate day);
 }

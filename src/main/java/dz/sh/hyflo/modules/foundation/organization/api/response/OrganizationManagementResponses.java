@@ -27,14 +27,17 @@ public final class OrganizationManagementResponses {
 
     public record Unit(
             long id, String code, String nameAr, String nameFr, String nameEn, String label, Long parentId,
-            long typeId, String typeCode, String statusCode, LocalDate validFrom, LocalDate validTo) {}
+            long typeId, String typeCode, long statusId, String statusCode, LocalDate validFrom, LocalDate validTo) {}
+    public record EmployeePersonalDetails(long employeeId, LocalDate birthDate, String birthPlaceAr,
+            String birthPlaceLt, String addressAr, String addressLt, Long birthLocalityId,
+            Long addressLocalityId, Long nationalityCountryId) {}
     public record EmployeeRecord(
             long id, String employeeNumber, String firstNameAr, String lastNameAr, String firstNameLt,
             String lastNameLt, String email, String phone, long employeeTypeId, String statusCode,
             LocalDate hiredOn, LocalDate employmentEndsOn) {}
     public record PositionRecord(
             long id, String code, String titleAr, String titleFr, String titleEn, String descriptionAr,
-            String descriptionFr, String descriptionEn, String label, long levelId, String levelCode,
+            String descriptionFr, String descriptionEn, String label, long levelId, String levelCode, long statusId,
             String statusCode) {}
     public record Assignment(
             long id, long employeeId, long unitId, long positionId, long assignmentTypeId, String statusCode,

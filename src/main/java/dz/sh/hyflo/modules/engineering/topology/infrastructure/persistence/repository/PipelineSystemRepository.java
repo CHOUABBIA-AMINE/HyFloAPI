@@ -72,4 +72,6 @@ public interface PipelineSystemRepository extends Repository<PipelineSystem, Lon
             and x.id > :cursor order by x.id
             """)
     java.util.List<PipelineSystem> managementPage(java.util.Set<Long> owners, long cursor, String prefix, org.springframework.data.domain.Pageable page);
+
+    boolean existsByOwnerOrganizationUnitId(long id);
 }

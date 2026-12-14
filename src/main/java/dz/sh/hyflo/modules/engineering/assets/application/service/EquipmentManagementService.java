@@ -19,6 +19,7 @@
 
 package dz.sh.hyflo.modules.engineering.assets.application.service;
 
+import dz.sh.hyflo.modules.foundation.organization.application.service.OrganizationUnitScopeService.AssetDependencies;
 import dz.sh.hyflo.modules.coordination.audit.application.service.EquipmentManagementAuditService;
 import dz.sh.hyflo.modules.coordination.audit.application.service.EquipmentManagementAuditService.Change;
 import dz.sh.hyflo.modules.engineering.assets.application.service.EquipmentPlacementDependencyService.Bounds;
@@ -48,7 +49,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 @RequiredArgsConstructor
 @Transactional(isolation = Isolation.READ_COMMITTED)
-public class EquipmentManagementService {
+public class EquipmentManagementService implements AssetDependencies {
     private final EquipmentManagementAuthorizationService access;
     private final EquipmentManagementAuditService audit;
     private final EquipmentPlacementReferenceService topology;
@@ -772,5 +773,12 @@ public class EquipmentManagementService {
         recheck(ctx);
         row.close(data.effectiveTo());
         return changed(ctx, root, row, rev, "end", null);
+    }
+
+    @Override
+    @Transactional(propagation = org.springframework.transaction.annotation.Propagation.MANDATORY, readOnly = true)
+    public boolean referencesUnit(long unitId) {
+        return facilities.existsByOwnerOrganizationUnitIdOrManagerOrganizationUnitId(unitId, unitId)
+                || equipment.existsByOwnerOrganizationUnitId(unitId);
     }
 }

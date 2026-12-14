@@ -77,7 +77,7 @@ public class OrganizationUnit {
     private LocalDate validTo;
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
-    @JoinColumn(name = "F_07", referencedColumnName = "F_00", nullable = false, updatable = false, foreignKey = @ForeignKey(name = "T_10_02_11_FK_01"))
+    @JoinColumn(name = "F_07", referencedColumnName = "F_00", nullable = false, foreignKey = @ForeignKey(name = "T_10_02_11_FK_01"))
     private OrganizationUnitType organizationUnitType;
 
     /** The parent unit for a non-root unit. */
@@ -120,5 +120,22 @@ public class OrganizationUnit {
         nameAr = ar;
         nameFr = fr;
         nameEn = en;
+    }
+
+    public void reviseClassification(OrganizationUnitType type, OrganizationUnitStatus status) {
+        boolean reclassify = !organizationUnitType.getId().equals(type.getId());
+        boolean transition = !organizationUnitStatus.getId().equals(status.getId());
+        if (!reclassify && !transition) return;
+        if (organizationUnit == null || OrganizationUnitType.COMPANY_CODE.equals(organizationUnitType.getCode())
+                || (reclassify && (!organizationUnitType.isActive() || !type.isActive()))
+                || OrganizationUnitType.COMPANY_CODE.equals(type.getCode())) {
+            throw new IllegalStateException("Invalid unit classification");
+        }
+        if (transition && (!organizationUnitStatus.hasCode(OrganizationUnitStatus.ACTIVE_CODE)
+                || !status.hasCode(OrganizationUnitStatus.INACTIVE_CODE))) {
+            throw new IllegalStateException("Invalid unit transition");
+        }
+        organizationUnitType = type;
+        organizationUnitStatus = status;
     }
 }

@@ -148,13 +148,23 @@ public class OrganizationUnitScopeService {
         Set<Long> visited = new HashSet<>();
         while (visited.add(id)) {
             var row = organizationUnits.findForInitialization(id).orElse(null);
-            if (row == null || !row.getOrganizationUnitType().isActive()
-                    || !row.getOrganizationUnitStatus().hasCode(OrganizationUnitStatus.ACTIVE_CODE)
-                    || date.isBefore(row.getValidFrom()) || (row.getValidTo() != null && !date.isBefore(row.getValidTo()))) return false;
+            if (row == null || organizationUnits.currentEligibleId(id, date).isEmpty()) return false;
             if (OrganizationUnitType.COMPANY_CODE.equals(row.getOrganizationUnitType().getCode())) return id == company;
             if (row.getOrganizationUnit() == null) return false;
             id = row.getOrganizationUnit().getId();
         }
         return false;
+    }
+
+    public interface AssetDependencies {
+        boolean referencesUnit(long unitId);
+    }
+
+    public interface TopologyDependencies {
+        boolean referencesUnit(long unitId);
+    }
+
+    public interface AlarmDependencies {
+        boolean referencesUnit(long unitId);
     }
 }

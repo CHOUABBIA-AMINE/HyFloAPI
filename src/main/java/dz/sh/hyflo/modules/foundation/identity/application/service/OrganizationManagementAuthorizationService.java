@@ -41,10 +41,18 @@ public class OrganizationManagementAuthorizationService {
     public record Actor(long id, String name) {}
 
     public void readCompany(CurrentIdentity principal, long companyId) {
+        requireHuman(principal, companyId, CapabilityManifest.ORGANIZATION_READ);
+    }
+
+    public void readPersonalDetails(CurrentIdentity principal, long companyId) {
+        requireHuman(principal, companyId, CapabilityManifest.ORGANIZATION_MANAGE);
+    }
+
+    private void requireHuman(CurrentIdentity principal, long companyId, String permission) {
         if (!UserType.HUMAN_CODE.equals(authentication.ownProfile(principal).userTypeCode())) {
             throw new AccessDeniedException("Access denied");
         }
-        company.requireCompanyPermission(principal, companyId, CapabilityManifest.ORGANIZATION_READ);
+        company.requireCompanyPermission(principal, companyId, permission);
     }
 
     public Actor writeCompany(CurrentIdentity principal, long companyId) {

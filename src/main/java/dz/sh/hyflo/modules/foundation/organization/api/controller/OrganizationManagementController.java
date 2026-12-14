@@ -90,7 +90,7 @@ public class OrganizationManagementController {
             @Valid @RequestBody UnitAmend cmd) {
         if (company <= 0) return problem(HttpStatus.BAD_REQUEST);
         return reply(HttpStatus.OK, () ->
-                OrganizationManagementMapper.unit(management.renameUnit(principal, company, id, new Names(cmd.nameAr(), cmd.nameFr(), cmd.nameEn()), cmd.reason(), locale)));
+                OrganizationManagementMapper.unit(management.renameUnit(principal, company, id, new Names(cmd.nameAr(), cmd.nameFr(), cmd.nameEn()), cmd.typeId(), cmd.statusId(), cmd.reason(), locale)));
     }
 
     @GetMapping("/employees")
@@ -116,6 +116,17 @@ public class OrganizationManagementController {
                 OrganizationManagementMapper.employee(management.employee(principal, company, id)));
     }
 
+    @GetMapping("/employees/{employeeId}/personal-details")
+    @ApiResponse(responseCode = "200", content = @Content(schema = @Schema(implementation = EmployeePersonalDetails.class)))
+    public ResponseEntity<?> personalDetails(
+            @AuthenticationPrincipal CurrentIdentity principal,
+            @RequestParam("companyId") long company,
+            @PathVariable("employeeId") long id) {
+        if (company <= 0) return problem(HttpStatus.BAD_REQUEST);
+        return reply(HttpStatus.OK, () ->
+                OrganizationManagementMapper.details(id, management.personalDetails(principal, company, id)));
+    }
+
     @PostMapping("/employees")
     @ApiResponse(responseCode = "201", content = @Content(schema = @Schema(implementation = EmployeeRecord.class)))
     public ResponseEntity<?> createEmployee(
@@ -124,7 +135,8 @@ public class OrganizationManagementController {
             @Valid @RequestBody EmployeeCreate cmd) {
         if (company <= 0) return problem(HttpStatus.BAD_REQUEST);
         return reply(HttpStatus.CREATED, () ->
-                OrganizationManagementMapper.employee(management.createEmployee(principal, company, cmd.employeeNumber(), new Person(cmd.firstNameAr(), cmd.lastNameAr(), cmd.firstNameLt(), cmd.lastNameLt(), cmd.email(), cmd.phone(), cmd.employeeTypeId()), cmd.hiredOn(), cmd.employmentEndsOn(), cmd.unitId(), cmd.positionId(), cmd.assignmentTypeId(), cmd.reason())));
+                OrganizationManagementMapper.employee(management.createEmployee(principal, company, cmd.employeeNumber(), new Person(cmd.firstNameAr(), cmd.lastNameAr(), cmd.firstNameLt(), cmd.lastNameLt(), cmd.email(), cmd.phone(), cmd.employeeTypeId(),
+                        OrganizationManagementMapper.personal(cmd.personalDetails())), cmd.hiredOn(), cmd.employmentEndsOn(), cmd.unitId(), cmd.positionId(), cmd.assignmentTypeId(), cmd.reason())));
     }
 
     @PutMapping("/employees/{employeeId}")
@@ -136,7 +148,8 @@ public class OrganizationManagementController {
             @Valid @RequestBody EmployeeAmend cmd) {
         if (company <= 0) return problem(HttpStatus.BAD_REQUEST);
         return reply(HttpStatus.OK, () ->
-                OrganizationManagementMapper.employee(management.amendEmployee(principal, company, id, new Person(cmd.firstNameAr(), cmd.lastNameAr(), cmd.firstNameLt(), cmd.lastNameLt(), cmd.email(), cmd.phone(), cmd.employeeTypeId()), cmd.reason())));
+                OrganizationManagementMapper.employee(management.amendEmployee(principal, company, id, new Person(cmd.firstNameAr(), cmd.lastNameAr(), cmd.firstNameLt(), cmd.lastNameLt(), cmd.email(), cmd.phone(), cmd.employeeTypeId(),
+                        OrganizationManagementMapper.personal(cmd.personalDetails())), cmd.reason())));
     }
 
     @PostMapping("/employees/{employeeId}/terminate")
@@ -188,6 +201,7 @@ public class OrganizationManagementController {
                 OrganizationManagementMapper.positionPage(management.positions(principal, company, after, search, locale)));
     }
 
+    @io.swagger.v3.oas.annotations.Operation(description = "Countries and localities (countries, localities) require organization.manage for a human user.")
     @GetMapping("/lookups/{catalog}")
     @ApiResponse(responseCode = "200", content = @Content(schema = @Schema(implementation = LookupEntryPage.class)))
     public ResponseEntity<?> lookups(

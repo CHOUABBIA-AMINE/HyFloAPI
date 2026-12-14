@@ -19,6 +19,7 @@
 
 package dz.sh.hyflo.modules.foundation.organization.api.mapper;
 
+import dz.sh.hyflo.modules.foundation.organization.api.request.OrganizationManagementRequests.PersonalDetails;
 import dz.sh.hyflo.modules.foundation.organization.api.response.OrganizationManagementResponses.*;
 import dz.sh.hyflo.modules.foundation.organization.application.service.OrganizationManagementService.*;
 
@@ -26,7 +27,7 @@ public final class OrganizationManagementMapper {
     private OrganizationManagementMapper() {}
 
     public static Unit unit(UnitView row) {
-        return new Unit(row.id(), row.code(), row.names().ar(), row.names().fr(), row.names().en(), row.label(), row.parentId(), row.typeId(), row.typeCode(), row.statusCode(), row.validFrom(), row.validTo());
+        return new Unit(row.id(), row.code(), row.names().ar(), row.names().fr(), row.names().en(), row.label(), row.parentId(), row.typeId(), row.typeCode(), row.statusId(), row.statusCode(), row.validFrom(), row.validTo());
     }
 
     public static UnitPage unitPage(Page<UnitView> page) {
@@ -42,7 +43,7 @@ public final class OrganizationManagementMapper {
     }
 
     public static PositionRecord position(PositionView row) {
-        return new PositionRecord(row.id(), row.code(), row.titles().ar(), row.titles().fr(), row.titles().en(), row.descriptions().ar(), row.descriptions().fr(), row.descriptions().en(), row.label(), row.levelId(), row.levelCode(), row.statusCode());
+        return new PositionRecord(row.id(), row.code(), row.titles().ar(), row.titles().fr(), row.titles().en(), row.descriptions().ar(), row.descriptions().fr(), row.descriptions().en(), row.label(), row.levelId(), row.levelCode(), row.statusId(), row.statusCode());
     }
 
     public static PositionRecordPage positionPage(Page<PositionView> page) {
@@ -63,5 +64,15 @@ public final class OrganizationManagementMapper {
 
     public static LookupEntryPage lookupPage(Page<LookupView> page) {
         return new LookupEntryPage(page.items().stream().map(OrganizationManagementMapper::lookup).toList(), page.nextAfterId());
+    }
+
+    public static PersonalFields personal(PersonalDetails row) {
+        return row == null ? null : new PersonalFields(row.birthDate(), row.birthPlaceAr(), row.birthPlaceLt(),
+                row.addressAr(), row.addressLt(), row.birthLocalityId(), row.addressLocalityId(), row.nationalityCountryId());
+    }
+
+    public static EmployeePersonalDetails details(long id, PersonalFields row) {
+        return new EmployeePersonalDetails(id, row.birthDate(), row.birthPlaceAr(), row.birthPlaceLt(),
+                row.addressAr(), row.addressLt(), row.birthLocalityId(), row.addressLocalityId(), row.nationalityCountryId());
     }
 }

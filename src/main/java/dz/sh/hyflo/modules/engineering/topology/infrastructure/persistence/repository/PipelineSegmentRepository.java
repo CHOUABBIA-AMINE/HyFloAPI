@@ -115,4 +115,6 @@ public interface PipelineSegmentRepository extends Repository<PipelineSegment, L
 
     @org.springframework.data.jpa.repository.Query("select x.id from PipelineSegment x where x.pipeline.id=:parent and x.id>:cursor order by x.id")
     java.util.List<Long> placementIds(long parent, long cursor, org.springframework.data.domain.Pageable page);
+
+    boolean existsByManagerOrganizationUnitId(long id);
 }

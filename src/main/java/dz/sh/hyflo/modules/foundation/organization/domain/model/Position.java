@@ -122,4 +122,8 @@ public class Position {
         }
         positionStatus = inactive;
     }
+
+    public void amendStatus(PositionStatus next) {
+        if (!positionStatus.getId().equals(next.getId())) deactivate(next);
+    }
 }

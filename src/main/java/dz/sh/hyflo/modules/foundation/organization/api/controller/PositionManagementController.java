@@ -81,7 +81,7 @@ public class PositionManagementController {
             Locale locale,
             @Valid @RequestBody PositionCreate cmd) {
         return OrganizationManagementController.reply(HttpStatus.CREATED, () ->
-                OrganizationManagementMapper.position(management.createPosition(principal, cmd.code(), new PositionDetails(new Names(cmd.titleAr(), cmd.titleFr(), cmd.titleEn()), new Names(cmd.descriptionAr(), cmd.descriptionFr(), cmd.descriptionEn()), cmd.positionLevelId()), cmd.reason(), locale)));
+                OrganizationManagementMapper.position(management.createPosition(principal, cmd.code(), new PositionDetails(new Names(cmd.titleAr(), cmd.titleFr(), cmd.titleEn()), new Names(cmd.descriptionAr(), cmd.descriptionFr(), cmd.descriptionEn()), cmd.positionLevelId(), cmd.statusId()), cmd.reason(), locale)));
     }
 
     @PutMapping("/{positionId}")
@@ -92,7 +92,7 @@ public class PositionManagementController {
             Locale locale,
             @Valid @RequestBody PositionAmend cmd) {
         return OrganizationManagementController.reply(HttpStatus.OK, () ->
-                OrganizationManagementMapper.position(management.amendPosition(principal, id, new PositionDetails(new Names(cmd.titleAr(), cmd.titleFr(), cmd.titleEn()), new Names(cmd.descriptionAr(), cmd.descriptionFr(), cmd.descriptionEn()), cmd.positionLevelId()), cmd.reason(), locale)));
+                OrganizationManagementMapper.position(management.amendPosition(principal, id, new PositionDetails(new Names(cmd.titleAr(), cmd.titleFr(), cmd.titleEn()), new Names(cmd.descriptionAr(), cmd.descriptionFr(), cmd.descriptionEn()), cmd.positionLevelId(), cmd.statusId()), cmd.reason(), locale)));
     }
 
     @PostMapping("/{positionId}/deactivate")

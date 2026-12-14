@@ -19,6 +19,8 @@
 
 package dz.sh.hyflo;
 
+import org.springframework.transaction.TransactionDefinition;
+import dz.sh.hyflo.modules.foundation.organization.application.service.OrganizationUnitScopeService;
 import java.math.BigDecimal;
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -170,6 +172,7 @@ class IdentityAuthorizationIT {
     @Autowired JdbcTemplate jdbc;
     @Autowired PlatformTransactionManager transactions;
     @Autowired EmployeeAssignmentService employeeAssignments;
+    @Autowired OrganizationUnitScopeService unitScope;
     @PersistenceContext EntityManager entityManager;
 
     private final HttpClient client = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10)).build();
@@ -2272,7 +2275,55 @@ class IdentityAuthorizationIT {
         assertProblem(get(units + "/" + setup.companies().second() + company, org), 403, "ACCESS_DENIED");
 
         var day = LocalDate.now(ZoneOffset.UTC);
-        long employee = responseId(post(employees + company, employeeBody("P106-A", child, position, refs, day), org), 201);
+        var geo = partyData();
+        String personal = """
+                {"birthDate":"1990-04-12","birthPlaceAr":"مدينة","birthPlaceLt":"Synthetic town",
+                 "addressAr":"عنوان","addressLt":"Private street","birthLocalityId":%d,
+                 "addressLocalityId":%d,"nationalityCountryId":%d}
+                """.formatted(geo.town(), geo.town(), geo.other());
+        String create = employeeBody("P106-A", child, position, refs, day)
+                .replace("\"reason\"", "\"personalDetails\":" + personal + ",\"reason\"");
+        long employee = responseId(post(employees + company, create, org), 201);
+        String employeePath = employees + "/" + employee;
+        String details = employeePath + "/personal-details" + company;
+        String catalogs = "/v1/organization/lookups/";
+        for (var path : List.of(details, catalogs + "countries" + company, catalogs + "localities" + company)) {
+            assertProblem(get(path, null), 401, "AUTHENTICATION_REQUIRED");
+            for (String actor : List.of(reader, service, pos))
+                assertProblem(get(path, actor), 403, "ACCESS_DENIED");
+            assertProblem(get(path.replace(company, "?companyId=" + setup.companies().second()), org), 403, "ACCESS_DENIED");
+        }
+        var read = get(details, org);
+        assertConfigured(read, 200);
+        assertThat(JsonPath.<Map<String, Object>>read(read.body(), "$"))
+                .containsAllEntriesOf(JsonPath.<Map<String, Object>>read(personal, "$"))
+                .containsOnlyKeys("employeeId", "birthDate", "birthPlaceAr", "birthPlaceLt", "addressAr", "addressLt",
+                        "birthLocalityId", "addressLocalityId", "nationalityCountryId");
+        assertThat(get(catalogs + "countries" + company, org).body()).contains("Other", "XXX");
+        assertThat(get(catalogs + "localities" + company, org).body()).contains("Town", "SYN_TOWN");
+        assertThat(get(catalogs + "localities" + company + "&afterId=" + geo.town(), org).body()).doesNotContain("SYN_TOWN");
+        for (String token : List.of(org, reader)) {
+            for (String path : List.of(employees + company, employeePath + company)) {
+                var directory = get(path, token);
+                assertConfigured(directory, 200);
+                assertThat(directory.body()).doesNotContain("birth", "addressLt", "nationalityCountryId", "Private street");
+            }
+        }
+        String update = """
+                {"firstNameLt":"Edited","lastNameLt":"Employee","employeeTypeId":%d,"personalDetails":%s,"reason":"Review"}
+                """;
+        jdbc.update("UPDATE T_10_02_09 SET F_18=818 WHERE F_00=?", employee);
+        String edit = personal.replace("Private street", "Revised street");
+        assertThat(putOrganization(employeePath + company, update.formatted(refs.employeeType(), edit)
+                .replace("Review", "Moved to Revised street"), org).statusCode()).isEqualTo(400);
+        assertConfigured(putOrganization(employeePath + company, update.formatted(refs.employeeType(), edit), org), 200);
+        assertThat(get(details, org).body()).contains("Revised street");
+        for (String invalid : List.of("{\"birthDate\":\"" + day + "\"}", "{\"addressLocalityId\":0}",
+                "{\"addressLt\":\"" + "x".repeat(256) + "\"}"))
+            assertThat(putOrganization(employeePath + company, update.formatted(refs.employeeType(), invalid), org).statusCode()).isEqualTo(400);
+        assertThat(putOrganization(employeePath + company, update.formatted(refs.employeeType(),
+                "{\"nationalityCountryId\":9999999}"), org).statusCode()).isEqualTo(409);
+        assertThat(get(details, org).body()).contains("Revised street");
         assertThat(post(employees + company, employeeBody("P106-A", child, position, refs, day), org).statusCode()).isEqualTo(409);
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM T_10_02_09 WHERE F_01='P106-A'", Long.class)).isEqualTo(1L);
         for (String protectedPath : List.of(units + "/" + child, employees, employees + "/" + employee,
@@ -2294,9 +2345,64 @@ class IdentityAuthorizationIT {
                         + ",\"reason\":\"Amend employee\"}", org), 200);
         assertThat(post(employees + "/" + employee + "/terminate" + company, "{\"reason\":\"New hire\"}", org).statusCode())
                 .isEqualTo(409);
+        assertThat(get(details, org).body()).contains("Revised street");
+        new TransactionTemplate(transactions).executeWithoutResult(tx -> entityManager.find(Locality.class, geo.town()).retire());
+        assertThat(get(catalogs + "localities" + company, org).body()).doesNotContain("SYN_TOWN");
+        assertConfigured(putOrganization(employeePath + company, update.formatted(refs.employeeType(), edit), org), 200);
+        assertConfigured(putOrganization(employeePath + company, update.formatted(refs.employeeType(), "null"), org), 200);
+        assertThat(get(details, org).body()).contains("Revised street");
+        assertConfigured(putOrganization(employeePath + company, update.formatted(refs.employeeType(), "{}"), org), 200);
+        assertThat(putOrganization(employeePath + company, update.formatted(refs.employeeType(), edit), org).statusCode()).isEqualTo(409);
+        assertThat(get(details, org).body()).doesNotContain("Revised street", "Synthetic town", "1990-04-12");
+        assertThat(jdbc.queryForObject("SELECT F_18 FROM T_10_02_09 WHERE F_00=?", Long.class, employee)).isEqualTo(818L);
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM T_20_02_02 WHERE F_01='personalDetails' AND F_04=TRUE "
+                + "AND F_02 IS NULL AND F_03 IS NULL", Long.class)).isPositive();
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM T_20_02_02 WHERE CONCAT_WS(' ',F_02,F_03) "
+                + "REGEXP 'Private street|Revised street|Synthetic town|1990-04-12'", Long.class)).isZero();
+
+        long inactive = jdbc.queryForObject("SELECT F_00 FROM T_10_02_05 WHERE F_01='INACTIVE'", Long.class);
+        long active = jdbc.queryForObject("SELECT F_00 FROM T_10_02_05 WHERE F_01='ACTIVE'", Long.class);
+        String statusEdit = """
+                {"titleEn":"Updated","positionLevelId":%d,"statusId":%d,"reason":"Review"}
+                """;
+        String occupied = positions + "/" + position;
+        assertConfigured(putOrganization(occupied, statusEdit.formatted(refs.level(), active), pos), 200);
+        assertThat(putOrganization(occupied, statusEdit.formatted(refs.level(), inactive), pos).statusCode()).isEqualTo(409);
+        String initial = positionBody.replace("P106_ENGINEER", "P106_IDLE")
+                .replace("\"reason\"", "\"statusId\":" + inactive + ",\"reason\"");
+        long idle = responseId(post(positions, initial, pos), 201);
+        assertThat(JsonPath.<Number>read(get(positions + "/" + idle, pos).body(), "$.statusId").longValue()).isEqualTo(inactive);
+        assertThat(putOrganization(positions + "/" + idle, statusEdit.formatted(refs.level(), active), pos).statusCode()).isEqualTo(409);
+        long free = responseId(post(positions, positionBody.replace("P106_ENGINEER", "P106_AVAILABLE"), pos), 201);
+        assertConfigured(putOrganization(positions + "/" + free, statusEdit.formatted(refs.level(), inactive), pos), 200);
+        assertThat(get(positions + "/" + free, pos).body()).contains("INACTIVE");
+
+        long root = setup.companies().first();
+        long off = jdbc.queryForObject("SELECT F_00 FROM T_10_02_06 WHERE F_01='INACTIVE'", Long.class);
+        String disable = unitChange(refs.unitType(), off);
+        assertThat(putOrganization(units + "/" + child + company, disable, org).statusCode()).isEqualTo(409);
+        String leaf = units + "/" + responseId(post(units + company,
+                unitBody.replace("P106_DIV", "W6_LEAF").formatted(root), org), 201) + company;
+        long replacement = new TransactionTemplate(transactions).execute(tx -> {
+            var type = new OrganizationUnitType("W6_TEAM", null, null, "Team");
+            entityManager.persist(type);
+            return type.getId();
+        });
+        assertThat(putOrganization(units + "/" + root + company, unitChange(replacement, refs.unitStatus()), org).statusCode()).isEqualTo(409);
+        for (String code : List.of("COMPANY", "RETIRED_TYPE")) {
+            long type = jdbc.queryForObject("SELECT F_00 FROM T_10_02_01 WHERE F_01=?", Long.class, code);
+            assertThat(putOrganization(leaf, unitChange(type, refs.unitStatus()), org).statusCode()).isEqualTo(409);
+        }
+        assertThat(putOrganization(leaf, unitChange(9999999, refs.unitStatus()), org).statusCode()).isEqualTo(409);
+        assertConfigured(putOrganization(leaf, unitChange(replacement, refs.unitStatus()), org), 200);
+        assertThat(get(leaf, org).body()).contains("W6_TEAM");
+        assertConfigured(putOrganization(leaf, unitChange(replacement, off), org), 200);
+        assertThat(JsonPath.<Number>read(get(leaf, org).body(), "$.statusId").longValue()).isEqualTo(off);
+        assertThat(putOrganization(leaf, unitChange(replacement, refs.unitStatus()), org).statusCode()).isEqualTo(409);
         long prior = priorEmployee("P106-PRIOR", setup.companies().first(), position, refs, day.minusDays(5));
         long foreign = priorEmployee("P106-FOREIGN", setup.companies().second(), position, refs, day.minusDays(5));
         assertProblem(get(employees + "/" + foreign + company, org), 403, "ACCESS_DENIED");
+        assertProblem(get(employees + "/" + foreign + "/personal-details" + company, org), 403, "ACCESS_DENIED");
         var companyEmployees = get(employees + company + "&search=P106-", org);
         assertConfigured(companyEmployees, 200);
         assertThat(JsonPath.<List<String>>read(companyEmployees.body(), "$.items[*].employeeNumber"))
@@ -2355,10 +2461,31 @@ class IdentityAuthorizationIT {
         assertThat(JsonPath.<Map<String, Object>>read(api.body(), "$.components.schemas.EmployeeRecord.properties"))
                 .containsKeys("id", "employeeNumber", "statusCode", "employmentEndsOn")
                 .doesNotContainKeys("passwordHash", "birthDate", "pictureFileId");
+        assertThat(JsonPath.<Map<String, Object>>read(api.body(), "$.paths")).containsKeys(
+                employees + "/{employeeId}/personal-details", catalogs + "{catalog}");
+        var schemas = JsonPath.<Map<String, Map<String, Object>>>read(api.body(), "$.components.schemas");
+        for (var name : List.of("PersonalDetails", "EmployeePersonalDetails")) {
+            assertThat(schemas.get(name).get("properties").toString()).contains("birthDate", "birthPlaceAr", "birthPlaceLt",
+                    "addressAr", "addressLt", "birthLocalityId", "addressLocalityId", "nationalityCountryId")
+                    .doesNotContain("pictureFileId", "storageKey");
+        }
+        for (var name : List.of("EmployeeCreate", "EmployeeAmend", "UnitAmend", "PositionCreate", "PositionAmend")) {
+            String optional = name.startsWith("Employee") ? "personalDetails" : "statusId";
+            assertThat(schemas.get(name).get("properties").toString()).contains(optional).doesNotContain("pictureFileId");
+            assertThat(schemas.get(name).getOrDefault("required", List.of()).toString()).doesNotContain(optional, "typeId");
+        }
         long roleGrant = jdbc.queryForObject("SELECT F_00 FROM T_10_01_15 WHERE F_08=? AND F_09=?", Long.class,
                 orgUser, organizationRole);
         assertConfigured(post(alarmGrants(orgUser) + "/" + roleGrant + "/revoke" + company, "", setup.token()), 204);
         assertProblem(get(units + company, org), 403, "ACCESS_DENIED");
+        assertProblem(get(details, org), 403, "ACCESS_DENIED");
+        assertProblem(get(catalogs + "countries" + company, org), 403, "ACCESS_DENIED");
+    }
+
+    private static String unitChange(long type, long status) {
+        return """
+                {"nameEn":"Changed","typeId":%d,"statusId":%d,"reason":"Review"}
+                """.formatted(type, status);
     }
 
     @Test
@@ -2402,11 +2529,17 @@ class IdentityAuthorizationIT {
         var day = LocalDate.now(ZoneOffset.UTC);
         breakOrganizationAudit();
         try {
-            assertThat(post(employees, employeeBody("P106-ROLLBACK", companyId, position, refs, day), org).statusCode()).isEqualTo(503);
+            assertThat(post(employees, employeeBody("P106-ROLLBACK", companyId, position, refs, day)
+                    .replace("\"reason\"", "\"personalDetails\":{\"addressLt\":\"Private rollback\"},\"reason\""), org).statusCode()).isEqualTo(503);
         } finally {
             jdbc.execute("DROP TRIGGER hyflo_test_org_audit_failure");
         }
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM T_10_02_09 WHERE F_01='P106-ROLLBACK'", Long.class)).isZero();
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM T_10_02_12 WHERE F_04=?", Long.class, position)).isZero();
+        long placementPosition = responseId(post("/v1/platform/positions", """
+                {"code":"W6_RACE","titleEn":"Placement","positionLevelId":%s,"reason":"Create position"}
+                """.formatted(refs.level()), pos), 201);
+        verifyOperatingDependencies(companyId, company, refs, org, placementPosition, day);
         var add = client.sendAsync(postRequest(employees, employeeBody("P106-RACE", companyId, position, refs, day), org),
                 HttpResponse.BodyHandlers.ofString());
         var deactivate = client.sendAsync(postRequest("/v1/platform/positions/" + position + "/deactivate",
@@ -2426,6 +2559,89 @@ class IdentityAuthorizationIT {
         assertProblem(get("/v1/platform/positions", pos), 403, "ACCESS_DENIED");
         assertThat(post(positionAppointment(platformFirst ? four : three), appointmentBody(platformRole), setup.token()).statusCode())
                 .isEqualTo(409);
+    }
+
+    private void verifyOperatingDependencies(long root, String company, OrgCatalogs refs, String org,
+            long position, LocalDate day) throws Exception {
+        String units = "/v1/organization/units";
+        String body = """
+                {"code":"W6_%s","nameEn":"Original","typeId":%d,"statusId":%d,"parentId":%d,"reason":"Create"}
+                """;
+        long off = jdbc.queryForObject("SELECT F_00 FROM T_10_02_06 WHERE F_01='INACTIVE'", Long.class);
+        String change = unitChange(refs.unitType(), off);
+        long[] ids = new long[12];
+        for (int i = 0; i < ids.length; i++) {
+            ids[i] = responseId(post(units + company, body.formatted(i, refs.unitType(), refs.unitStatus(), root), org), 201);
+        }
+        var tx = new TransactionTemplate(transactions);
+        tx.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
+        long target = tx.execute(status -> {
+            var systems = new PipelineSystemType("W6_SYS", null, null, "System", true);
+            var lines = new PipelineType("W6_LINE", null, null, "Line", true);
+            var operating = new OperationalStatus("W6_OPERATING", null, null, "Operational", true);
+            var current = new AssetStatus("W6_CURRENT", null, null, "Current", true);
+            var stations = new FacilityType("W6_STATION", null, null, "Station", true);
+            var pumps = new EquipmentType("W6_PUMP", null, null, "Pump", true);
+            var type = new AlarmClassification("TYPE", "W6_PROCESS", null, null, "Process", null, null, true);
+            var severity = new AlarmClassification("SEVERITY", "W6_HIGH", null, null, "High", null, 2, true);
+            for (var item : List.of(systems, lines, operating, current, stations, pumps, type, severity))
+                entityManager.persist(item);
+            var model = new EquipmentModel("W6_MODEL", "Synthetic pump", "MOD-W6", null, 1L, pumps);
+            entityManager.persist(model);
+            var system = new PipelineSystem("W6_SYSTEM", null, null, "System", null, null, null, ids[0], systems, operating);
+            entityManager.persist(system);
+            var start = inventoryFacility("W6_START", stations, current, ids[1], null, null);
+            var end = new Facility("W6_END", "End", null, null, null, null, null, null, root, ids[2], null, stations, current, null);
+            entityManager.persist(end);
+            var pipe = inventoryPipeline("W6_PIPE", system, lines, operating, ids[3], start, end, null, null);
+            routeSegment("W6_SEGMENT", pipe, 0, 10, null, null).assignManager(ids[4]);
+            entityManager.persist(new Equipment("W6_PUMP_1", "Pump", null, null,
+                    day.minusDays(5), null, day.minusDays(1), ids[5], model, current));
+            workspaceAlarm("W6_ALARM", ids[6], "PIPELINE", pipe.getId(), 1L, Instant.now(), type, severity);
+            var movable = new PipelineSystem("W6_MOVABLE", null, null, "Movable", null, null, null, root, systems, operating);
+            entityManager.persist(movable);
+            return movable.getId();
+        });
+        responseId(post(units + company, body.formatted("SUB", refs.unitType(), refs.unitStatus(), ids[7]), org), 201);
+        for (int i = 0; i <= 7; i++) {
+            String path = units + "/" + ids[i] + company;
+            var rejected = putOrganization(path, change, org);
+            assertThat(rejected.statusCode()).isEqualTo(409);
+            assertThat(rejected.body()).doesNotContain("W6_", "Pipeline", "Facility", "Equipment", "Alarm");
+            assertThat(get(path, org).body()).contains("Original", "ACTIVE").doesNotContain("INACTIVE", "Changed");
+        }
+        // Owner lock first. The waiting deactivation must see the committed dependency.
+        var waiting = tx.execute(status -> {
+            assertThat(unitScope.lockFacilityUnit(root, ids[8], day)).isTrue();
+            var pending = client.sendAsync(HttpRequest.newBuilder(uri(units + "/" + ids[8] + company))
+                    .header("Authorization", "Bearer " + org).header("Content-Type", "application/json")
+                    .PUT(HttpRequest.BodyPublishers.ofString(change)).build(), HttpResponse.BodyHandlers.ofString());
+            entityManager.find(PipelineSystem.class, target).correctOwnership(ids[8]);
+            return pending;
+        });
+        assertThat(waiting.get(25, java.util.concurrent.TimeUnit.SECONDS).statusCode()).isEqualTo(409);
+        // Deactivation first, with the stale managed unit already present in the owner transaction.
+        tx.executeWithoutResult(status -> {
+            assertThat(unitScope.eligibleOperatingOwnerIds(root, day)).contains(ids[8], ids[9]);
+            try {
+                assertConfigured(putOrganization(units + "/" + ids[9] + company, change, org), 200);
+            } catch (Exception failure) {
+                throw new AssertionError(failure);
+            }
+            assertThat(unitScope.lockFacilityUnit(root, ids[9], day)).isFalse();
+            assertThat(entityManager.find(PipelineSystem.class, target).getOwnerOrganizationUnitId()).isEqualTo(ids[8]);
+        });
+
+        for (int i = 10; i <= 11; i++) {
+            var request = i == 10
+                    ? postRequest(units + company, body.formatted("NESTED", refs.unitType(), refs.unitStatus(), ids[i]), org)
+                    : postRequest("/v1/organization/employees" + company,
+                            employeeBody("W6-PLACEMENT", ids[i], position, refs, day), org);
+            var creation = client.sendAsync(request, HttpResponse.BodyHandlers.ofString());
+            int closed = putOrganization(units + "/" + ids[i] + company, change, org).statusCode();
+            int created = creation.get(25, java.util.concurrent.TimeUnit.SECONDS).statusCode();
+            assertThat(List.of(created, closed)).isIn(List.of(201, 409), List.of(409, 200));
+        }
     }
 
     private static final String PARTIES = "/v1/platform/parties";

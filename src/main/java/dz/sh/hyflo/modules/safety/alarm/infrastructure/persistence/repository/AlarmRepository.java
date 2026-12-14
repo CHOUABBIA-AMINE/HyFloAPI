@@ -36,4 +36,6 @@ public interface AlarmRepository extends Repository<Alarm, Long> {
             order by alarm.id
             """)
     List<Alarm> findRecordedSubjectPage(String subjectType, long subjectId, Set<Long> owners, long after, Pageable page);
+
+    boolean existsByOwnerOrganizationUnitId(long id);
 }

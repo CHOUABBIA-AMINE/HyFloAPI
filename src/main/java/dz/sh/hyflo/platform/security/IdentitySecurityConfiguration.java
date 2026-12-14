@@ -86,6 +86,7 @@ public class IdentitySecurityConfiguration {
                                 "/v1/platform/map-places/{pointId}").authenticated()
                         .requestMatchers(HttpMethod.GET, "/v1/organization/units", "/v1/organization/units/{unitId}",
                                 "/v1/organization/employees", "/v1/organization/employees/{employeeId}",
+                                "/v1/organization/employees/{employeeId}/personal-details",
                                 "/v1/organization/employees/{employeeId}/assignments", "/v1/organization/positions",
                                 "/v1/organization/lookups/{catalog}", "/v1/platform/positions",
                                 "/v1/platform/positions/{positionId}", "/v1/platform/positions/lookups/{catalog}",

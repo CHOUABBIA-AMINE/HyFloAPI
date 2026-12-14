@@ -101,4 +101,6 @@ public interface FacilityRepository extends Repository<Facility, Long> {
             order by f.id
             """)
     List<Facility> managementPage(Set<Long> owners, long afterId, String prefix, Pageable page);
+
+    boolean existsByOwnerOrganizationUnitIdOrManagerOrganizationUnitId(long owner, long manager);
 }

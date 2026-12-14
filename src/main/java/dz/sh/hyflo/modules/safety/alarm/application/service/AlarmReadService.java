@@ -19,6 +19,7 @@
 
 package dz.sh.hyflo.modules.safety.alarm.application.service;
 
+import dz.sh.hyflo.modules.foundation.organization.application.service.OrganizationUnitScopeService.AlarmDependencies;
 import dz.sh.hyflo.modules.engineering.topology.application.service.NetworkReadService;
 import dz.sh.hyflo.modules.engineering.topology.application.service.NetworkReadService.AssetAdmission;
 import dz.sh.hyflo.modules.engineering.topology.application.service.TopologyRevisionEvidenceService;
@@ -42,7 +43,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 @Service
 @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
-public class AlarmReadService {
+public class AlarmReadService implements AlarmDependencies {
     private static final int PAGE_SIZE = 50;
     private static final int MAX_BATCHES = 20;
     private static final Set<String> LIFECYCLE_KINDS = Set.of("RAISED", "ACKNOWLEDGED", "CLEARED", "CLOSED");
@@ -154,4 +155,10 @@ public class AlarmReadService {
     public record Item(String alarmId, String alarmNumber, String title, Instant raisedAt, Instant firstDetectedAt,
             CatalogValue type, CatalogValue severity, CatalogValue status, String topologyRevisionId, String provenance) {}
     public record AssetAlarmPage(String subjectTypeCode, String subjectId, List<Item> items, String nextAfterId) {}
+
+    @Override
+    @Transactional(propagation = org.springframework.transaction.annotation.Propagation.MANDATORY, readOnly = true)
+    public boolean referencesUnit(long unitId) {
+        return alarms.existsByOwnerOrganizationUnitId(unitId);
+    }
 }

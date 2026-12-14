@@ -19,6 +19,7 @@
 
 package dz.sh.hyflo.modules.engineering.topology.application.service;
 
+import dz.sh.hyflo.modules.foundation.organization.application.service.OrganizationUnitScopeService.TopologyDependencies;
 import dz.sh.hyflo.modules.coordination.audit.application.service.TopologyManagementAuditService;
 import dz.sh.hyflo.modules.coordination.audit.application.service.TopologyManagementAuditService.Change;
 import dz.sh.hyflo.modules.engineering.topology.domain.model.*;
@@ -49,7 +50,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 @RequiredArgsConstructor
 @Transactional(isolation = Isolation.READ_COMMITTED)
-public class TopologyManagementService {
+public class TopologyManagementService implements TopologyDependencies {
     private static final PageRequest WINDOW = PageRequest.of(0, 101);
     private final TopologyManagementAuthorizationService access;
     private final TopologyManagementAuditService audit;
@@ -1381,5 +1382,13 @@ public class TopologyManagementService {
             if (ids.size() < WINDOW.getPageSize()) return;
             after = ids.getLast();
         }
+    }
+
+    @Override
+    @Transactional(propagation = org.springframework.transaction.annotation.Propagation.MANDATORY, readOnly = true)
+    public boolean referencesUnit(long unitId) {
+        return systems.existsByOwnerOrganizationUnitId(unitId)
+                || pipelines.existsByOwnerOrganizationUnitId(unitId)
+                || segments.existsByManagerOrganizationUnitId(unitId);
     }
 }

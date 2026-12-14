@@ -19,6 +19,7 @@
 
 package dz.sh.hyflo.modules.foundation.organization.application.service;
 
+import dz.sh.hyflo.modules.foundation.reference.application.service.PartyGeographyService;
 import dz.sh.hyflo.modules.coordination.audit.application.service.OrganizationManagementAuditService;
 import dz.sh.hyflo.modules.coordination.audit.application.service.OrganizationManagementAuditService.Change;
 import dz.sh.hyflo.modules.foundation.identity.application.service.OrganizationManagementAuthorizationService;
@@ -49,9 +50,13 @@ public class OrganizationManagementService {
     private final OrganizationManagementAuthorizationService auth;
     private final OrganizationManagementAuditService audit;
     private final EmployeeAssignmentService placements;
+    private final OrganizationUnitScopeService.AssetDependencies assetDependencies;
+    private final OrganizationUnitScopeService.TopologyDependencies topologyDependencies;
+    private final OrganizationUnitScopeService.AlarmDependencies alarmDependencies;
     private final OrganizationUnitRepository units;
     private final OrganizationUnitTypeRepository unitTypes;
     private final OrganizationUnitStatusRepository unitStatuses;
+    private final PartyGeographyService geography;
     private final EmployeeRepository employees;
     private final EmployeeTypeRepository employeeTypes;
     private final EmployeeStatusRepository employeeStatuses;
@@ -63,16 +68,19 @@ public class OrganizationManagementService {
     private final AssignmentStatusRepository assignmentStatuses;
 
     public record Names(String ar, String fr, String en) {}
-    public record Person(String firstAr, String lastAr, String firstLt, String lastLt, String email, String phone, long typeId) {}
-    public record PositionDetails(Names titles, Names descriptions, long levelId) {}
+    public record Person(String firstAr, String lastAr, String firstLt, String lastLt, String email, String phone, long typeId,
+            PersonalFields personal) {}
+    public record PersonalFields(LocalDate birthDate, String birthPlaceAr, String birthPlaceLt,
+            String addressAr, String addressLt, Long birthLocalityId, Long addressLocalityId, Long nationalityCountryId) {}
+    public record PositionDetails(Names titles, Names descriptions, long levelId, Long statusId) {}
     public record Page<T>(List<T> items, Long nextAfterId) {}
     public record UnitView(long id, String code, Names names, String label, Long parentId, long typeId,
-            String typeCode, String statusCode, LocalDate validFrom, LocalDate validTo) {}
+            String typeCode, long statusId, String statusCode, LocalDate validFrom, LocalDate validTo) {}
     public record EmployeeView(long id, String employeeNumber, String firstNameAr, String lastNameAr, String firstNameLt,
             String lastNameLt, String email, String phone, long typeId, String statusCode, LocalDate hiredOn,
             LocalDate employmentEndsOn) {}
     public record PositionView(long id, String code, Names titles, Names descriptions, String label, long levelId,
-            String levelCode, String statusCode) {}
+            String levelCode, long statusId, String statusCode) {}
     public record AssignmentView(long id, long employeeId, long unitId, long positionId, long typeId, String statusCode,
             LocalDate validFrom, LocalDate validTo) {}
     public record LookupView(long id, String code, String label, Boolean active) {}
@@ -108,14 +116,24 @@ public class OrganizationManagementService {
     }
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
-    public UnitView renameUnit(CurrentIdentity principal, long company, long id, Names names, String reason, Locale locale) {
+    public UnitView renameUnit(CurrentIdentity principal, long company, long id, Names names, Long typeId,
+            Long statusId, String reason, Locale locale) {
         auth.writeCompany(principal, company);
         var row = ownedUnit(company, id, true);
+        var priorType = row.getOrganizationUnitType();
+        var priorStatus = row.getOrganizationUnitStatus();
+        var type = typeId == null ? priorType : required(unitTypes.findById(typeId));
+        var status = statusId == null ? priorStatus : required(unitStatuses.findById(statusId));
+        if (!status.getId().equals(priorStatus.getId()) && (units.existsByOrganizationUnit_Id(id)
+                || assignments.countUnendedForUnit(id, today()) != 0 || assetDependencies.referencesUnit(id)
+                || topologyDependencies.referencesUnit(id) || alarmDependencies.referencesUnit(id))) throw conflict();
         var actor = auth.writeCompany(principal, company);
         var before = unitNames(row);
+        row.reviseClassification(type, status);
         row.rename(names.ar(), names.fr(), names.en());
         record("unit.rename", "OrganizationUnit", id, company, actor, reason, Change.value("nameAr", before.ar(), names.ar()),
-                Change.value("nameFr", before.fr(), names.fr()), Change.value("nameEn", before.en(), names.en()));
+                Change.value("nameFr", before.fr(), names.fr()), Change.value("nameEn", before.en(), names.en()),
+                Change.value("typeId", priorType.getId(), type.getId()), Change.value("statusId", priorStatus.getId(), status.getId()));
         return unitView(row, locale);
     }
 
@@ -145,11 +163,11 @@ public class OrganizationManagementService {
         var activeAssignment = required(assignmentStatuses.findByCode("ACTIVE"));
         var row = new Employee(number, person.firstAr(), person.lastAr(), person.firstLt(), person.lastLt(),
                 hired, end, employeeType, activeEmployee);
-        amend(row, person, employeeType);
+        amend(row, person, employeeType, reason);
         var actor = auth.writeCompany(principal, company);
         employees.save(row);
         var assignment = placements.assign(row.getId(), unit, position, start, assignmentType, activeAssignment);
-        record("employee.create", "Employee", row.getId(), company, actor, reason,
+        recordEmployee(person, "employee.create", "Employee", row.getId(), company, actor, reason,
                 Change.value("employeeTypeId", null, person.typeId()), Change.value("hiredOn", null, hired),
                 Change.value("employmentEndsOn", null, end), Change.value("assignmentId", null, assignment.getId()),
                 Change.value("unitId", null, unitId), Change.value("positionId", null, positionId),
@@ -162,10 +180,10 @@ public class OrganizationManagementService {
         auth.writeCompany(principal, company);
         var row = ownedEmployee(company, id, true);
         var type = required(employeeTypes.findById(person.typeId()));
-        var actor = auth.writeCompany(principal, company);
         var prior = row.getEmployeeType().getId();
-        amend(row, person, type);
-        record("employee.amend", "Employee", id, company, actor, reason, Change.value("employeeTypeId", prior, type.getId()),
+        amend(row, person, type, reason);
+        var actor = auth.writeCompany(principal, company);
+        recordEmployee(person, "employee.amend", "Employee", id, company, actor, reason, Change.value("employeeTypeId", prior, type.getId()),
                 Change.privateField("directoryDetails"));
         return employeeView(row);
     }
@@ -238,13 +256,17 @@ public class OrganizationManagementService {
         auth.writePositions(principal);
         var level = required(positionLevels.findById(fields.levelId()));
         var status = required(positionStatuses.findByCode("ACTIVE"));
+        if (fields.statusId() != null && !fields.statusId().equals(status.getId())) {
+            status = required(positionStatuses.findByCode("INACTIVE"));
+            if (!fields.statusId().equals(status.getId())) throw conflict();
+        }
         var names = fields.titles();
         var desc = fields.descriptions();
         var row = new Position(code, names.ar(), names.fr(), names.en(), desc.ar(), desc.fr(), desc.en(), level, status);
         var actor = auth.writePositions(principal);
         positions.save(row);
         record("position.create", "Position", row.getId(), null, actor, reason,
-                Change.value("code", null, code), Change.value("levelId", null, level.getId()), Change.value("status", null, "ACTIVE"));
+                Change.value("code", null, code), Change.value("levelId", null, level.getId()), Change.value("status", null, status.getCode()));
         return positionView(row, locale);
     }
 
@@ -256,13 +278,19 @@ public class OrganizationManagementService {
         var names = fields.titles();
         var desc = fields.descriptions();
         var actor = auth.writePositions(principal);
+        var priorStatus = row.getPositionStatus();
+        if (fields.statusId() != null && !fields.statusId().equals(priorStatus.getId())) {
+            var inactive = vacantInactiveStatus(id);
+            if (!fields.statusId().equals(inactive.getId())) throw conflict();
+            row.amendStatus(inactive);
+        }
         var prior = row.getPositionLevel().getId();
         var priorTitles = positionTitles(row);
         row.amend(names.ar(), names.fr(), names.en(), desc.ar(), desc.fr(), desc.en(), level);
         record("position.amend", "Position", id, null, actor, reason,
                 Change.value("levelId", prior, level.getId()), Change.value("titleAr", priorTitles.ar(), names.ar()),
                 Change.value("titleFr", priorTitles.fr(), names.fr()), Change.value("titleEn", priorTitles.en(), names.en()),
-                Change.privateField("description"));
+                Change.privateField("description"), Change.value("statusId", priorStatus.getId(), row.getPositionStatus().getId()));
         return positionView(row, locale);
     }
 
@@ -270,18 +298,28 @@ public class OrganizationManagementService {
     public PositionView deactivate(CurrentIdentity principal, long id, String reason, Locale locale) {
         auth.writePositions(principal);
         var row = positions.lockById(id).orElseThrow(OrganizationManagementService::denied);
-        if (assignments.countUnendedForPosition(id, today()) != 0) throw conflict();
-        var inactive = required(positionStatuses.findByCode("INACTIVE"));
+        var inactive = vacantInactiveStatus(id);
         var actor = auth.writePositions(principal);
         row.deactivate(inactive);
         record("position.deactivate", "Position", id, null, actor, reason, Change.value("status", "ACTIVE", "INACTIVE"));
         return positionView(row, locale);
     }
 
+    private PositionStatus vacantInactiveStatus(long id) {
+        if (assignments.countUnendedForPosition(id, today()) != 0) throw conflict();
+        return required(positionStatuses.findByCode("INACTIVE"));
+    }
+
     public Page<LookupView> lookups(CurrentIdentity principal, Long company, String catalog, long after, Locale locale) {
         if (company == null) {
             auth.readPositions(principal);
             if (!Set.of("position-levels", "position-statuses").contains(catalog)) throw denied();
+        } else if ("countries".equals(catalog) || "localities".equals(catalog)) {
+            auth.readPersonalDetails(principal, company);
+            long cursor = cursor(after);
+            var choices = "countries".equals(catalog) ? geography.eligibleCountries(cursor) : geography.eligibleLocalities(cursor);
+            return page(choices.stream().map(e -> lookup(e.id(), e.code(), e.ar(), e.fr(), e.en(), true, locale))
+                    .toList(), LookupView::id);
         } else auth.readCompany(principal, company);
         long id = cursor(after);
         var records = switch (catalog) {
@@ -324,7 +362,8 @@ public class OrganizationManagementService {
     }
 
     private OrganizationUnit ownedUnit(long company, long id, boolean lock) {
-        var unit = units.findForInitialization(id).orElseThrow(OrganizationManagementService::denied);
+        var unit = (lock ? units.lockById(id) : units.findForInitialization(id))
+                .orElseThrow(OrganizationManagementService::denied);
         Set<Long> visited = new HashSet<>();
         var ancestor = unit;
         while (true) {
@@ -333,7 +372,7 @@ public class OrganizationManagementService {
             boolean isCompany = "COMPANY".equals(ancestor.getOrganizationUnitType().getCode());
             if (isCompany) {
                 if (key != company || ancestor.getParentUnit() != null) throw denied();
-                return lock ? units.lockById(id).orElseThrow(OrganizationManagementService::denied) : unit;
+                return unit;
             }
             if (ancestor.getParentUnit() == null) throw denied();
             ancestor = units.findForInitialization(ancestor.getParentUnit().getId()).orElseThrow(OrganizationManagementService::denied);
@@ -348,7 +387,9 @@ public class OrganizationManagementService {
         return employees.findOwned(id, scope).orElseThrow(OrganizationManagementService::denied);
     }
 
-    private static void requireEligibleAncestors(OrganizationUnit unit, LocalDate start, LocalDate end) {
+    private void requireEligibleAncestors(OrganizationUnit unit, LocalDate start, LocalDate end) {
+        // A transfer may already have traversed this unit before acquiring its write lock.
+        if (units.currentEligibleId(unit.getId(), start).isEmpty()) throw conflict();
         for (var current = unit; current != null; current = current.getParentUnit()) {
             if (!current.getOrganizationUnitType().isActive() || !current.getOrganizationUnitStatus().hasCode("ACTIVE")
                     || start.isBefore(current.getValidFrom()) || (current.getValidTo() != null &&
@@ -364,16 +405,52 @@ public class OrganizationManagementService {
         return rows.getFirst();
     }
 
-    private static void amend(Employee row, Person person, EmployeeType type) {
+    public PersonalFields personalDetails(CurrentIdentity principal, long company, long id) {
+        auth.readPersonalDetails(principal, company);
+        var row = ownedEmployee(company, id, false);
+        return new PersonalFields(row.getBirthDate(), row.getBirthPlaceAr(), row.getBirthPlaceLt(),
+                row.getAddressAr(), row.getAddressLt(), row.getBirthLocalityId(), row.getAddressLocalityId(),
+                row.getNationalityCountryId());
+    }
+
+    private static void rejectPrivateReason(String reason, LocalDate birth, String... text) {
+        if (birth != null && reason.contains(birth.toString())) throw new IllegalArgumentException();
+        String normalized = reason.toLowerCase(Locale.ROOT);
+        for (String value : text) {
+            if (value == null || value.isBlank()) continue;
+            String field = value.strip().toLowerCase(Locale.ROOT);
+            if (java.util.regex.Pattern.compile("(?<![\\p{L}\\p{N}])" + java.util.regex.Pattern.quote(field)
+                    + "(?![\\p{L}\\p{N}])").matcher(normalized).find()) {
+                throw new IllegalArgumentException();
+            }
+        }
+    }
+
+    private static Long changed(Long before, Long after) {
+        return java.util.Objects.equals(before, after) ? null : after;
+    }
+
+    private void amend(Employee row, Person person, EmployeeType type, String reason) {
+        rejectPrivateReason(reason, row.getBirthDate(), row.getBirthPlaceAr(), row.getBirthPlaceLt(),
+                row.getAddressAr(), row.getAddressLt());
         row.amendDirectoryDetails(person.firstAr(), person.lastAr(), person.firstLt(), person.lastLt(),
                 person.email(), person.phone(), type);
+        var p = person.personal();
+        if (p == null) return;
+        rejectPrivateReason(reason, p.birthDate(), p.birthPlaceAr(), p.birthPlaceLt(), p.addressAr(), p.addressLt());
+        geography.validateIndependentSelections(changed(row.getNationalityCountryId(), p.nationalityCountryId()),
+                changed(row.getBirthLocalityId(), p.birthLocalityId()), changed(row.getAddressLocalityId(), p.addressLocalityId()));
+        row.updatePersonalDetails(p.birthDate(), p.birthPlaceAr(), p.birthPlaceLt(), p.addressAr(), p.addressLt(),
+                row.getEmail(), row.getPhone(), p.birthLocalityId(), p.addressLocalityId(), p.nationalityCountryId(),
+                row.getPictureFileId());
     }
 
     private static UnitView unitView(OrganizationUnit row, Locale locale) {
         var names = unitNames(row);
         return new UnitView(row.getId(), row.getCode(), names, label(names, row.getCode(), locale),
                 row.getParentUnit() == null ? null : row.getParentUnit().getId(), row.getOrganizationUnitType().getId(),
-                row.getOrganizationUnitType().getCode(), row.getOrganizationUnitStatus().getCode(), row.getValidFrom(), row.getValidTo());
+                row.getOrganizationUnitType().getCode(), row.getOrganizationUnitStatus().getId(),
+                row.getOrganizationUnitStatus().getCode(), row.getValidFrom(), row.getValidTo());
     }
 
     private static Names unitNames(OrganizationUnit row) {
@@ -394,7 +471,8 @@ public class OrganizationManagementService {
         var titles = positionTitles(row);
         return new PositionView(row.getId(), row.getCode(), titles,
                 new Names(row.getDescriptionAr(), row.getDescriptionFr(), row.getDescriptionEn()), label(titles, row.getCode(), locale),
-                row.getPositionLevel().getId(), row.getPositionLevel().getCode(), row.getPositionStatus().getCode());
+                row.getPositionLevel().getId(), row.getPositionLevel().getCode(),
+                row.getPositionStatus().getId(), row.getPositionStatus().getCode());
     }
 
     private static AssignmentView assignmentView(EmployeeAssignment row) {
@@ -433,6 +511,13 @@ public class OrganizationManagementService {
     private static <T> Page<T> page(List<T> values, java.util.function.ToLongFunction<T> id) {
         if (values.size() <= 100) return new Page<>(values, null);
         return new Page<>(List.copyOf(values.subList(0, 100)), id.applyAsLong(values.get(99)));
+    }
+
+    private void recordEmployee(Person person, String operation, String target, long id, long company,
+            Actor actor, String reason, Change... fields) {
+        var changes = new java.util.ArrayList<>(List.of(fields));
+        if (person.personal() != null) changes.add(Change.privateField("personalDetails"));
+        record(operation, target, id, company, actor, reason, changes.toArray(Change[]::new));
     }
 
     private void record(String operation, String target, long id, Long company, Actor actor, String reason, Change... fields) {

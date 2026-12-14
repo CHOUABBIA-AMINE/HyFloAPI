@@ -63,4 +63,10 @@ public interface EmployeeAssignmentRepository extends Repository<EmployeeAssignm
         and (a.validTo is null or a.validTo > :today)
         """)
     long countUnendedForPosition(long positionId, LocalDate today);
+
+    @Query("""
+        select count(a) from EmployeeAssignment a where a.organizationUnit.id = :unitId
+          and (a.validTo is null or a.validTo > :today)
+        """)
+    long countUnendedForUnit(long unitId, LocalDate today);
 }

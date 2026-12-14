@@ -65,4 +65,19 @@ public class PartyGeographyService {
     private static void positive(Long id) {
         if (id != null && id <= 0) throw new IllegalArgumentException();
     }
+
+    public List<Entry> eligibleCountries(long afterId) {
+        return countries(afterId);
+    }
+
+    public List<Entry> eligibleLocalities(long afterId) {
+        return localities(afterId, null);
+    }
+
+    /** Each non-null reference is a changed selection. Nationality does not constrain locality. */
+    public void validateIndependentSelections(Long nationality, Long birth, Long address) {
+        if (nationality != null) validate(nationality, null);
+        if (birth != null) validate(null, birth);
+        if (address != null && !address.equals(birth)) validate(null, address);
+    }
 }

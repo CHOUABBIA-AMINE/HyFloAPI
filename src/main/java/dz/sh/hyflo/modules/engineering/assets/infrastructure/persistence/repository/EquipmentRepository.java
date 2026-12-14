@@ -35,4 +35,6 @@ public interface EquipmentRepository extends Repository<Equipment, Long> {
             and (lower(x.code) like :prefix escape '!' or lower(x.name) like :prefix escape '!') order by x.id
             """)
     java.util.List<Equipment> directory(java.util.Set<Long> owners, long cursor, String prefix, org.springframework.data.domain.Pageable page);
+
+    boolean existsByOwnerOrganizationUnitId(long id);
 }
