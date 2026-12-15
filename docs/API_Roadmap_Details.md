@@ -2629,3 +2629,539 @@ Extend existing lookups overload, keep PositionManagementController caller and e
 **Representative acceptance and limits.** Exact source and extended controlled scenario assertions establish four Unit and Employee Create/Amend rows, three Position rows, selected horizontal field alignment, title-only Position register, read-only code/employee number, existing exact mutation bodies, same-name state disambiguation, parent-scoped collections, 102-row controlled traversal, stale parent and nationality response rejection, mismatched ancestry rejection, independent birth/residence choices, no manual geographic paging, existing unavailable ID preservation and explicit clearing/cancel behavior. Existing protected admission, record/locale/narrow/RTL and lifecycle regressions remain. Live lane 04 proves synthetic create/amend/readback, selection of W6 locality 102 beyond first page, exclusion of inactive state, independent residence/nationality, exact saved-ID hydration, read-only placement, unchanged personal payload omission, confirmed locality clear preserving other private values, foreign-scope and same-bearer revoked lookup denials, and existing transfer/termination/deactivation journey. No new production, calibration, SITE or deployment acceptance. Tests provide representative geometry/layout and browser workflow evidence, not exhaustive proof of each General-information alignment or each geography-specific record/company/session/locale race; source cancellation and existing general regressions support but do not substitute for dedicated assertions. No local full rerun, visual screenshots or independent database inspection claimed. Employee photos remain deferred; unspecified residual owner concerns are not inferred or closed.
 
 **Publication and remaining gate.** Paired documentation only: append docs/WEB_Roadmap_Details.md in WEB (0 create/1 update/0 delete) and docs/API_Roadmap_Details.md plus docs/ROADMAP.md in API (0 create/2 update/0 delete). Message `docs(roadmap): record W6G development acceptance` in both existing main branches with independent expected-head guards, no force. Preserve previous acceptance history, historical bounded W6 completion and both shared roadmaps unchanged; P1-01.01 and R05.01 independently planned, W4A visual review deferred to Phase 1 end. After applicable documentation CI startup, stop. Before W7, obtain explicit owner graphical/functional acceptance or separately register any concrete residual correction. No W7 or other implementation authorized here.
+
+
+### P1-01.01 — Company-wide facility publication implementation envelope — 2026-12-15
+
+**Revision:** 2 — owner-approved design, 15 December 2026  
+**Disposition:** PLANNED — envelope registered; explicitly selected as the next implementation task after both documentation gates pass and owner Next. Registration only; no implementation in this publication.  
+**Repository:** CHOUABBIA-AMINE/HyFloAPI · Platform: API  
+**Source reference:** `5d9f7f472c4c3b4c78fc79517a539c052afe68ef` (inspected baseline, not a publication lease).  
+**Dependencies:** P1-01, P1-04D. Independent of R05.01; common facility eligibility semantics must remain consistent.  
+**Registration message:** `docs(roadmap): register facility correction envelopes and select P1-01.01` (combined paired registration, owner requested both envelopes together).  
+**Exact implementation message:** `fix(network): publish all eligible company facilities`
+
+#### 1. Authority and objective
+
+Implement the owner-approved 14 December company-wide amendment. It supersedes the original segment-endpoint-only correction. The shared roadmap already records this scope; retain historical entries. The reported local response of 23 facilities and no stations despite more than 60 stored facilities is an owner observation, not a verified database census. Acceptance is based on admitted Assets records, not a guessed target total.
+
+The current `NetworkReadService.sharedMapFacilities` obtains candidates from pipeline departure/arrival and connection origin/destination facility IDs, merges them and calls Assets. Replace this discovery mechanism only. Company map publication starts with authoritative Facility ownership, not a relationship to a pipeline, system, segment or topology node. Do not change pipeline/geometry selection or broaden protected detail authorization. Do not modify R05.01 inventory behavior in this task.
+
+#### 2. Business rules and invariants
+
+At a single effective UTC date d, a facility qualifies if its recorded owner organization unit is in the company owner set resolved by the existing authenticated HUMAN account path, and each of retirementDate and decommissioningDate is null or strictly later than d. Use the existing `OrganizationUnitScopeService.eligibleOperatingOwnerIds` result, not user-supplied owner IDs, company codes, manager IDs or a selected operating scope. No new status, installation/commissioning date, type-active, product, location or network membership predicate is added to this endpoint.
+
+| Case | API result |
+|---|---|
+| Current eligible standalone, connected or system-only facility | Include |
+| Company with facilities but no eligible pipelines or systems | Include facilities |
+| Eligible descendant owner | Include |
+| Foreign owner or ineligible branch | Exclude |
+| Retirement/decommissioning before or on effective date | Exclude |
+| Future retirement/decommissioning | Include if otherwise eligible |
+| Unclassified/inactive type | Preserve existing map classification fallback; do not exclude solely for type |
+| No usable location | Include row with null location; no marker |
+| No protected detail grant | Include shared projection if eligible; protected detail remains denied |
+
+The publication is a shared company projection, not a grant of detail, management, composition, alarms, or other protected reads. No new private fields, user-selectable company parameters or generic entity serialization.
+
+#### 3. Design and owner contracts
+
+Existing HyFlo modular layered architecture (Java 25, Spring Boot 4.2.0, MySQL, one JPA model). Reuse Assets-owned repository and scalar services. No new domain entity, tables, migration, permission, controller or DTO. Preserve the class-level read-only REPEATABLE_READ transaction already present on `NetworkReadService`; authorization and enrichment occur inside that request boundary. Do not add redundant transaction infrastructure.
+
+```mermaid
+flowchart TD
+    A[Authenticated HUMAN] --> B[Existing company and eligible owner resolution]
+    B --> C[Assets FacilityRepository: eligible owner and lifecycle]
+    C --> D[Ascending ID page: fetch 51, return at most 50]
+    D --> E[Existing classification, product and location enrichment]
+    E --> F[Existing Company Map response]
+    F --> G[Independent detail authorization on selection]
+```
+
+##### 3.1 Assets repository
+
+Add to `FacilityRepository.java`, reusing `NetworkFacility` and its existing projection field names (including verified `f.locationId`):
+
+```java
+@Query("""
+    select f.id as id, f.code as code, f.name as label,
+           f.facilityType.code as typeCode, f.locationId as locationId
+    from Facility f
+    where f.ownerOrganizationUnitId in :owners
+      and f.id > :afterId
+      and (f.retirementDate is null or f.retirementDate > :date)
+      and (f.decommissioningDate is null or f.decommissioningDate > :date)
+    order by f.id
+    """)
+List<NetworkFacility> findCurrentCompanyMapFacilities(
+        @Param("owners") Set<Long> owners,
+        @Param("date") LocalDate date,
+        @Param("afterId") long afterId,
+        Pageable pageable);
+```
+
+No topology join, no offset traversal, no count query, no collection join that duplicates a Facility. Do not remove existing repository methods used by scoped reads. Preserve current database identifiers. Query/index performance tuning is deferred unless measured evidence makes it necessary for the accepted bounded page.
+
+##### 3.2 Assets application service
+
+In `FacilityNetworkReadService.java`, introduce the proposed scalar owner contract:
+
+```java
+public record FacilityPage(List<FacilityItem> items, Long nextAfterId) {}
+
+public FacilityPage currentCompanyMapFacilities(
+        Set<Long> owners, LocalDate date, long afterId) {
+    if (afterId < 0) throw new IllegalArgumentException("Invalid cursor");
+    if (owners.isEmpty()) return new FacilityPage(List.of(), null);
+    var rows = facilities.findCurrentCompanyMapFacilities(
+            owners, date, afterId, PageRequest.of(0, MAP_PAGE_LIMIT + 1));
+    var items = rows.stream().limit(MAP_PAGE_LIMIT)
+            .map(row -> new FacilityItem(row.getId(), row.getCode(),
+                    row.getLabel(), row.getTypeCode(), row.getLocationId()))
+            .toList();
+    Long next = rows.size() > MAP_PAGE_LIMIT ? items.getLast().id() : null;
+    return new FacilityPage(items, next);
+}
+```
+
+Reuse `MAP_PAGE_LIMIT = 50` and the existing `FacilityItem`. The service is an internal owner contract; it does not authenticate arbitrary caller-provided owner sets. Its caller must resolve authorized owners before invoking it. Reject invalid internal arguments as appropriate; no fallback to unrestricted reads.
+
+##### 3.3 Topology application service
+
+Replace the candidate-union loop in `NetworkReadService.sharedMapFacilities` with:
+
+```java
+public SharedMapFacilityPage sharedMapFacilities(
+        CurrentIdentity principal, String afterId, String language) {
+    var read = authorizeSharedMap(principal);
+    String requestedLanguage = mapLanguage(language);
+    long after = afterId == null ? 0 : positiveId(afterId);
+    var page = facilities.currentCompanyMapFacilities(
+            read.owners(), read.date(), after);
+    return new SharedMapFacilityPage(
+            classifiedMapFacilities(page.items(), requestedLanguage),
+            page.nextAfterId());
+}
+```
+
+Preserve `authorizeSharedMap`, `mapLanguage`, `positiveId`, `classifiedMapFacilities`, `locatedAssets`, existing classification fallback, active product-code resolution, nullable location and sorted distinct product codes. Enrich returned rows only, not the lookahead record. Keep TreeSet/other imports and topology query methods where still used by other features. No changes to pipeline membership, graph, schematic, composition, asset authorization or protected workspace rules.
+
+#### 4. REST and pagination contract
+
+Existing `GET /v1/network/map/facilities` (deployment context prefix may be `/hyflo/api`). Optional `language=en|fr|ar` (default en); optional positive decimal string `afterId`. First request omits cursor. Preserve existing response fields: `items`, `nextAfterId`; each item has `assetId` (`facility:<id>`), `code`, `label`, `location`, `facilityTypeCode`, `productCodes`, `facilityTypeLabel`, `facilityCategory`, `station`, `markerKind`. Use the existing DTO and location object exactly. No terminal property on shared map is required by either correction.
+
+200 with empty items and null nextAfterId for a legitimate empty company/page; invalid cursor/language 400; authentication and authorization denials remain 401/403; required dependency failures retain existing safe unavailable response (503). Preserve no-store, no raw exception/SQL details. No total count or existence leak.
+
+IDs strictly ascend. Return 50 or fewer per page. Cursor is the last returned raw numeric ID represented in REST as string, not `facility:<id>` and not the 51st ID. Cursor null when no more rows. Complete traversal for unchanged admitted records; no claim of a frozen cross-request snapshot. Re-evaluate live authorization per page, and do not promise consistency under concurrent mutations or date rollover beyond the existing per-request boundary. 0, 1, 49, 50, 51, 100, 1,001 records are relevant page-boundary examples. 1,001 requires 21 pages. Keep unlocated records in the count and cursor sequence.
+
+Known consumer limit: the registered WEB baseline loads at most 20 pages (1,000 rows). This task does not modify WEB. At P1-07, verify actual consumer behavior with representative volumes; if coverage is incomplete, select a separate WEB correction before claiming full paired acceptance. No invented plant coordinates or synthetic markers for missing location.
+
+#### 5. Exact implementation write scope
+
+**0 create / 7 update / 0 delete.** Paths relative to repository root:
+
+```text
+src/main/java/dz/sh/hyflo/modules/engineering/assets/infrastructure/persistence/repository/FacilityRepository.java
+src/main/java/dz/sh/hyflo/modules/engineering/assets/application/service/FacilityNetworkReadService.java
+src/main/java/dz/sh/hyflo/modules/engineering/topology/application/service/NetworkReadService.java
+src/test/java/dz/sh/hyflo/IdentityAuthorizationIT.java
+docs/MODULES.md
+docs/API_Roadmap_Details.md
+docs/ROADMAP.md
+```
+
+Combined registration-only publication: append both envelopes to API docs/API_Roadmap_Details.md and selection/amendment to API docs/ROADMAP.md; synchronize the two facility-correction rows and selection paragraph in docs/WEB_API_ROADMAP.md in both repositories (API 0 create/3 update/0 delete; WEB 0 create/1 update/0 delete). Implementation publication for P1-01.01 alone: the seven paths above, append-only where required. No shared roadmap edits during implementation; later acceptance/status reconciliation is separately selected. Do not change schema, DTOs, auth manifest, configuration, dependency versions, workflow, shard inventory, WEB, telemetry, simulation or unrelated queries. Refresh all consumers and exact write paths before registration; if scope insufficient, register amendment before editing.
+
+#### 6. Test and acceptance plan
+
+Extend the existing methods in `IdentityAuthorizationIT` (no new method identities planned). Tests are authenticated HTTP against disposable MySQL. Use isolated synthetic records and a controlled effective date relative to UTC. Compare expected fixture IDs and membership independent of the implementation query; check complete traversal, not merely count. Existing assertions for standalone exclusions (`FAC_NEW`, `R06_PAGE_0` and other old network-derived exclusions) must be amended only where the approved membership rule changes. Preserve all negative security and lifecycle assertions. Update page expectations and fixture helper classification maps for newly eligible facilities; do not weaken exact response-field assertions.
+
+| Existing case | Scope |
+|---|---|
+| readsRecordedCompanyMapWithoutGrantingDetailAccess | M01–M10, M12–M18; test page traversal and independent detail denial |
+| configuresFacilityClassificationAndReadsConnectedMapFacilities | M02, M10–M11, M17–M18; preserve classification tests, update exact population |
+| managesAuthorizedCoreFacilitiesAndRecordedMapReadback | M02, M07–M11, M16; standalone create, location and lifecycle readback |
+| managesAuthorizedCoreNetworkAndRecordedGeometryReadback | M03, M12, M18; system link/unlink does not change map membership |
+
+| ID | Mandatory verification |
+|---|---|
+| M01 | Connected facilities remain present |
+| M02 | Eligible standalone facilities present |
+| M03 | System-only facility present, network link/unlink alone does not change membership |
+| M04 | Company without eligible pipelines/systems still returns current facilities; truly empty company returns empty |
+| M05 | Eligible descendant organization owner admitted |
+| M06 | Foreign company and expired/ineligible owner branch excluded; existing HUMAN/account denials preserved |
+| M07 | Retirement past/on effective UTC date excluded |
+| M08 | Decommissioning past/on effective UTC date excluded |
+| M09 | Future lifecycle dates admitted; null cutoffs admitted |
+| M10 | Unlocated row retained, null location; valid location retained |
+| M11 | EN/FR/AR and fallback, active product codes, unclassified metadata preserved |
+| M12 | Distinct ascending numeric IDs regardless of duplicated network references |
+| M13 | Exactly 50 eligible rows terminate with null cursor; empty continuation safe |
+| M14 | 51 eligible rows produce 50 + 1 without duplicates or gaps, including rejected records around boundary |
+| M15 | >1,000 eligible rows (e.g. 1,001), every page <=50, all expected IDs exactly once; no hidden cap |
+| M16 | Ordinary eligible account can see shared projection; map-visible standalone protected detail/composition remains denied where not authorized |
+| M17 | Invalid cursor/language, missing auth, ineligible/service account, no-store and safe errors preserved |
+| M18 | Runtime OpenAPI, shared map wire shape, existing pipeline/geometry/protected reads and management regressions preserved |
+
+Do not interpret interactive checklist selections from the earlier draft as test results. No tests executed in preparing this envelope.
+
+#### 7. CI, publication and closure (future authorized stages only)
+
+At selection refresh main, parent/tree, relevant commits, both roadmap registers and exact-SHA CI; ensure no responsible failed gate pending. Confirm dependency acceptance. Register this bounded envelope and exact messages before implementing. Local targeted validation if Java 25/Docker available:
+
+```sh
+./mvnw --batch-mode --no-transfer-progress -DskipITs clean verify
+./mvnw --batch-mode --no-transfer-progress '-Dit.test=IdentityAuthorizationIT#readsRecordedCompanyMapWithoutGrantingDetailAccess+configuresFacilityClassificationAndReadsConnectedMapFacilities+managesAuthorizedCoreFacilitiesAndRecordedMapReadback+managesAuthorizedCoreNetworkAndRecordedGeometryReadback' verify
+```
+
+Avoid redundant full local suites; hosted `HyFloAPI Build` is the overall gate. Existing baseline 48 unit/93 genuine MySQL cases, A/B/C shards 28/22/43, aggregate accounting and coverage/artifact evidence. Preserve inventory unless explicitly amended; no skipped database cases. Security scan separately applicable, not presumed passed. Publish one selected stage to existing main with expected-head guard, no force/branch/PR. Verify exact parent, tree, changed paths, blobs, message and preservation. Observe applicable exact-SHA CI startup and stop. If not triggered, report limitation and Actions > HyFloAPI Build > Run workflow > main (if available). Only a later owner-selected reconciliation can accept development on passing exact-SHA evidence. P1-07 retains paired WEB/operator acceptance.
+
+#### 8. Sources and remaining limitations
+
+- [AGENTS.md](https://github.com/CHOUABBIA-AMINE/HyFloAPI/blob/5d9f7f472c4c3b4c78fc79517a539c052afe68ef/AGENTS.md)
+- [Amended registered scope](https://github.com/CHOUABBIA-AMINE/HyFloAPI/blob/5d9f7f472c4c3b4c78fc79517a539c052afe68ef/docs/API_Roadmap_Details.md#L2529-L2541)
+- [Shared roadmap](https://github.com/CHOUABBIA-AMINE/HyFloAPI/blob/5d9f7f472c4c3b4c78fc79517a539c052afe68ef/docs/WEB_API_ROADMAP.md)
+- [CI workflow](https://github.com/CHOUABBIA-AMINE/HyFloAPI/blob/5d9f7f472c4c3b4c78fc79517a539c052afe68ef/.github/workflows/build.yml)
+
+The code is a registered implementation design, not compiled or executed. Registration baselines and gates are recorded below. Owner explicitly selects P1-01.01 as next implementation task after green paired documentation checks; no implementation in this registration. W6F/W6G bounded development acceptance is retained; W6 owner graphical/functional acceptance remains qualified and W7 paused. No local DB modification, schema execution, production/SITE acceptance or deployment.
+
+### R05.01 — Configuration-based facility inventory implementation envelope — 2026-12-15
+
+**Revision:** 2 — owner-approved design, 15 December 2026  
+**Disposition:** PLANNED — amended scope and envelope registered; not selected for implementation. P1-01.01 is the owner-selected next task.  
+**Repository:** CHOUABBIA-AMINE/HyFloAPI · Platform: API  
+**Source reference:** `5d9f7f472c4c3b4c78fc79517a539c052afe68ef` (inspected baseline, not a publication lease).  
+**Dependencies:** R05, P1-04D; independent of P1-01.01 implementation. Both tasks use consistent facility owner/lifecycle predicates and touch common files; refresh and reconcile before each execution.  
+**Registration message:** `docs(roadmap): register facility correction envelopes and select P1-01.01` (combined paired registration, owner requested both envelopes together).  
+**Exact implementation message:** `fix(overview): count configured facility classifications`
+
+#### 1. Approved scope and supersession
+
+The 14 December registration corrected the literal `STATION` and `TERMINAL` type-code matching while retaining network-related station candidates in company and system contexts. The owner now explicitly approves the following amendment:
+
+1. Company Overview counts every current eligible company station, independent of network linkage, including when the company has no eligible pipelines/systems.
+2. Pipeline System Overview counts only current eligible stations represented by the existing system-facility and eligible pipeline endpoint relationships.
+3. Both contexts retain distinct terminal counting based on recorded eligible pipeline departure and arrival roles, not actual flow direction. Terminal membership alone adds neither inlet nor outlet.
+4. Assets owns an independent terminal designation on active classified facility types. It need not be in Transport, and is not inferred from code, name, marker style or topology. No additional station/terminal mutual-exclusion invariant is imposed.
+5. Preserve FacilityType category FK F_08; append terminal F_09 through the explicit narrow field-order exception described below. Existing classification request compatibility, authorization and audit remain intact.
+
+These decisions replace the options in the previous draft and supersede the earlier R05.01 relationship-only company station population. The owner-authorized registration synchronizes the amended scope in both shared roadmaps; no implementation or acceptance is inferred.
+
+#### 2. Source finding and minimal mechanism
+
+`OverviewInventoryService` currently accumulates eligible pipeline IDs, departure/arrival IDs, and explicit system facility IDs, and calls `FacilityInventoryService.currentTypeCodes`. Literal `STATION`/`TERMINAL` comparisons then compute the counters. Existing runtime observations of 22 systems, 52 pipelines and zero facility counts are historical owner reports, not a verified census. The actual catalog values and resulting counts must be determined by authorized configuration and admitted data.
+
+`FacilityClassificationService` already has administrative type reads, validated assignment, live classification authorization, locked versioned writes and an atomic generic audit-delta mechanism. `FacilityType` already has station and markerKind properties. Extend these, not a second catalog, a new permission, a generic engine or hardcoded customer mapping. Keep existing HyFlo Java 25/Spring Boot/MySQL and JPA model conventions. No new REST endpoints, WEB code, Flyway migration, dependencies, security mechanism or CI lane.
+
+#### 3. Business semantics
+
+Define eligible facility E(f,d): recorded owner organization unit belongs to the resolved authorized eligible-owner set, retirement date null or strictly later than effective UTC date d, decommissioning date null or strictly later than d. Match the P1-01.01 predicate; do not add installation/commissioning date, asset-status, product or location predicates. A facility without coordinates can be counted.
+
+For the facility's recorded type, S(f) = active type AND active assigned category AND category code TRANSPORT AND station flag true. T(f) = active type AND active assigned category AND terminal flag true. Missing category is unclassified. No fallback to old literal codes or markers; inactive type/category cannot count even if retained flags are true. Preserve existing station and marker domain rules.
+
+| Scope | Stations | Inlet terminals | Outlet terminals |
+|---|---|---|---|
+| Authorized company | Distinct eligible Assets facilities satisfying S, with or without network linkage | Distinct eligible terminal facilities satisfying T at recorded departures of eligible company pipelines | Distinct eligible terminal facilities satisfying T at recorded arrivals of eligible company pipelines |
+| Authorized pipeline system | Distinct eligible station facilities satisfying S in union of explicit system links and eligible pipeline endpoints | Distinct eligible terminal facilities satisfying T at recorded departures of eligible pipelines of that system | Distinct eligible terminal facilities satisfying T at recorded arrivals of eligible pipelines of that system |
+
+Keep existing current eligible system/pipeline selection, company and system authority, UTC effective date, system/pipeline counts and scope selectors. Do not use map access as permission for inventory. A terminal may count once in each direction if recorded in both roles. A terminal with only system membership counts in neither. No hydraulic flow or live direction inference. All totals are structural inventory, not SCADA data or measured operating state.
+
+```mermaid
+flowchart TD
+    A[Existing live Overview authorization] --> B{Context}
+    B -->|Company| C[All eligible Assets facilities: count station flag]
+    B -->|System| D[Explicit system links + eligible endpoints: count station flag]
+    B --> E[Existing admitted system and pipeline sets]
+    E --> F[Validate all referenced facility IDs; preserve dangling-reference failure]
+    F --> G[Distinct departures: terminal flag]
+    F --> H[Distinct arrivals: terminal flag]
+    C --> I[Existing Overview response]
+    D --> I
+    G --> I
+    H --> I
+```
+
+All paths must complete successfully before returning totals. Company-wide count does not replace validation of the existing system/endpoint reference union.
+
+#### 4. Physical schema and explicit governance exception
+
+Existing table `T_30_02_01` (`FacilityType`):
+
+| Field | Column | Disposition |
+|---|---|---|
+| id | F_00 | unchanged |
+| code | F_01 | unchanged, unique immutable code |
+| nameAr/nameFr/nameEn | F_02/F_03/F_04 | unchanged |
+| active | F_05 | unchanged |
+| station | F_06 | unchanged |
+| markerKind | F_07 | unchanged |
+| facilityCategory | F_08 | unchanged nullable FK to T_30_02_14.F_00, T_30_02_01_FK_01 |
+| terminal | F_09 | new non-null Boolean, default false |
+| version | A_01 | unchanged, last persistent field |
+
+The owner explicitly authorizes a single exception to the ordinary-fields-before-associations convention: in `FacilityType` only, declare `terminal` immediately after the existing F_08 association and before A_01. This preserves consecutive F_NN declaration order, existing FK/column meanings and optimistic version last. It does not authorize a general convention change, renumbering, other model changes or migration history changes.
+
+```java
+// Existing F_08 association remains exactly as is.
+@Column(name = "F_09", nullable = false)
+@org.hibernate.annotations.ColumnDefault("false")
+private boolean terminal;
+// Existing @Version A_01 remains the final persistent field.
+```
+
+Existing constructor remains compatible; new instances default false. Do not infer terminal designation from historical labels/codes or markerKind. No business assignments seeded. For an existing development schema, the supported additive Hibernate update must retain F_08 data and default old records to false; verify this with a disposable pre-change schema/table fixture, not a real database. Fresh schema proof alone is not proof of update compatibility. Preserve default validate and isolated test create-drop behavior, and the existing dev update strategy. No Flyway or production backfill, no destructive reset. If additive compatibility cannot be proven within the allowlist, stop and register an exact scope amendment. Explicitly report fresh-schema and additive-update evidence separately.
+
+#### 5. Domain and catalog command design
+
+In `FacilityType.java`, keep existing constructor and provide the proposed four-argument domain operation:
+
+```java
+public void classify(FacilityCategory category, boolean station,
+                     boolean terminal, String markerKind);
+```
+
+Retain all existing checks: inactive type or inactive selected category invalid; station true requires TRANSPORT; marker must be one of the existing valid marker kinds and requires a category. Add terminal true requires a category, with the same active checks. Both flags can be true for an eligible Transport type; terminal true may be assigned to an eligible non-Transport category. Do not permit unclassification with explicit incompatible flags or markers. A valid unclassification sets category=null, station=false, terminal=false, markerKind=null. Do not silently reinterpret invalid legacy station/marker inputs. Retirement preserves historical assigned values but effective counting excludes inactive types.
+
+Preserve the three-argument overload for existing internal callers: delegate using current terminal when the new category is non-null, false when category is null. Reuse the new validation. Review callers; do not add bypass setters.
+
+##### 5.1 Existing REST endpoints and additive contract
+
+- GET `/v1/platform/facility-classification/types`: add `terminal` Boolean to administrative type rows and generated runtime OpenAPI. Existing fields, pagination, no-store and security remain.
+- PUT `/v1/platform/facility-classification/types/{typeId}/assignment`: add optional nullable `Boolean terminal` in `FacilityClassificationRequest.Assignment`; preserve required categoryId, station, markerKind, expectedVersion fields and existing nullable semantics.
+- GET/POST `/v1/platform/facility-classification/categories`: unchanged.
+
+Example (synthetic):
+
+```json
+{"categoryId":"12","station":false,"terminal":true,"markerKind":"terminal","expectedVersion":"3"}
+```
+
+| Request terminal property | categoryId | Result |
+|---|---|---|
+| true | eligible active category | designate terminal |
+| false | eligible active category | remove designation |
+| omitted or null | eligible active category | preserve locked current terminal value |
+| omitted/null/false | null | clear designation, with station=false and markerKind=null as required by existing domain rules |
+| true | null | 400, no mutation |
+| any | inactive/invalid category or inactive type | preserve existing rejection behavior |
+
+Omitted/null is treated as unspecified, not a clear command. Use explicit false to remove the designation without clearing category. Request examples are proposed transport extensions, not existing runtime output. On success preserve HTTP 204, type readback with incremented version for an actual mutation; no new guarantee of version increment on no-op. Preserve 400/401/403/404/409/503 semantics and no-store. No extra fields in Company Map or Overview DTOs, no new exposed type configuration in other lookups. Verify legacy consumers accept the additive admin response; if strict consumer changes are necessary, separately register them, not incidental WEB edits.
+
+##### 5.2 Application service and audit
+
+Extend `FacilityClassificationService.assign` and controller delegation with optional terminal. Resolve the final Boolean after live write authorization and target lock/expectedVersion validation, inside the existing transaction. Validate explicitly true with null category before computing the clear result. Preserve existing category lock/assignment flow and all authorization sequencing. Add terminal to `TypeRow` and `FacilityClassificationResponse.Type` mapping. Extend assignment before/after snapshots with terminal Boolean text; existing `MapConfigurationAuditService` records changed fields atomically, no new operation enum or service required. Existing operation names TYPE_CLASSIFIED and TYPE_UNCLASSIFIED remain. No authorization expansion; reuse `FACILITY_CLASSIFICATION_READ` / `FACILITY_CLASSIFICATION_CONFIGURE` and existing live authority. No auto-grant or new curator provisioning.
+
+Two concurrent writes with the same version cannot both overwrite a changed assignment. Stale version yields existing conflict. Audit failure must roll back flag/category/marker/version as part of the same transaction. Authorization before protected lookup/existence, safe errors, no caller-supplied actor IDs. Existing revocation and locking guarantees remain; no stronger operation-time fencing claim is made without evidence.
+
+#### 6. Assets persistence and inventory contract
+
+##### 6.1 Referenced facility classification projection
+
+Extend `FacilityRepository.findInventoryReferences` / `InventoryFacility` with scalar fields for type active, station, terminal, category code and nullable category active. Keep existing ID, owner, typeCode, retirementDate, decommissioningDate accessors as needed by current consumers. Proposed JPQL:
+
+```java
+@Query("""
+    select f.id as id, f.ownerOrganizationUnitId as ownerId,
+           t.code as typeCode, f.retirementDate as retirementDate,
+           f.decommissioningDate as decommissioningDate,
+           t.active as typeActive, t.station as station,
+           t.terminal as terminal, c.code as categoryCode,
+           c.active as categoryActive
+    from Facility f join f.facilityType t left join t.facilityCategory c
+    where f.id in :ids
+    """)
+List<InventoryFacility> findInventoryReferences(@Param("ids") List<Long> ids);
+```
+
+Proposed added projection getters `Boolean getTypeActive()`, `Boolean getStation()`, `Boolean getTerminal()`, `String getCategoryCode()`, `Boolean getCategoryActive()`. Do not filter owner/lifecycle/category/type eligibility in this initial reference resolution. Missing referenced facility must still cause `Incomplete inventory facility references`, even if new company-wide station count could be calculated independently. Existing foreign, retired, inactive, unclassified records are not missing references; process according to their own rules. No JPA entity crosses the Assets/Topology boundary.
+
+##### 6.2 Company-wide station aggregate
+
+Add a separate owner repository query, no network join and no location requirement:
+
+```java
+@Query("""
+    select count(f.id)
+    from Facility f join f.facilityType t join t.facilityCategory c
+    where f.ownerOrganizationUnitId in :owners
+      and (f.retirementDate is null or f.retirementDate > :date)
+      and (f.decommissioningDate is null or f.decommissioningDate > :date)
+      and t.active = true and c.active = true
+      and c.code = 'TRANSPORT' and t.station = true
+    """)
+long countCurrentCompanyStations(@Param("owners") Set<Long> owners,
+                                 @Param("date") LocalDate date);
+```
+
+Each Facility has a single type and type has one category, so this join is non-multiplying. If implementation introduces additional joins, retain distinct facility identity semantics. No in-memory loading of the complete facility estate merely for counting. Existing TRANSPORT category invariant is preserved, not a hardcoded list of facility types. Empty authorized owner sets must not become unrestricted queries.
+
+##### 6.3 Application service
+
+In `FacilityInventoryService`, propose the scalar owner contract:
+
+```java
+public record InventoryClassification(boolean station, boolean terminal) {}
+public Map<Long, InventoryClassification> currentClassifications(
+        Set<Long> facilityIds, Set<Long> eligibleOwners, LocalDate date);
+public long countCurrentCompanyStations(Set<Long> eligibleOwners, LocalDate date);
+```
+
+Reuse existing bounded 500-ID batches and the existing `current(end,date)` helper. For each batch require complete reference resolution before applying owner/lifecycle filtering. For each eligible record:
+
+```java
+boolean classified = Boolean.TRUE.equals(row.getTypeActive())
+        && row.getCategoryCode() != null
+        && Boolean.TRUE.equals(row.getCategoryActive());
+boolean station = classified && "TRANSPORT".equals(row.getCategoryCode())
+        && Boolean.TRUE.equals(row.getStation());
+boolean terminal = classified && Boolean.TRUE.equals(row.getTerminal());
+```
+
+Return false/false for an otherwise eligible but unclassified or inactive-type/category record; omit foreign/lifecycle-ineligible records. Use ID-keyed map. Return empty map for empty IDs, and zero for an empty eligible-owner set in the count method; preserve caller authorization. The caller controls transaction and effective date. Do not swallow dependency exceptions or return false zero for unavailable data. Replace obsolete `currentTypeCodes` only after verifying all callers; retain it if needed by an unchanged consumer, no unauthorized cross-scope change.
+
+#### 7. Topology inventory implementation
+
+Preserve both public read-only REPEATABLE_READ entry points (`inventory`, `workspaceInventory`), existing scope/context resolution, system paging, accumulator, eligible pipeline filters and the union of system links/departures/arrivals. Remove hardcoded STATION/TERMINAL facility type constants. Always resolve the existing full reference union before returning either company or system results. Proposed replacement in private inventory aggregation:
+
+```java
+var classifications = facilities.currentClassifications(
+        totals.facilityIds, owners, date);
+long stations = systemId == null
+        ? facilities.countCurrentCompanyStations(owners, date)
+        : classifications.values().stream()
+                .filter(InventoryClassification::station).count();
+long inlets = totals.departures.stream()
+        .map(classifications::get).filter(Objects::nonNull)
+        .filter(InventoryClassification::terminal).count();
+long outlets = totals.arrivals.stream()
+        .map(classifications::get).filter(Objects::nonNull)
+        .filter(InventoryClassification::terminal).count();
+return new Inventory(scopeId, date, systemCount, totals.pipelineIds.size(),
+        stations, inlets, outlets);
+```
+
+Import owner scalar record and `java.util.Objects` as needed. No direct Assets repositories or models imported in Topology. Do not return a partial count if any required read fails. Company count and referenced terminal classification must be read under the existing inventory transaction, not separately cached. No materialized counters or inferred pipeline roles. Preserve `HashSet` distinctness and exact scope.
+
+##### 7.1 Worked synthetic example
+
+| Facility | Type flags | Network relationship | Company Map eligible? | Company stations | System A stations | Inlet/Outlet (System A) |
+|---|---|---|---|---:|---:|---|
+| CS01 | station | System A link, several endpoints | Yes | 1 | 1 | 0/0 |
+| PS01 | station | System A link | Yes | 1 | 1 | 0/0 |
+| CS02 | station | No link, no coordinates | API row only | 1 | 0 | 0/0 |
+| T1 | terminal | Departure only | Yes | 0 | 0 | 1/0 |
+| T2 | terminal | Arrival and departure | Yes | 0 | 0 | 1/1 |
+| T3 | terminal | Arrival only | Yes | 0 | 0 | 0/1 |
+| T4 | terminal | System link only | Yes | 0 | 0 | 0/0 |
+| **Totals** | | | 7 eligible API records | **3** | **2** | **2/2** |
+
+Assume all are current, eligible owners, active classified types; terminal roles belong to eligible pipelines. No real data or count prediction. For a company with zero eligible systems/pipelines and five eligible classified stations, result is 0 systems, 0 pipelines, 5 stations, 0 inlets, 0 outlets. A truly empty admitted population returns all zero.
+
+#### 8. Existing Overview API
+
+Keep both routes and DTOs unchanged:
+
+- GET `/v1/overview/inventory?scopeId=company:<id>` or `pipeline-system:<id>`
+- GET `/v1/workspace/overview/inventory` with existing continuation
+
+Preserve existing scopeId/contextId, asOfDate, pipelineSystems, pipelines, stations, inletTerminals, outletTerminals and workspace wrapper/labels/continuation. Use live `OVERVIEW_INVENTORY_READ` authorization and existing scope semantics. Preserve no-store; existing dangling in-scope references return safe 503 (existing error code IDENTITY_UNAVAILABLE) without partial count or identifying the missing record. Retain same-bearer denial on revocation and independent company/system authority. No additional read authority from the map or catalog.
+
+#### 9. Exact implementation write scope
+
+**0 create / 14 update / 0 delete.** Paths relative to repository root:
+
+```text
+src/main/java/dz/sh/hyflo/modules/engineering/assets/domain/model/FacilityType.java
+src/main/java/dz/sh/hyflo/modules/engineering/assets/infrastructure/persistence/repository/FacilityRepository.java
+src/main/java/dz/sh/hyflo/modules/engineering/assets/application/service/FacilityInventoryService.java
+src/main/java/dz/sh/hyflo/modules/engineering/assets/application/service/FacilityClassificationService.java
+src/main/java/dz/sh/hyflo/modules/engineering/assets/api/request/FacilityClassificationRequest.java
+src/main/java/dz/sh/hyflo/modules/engineering/assets/api/response/FacilityClassificationResponse.java
+src/main/java/dz/sh/hyflo/modules/engineering/assets/api/controller/FacilityClassificationController.java
+src/main/java/dz/sh/hyflo/modules/engineering/topology/application/service/OverviewInventoryService.java
+src/test/java/dz/sh/hyflo/IdentityAuthorizationIT.java
+src/test/java/dz/sh/hyflo/EngineeringPersistenceIT.java
+docs/ARCHITECTURE.md
+docs/MODULES.md
+docs/API_Roadmap_Details.md
+docs/ROADMAP.md
+```
+
+Architecture documentation must record exact F_09 default/nullability and the narrow exception; module docs record Assets contract and amended company/system semantics. No `FacilityTypeRepository` change expected: reuse existing fetch, lock and category assignment methods. No Audit service change expected: reuse generic deltas. No change to Company Map response or P1-01.01 query. Do not change auth manifests, seed business assignments, schema config, deployment, dependencies, CI workflow, shard inventory or WEB code. Existing seed SQL omits the new flag; verify default and preserved seed behavior, do not change fixtures outside scope without registration.
+
+Combined registration stage: record amended R05.01 company/system scope, explicit owner-approved task-local schema exception and both envelopes in API `docs/API_Roadmap_Details.md` and `docs/ROADMAP.md`; synchronize both correction rows and selection paragraph in `docs/WEB_API_ROADMAP.md` in both repositories. Exact registration write set: API 0 create/3 update/0 delete, WEB 0 create/1 update/0 delete; same registration message on each, independent expected-head guards and applicable documentation CI gates. Preserve historical records and all unrelated statuses. The approved narrow exception is recorded in this envelope and will be recorded in docs/ARCHITECTURE.md during the R05.01 implementation; no general AGENTS.md convention change. R05.01 is registered but unselected. Executable implementation is API only (14 updates above). No shared roadmap edit in implementation commit; acceptance/status reconciliation separately selected.
+
+#### 10. Test strategy and exact acceptance cases
+
+Extend existing `IdentityAuthorizationIT` and `EngineeringPersistenceIT` method identities. Use authenticated HTTP with actual disposable MySQL and existing transaction/fixture helpers. No new test-method identities planned; if independent additive-update proof cannot be implemented safely in an existing case, register the necessary exact test scope and inventory amendment rather than weaken proof. Existing unit/integration inventories are not test results.
+
+| Existing test | Required extensions |
+|---|---|
+| countsAuthorizedCompanyOverviewInventoryFromDistinctOwnerRecords | Independent CS/PS/DT type assignments; standalone and no-pipeline company counts; distinct/directional counts, exact workspace equivalence; existing paging and authorization |
+| countsAuthorizedOverviewInventoryFromOwnerRecords | System-only candidate population; inactive/unclassified fixtures; unchanged dangling-reference 503 |
+| configuresFacilityClassificationAndReadsConnectedMapFacilities | Optional terminal property and readback, valid non-Transport terminal, invalid category/flag combinations, legacy omission/null, explicit false, valid clear, audit evidence, unchanged map shape |
+| checksLiveMapConfigurationAuthorityBeforeLookup | Existing unauthorized/invalid target behavior; terminal write/read denial and revocation |
+| serializesMapConfigurationAndRollsBackWhenAuditFails | Concurrent same-version terminal changes, stale conflict and atomic rollback |
+| mapsEveryEngineeringTableConstraintAndOwnerRepository | Exact F_09 mapping, non-null/default false and existing F_08 FK/column and A_01 preserved; actual MySQL metadata |
+| roundTripsSyntheticEngineeringRecords | Persist/reload terminal true/false; additive compatibility proof using isolated pre-change shape where safely supported |
+
+Review all fixture helpers that create literal STATION/TERMINAL records, especially the company and scoped inventory tests. Explicitly classify those expected to count; include unconfigured literal codes as negative controls. Existing company fixture has an unlinked station; its company station expectation changes from 2 to 3 if no further fixture changes are made, while system counts remain 1 or 2 as currently appropriate. Derive exact counts from final fixtures; do not blindly replace every old expected value. Preserve pipeline/system totals and authorization cases. Ensure the synthetic CS/PS/DT assignments are made by authorized catalog HTTP in at least one end-to-end inventory readback scenario, not solely direct entity setup. Configure synthetic values only, never assume real codes are assigned.
+
+| ID | Mandatory verification |
+|---|---|
+| I01 | Active Transport CS with station flag counted |
+| I02 | Active Transport PS with station flag counted |
+| I03 | Inactive type and unclassified type excluded from both station and terminal counters |
+| I04 | Inactive category excluded from both counters |
+| I05 | Configured DT and a terminal assigned to an active non-Transport category counted at recorded roles; no additional category restriction |
+| I06 | Terminal marker without terminal flag does not count; flag without terminal marker does count |
+| I07 | Literal STATION/TERMINAL codes alone do not count |
+| I08 | Departure-only terminal contributes one inlet, zero outlets |
+| I09 | Arrival-only terminal contributes zero inlets, one outlet |
+| I10 | Terminal at both recorded roles contributes once to each |
+| I11 | Terminal with system membership alone contributes neither directional count |
+| I12 | Duplicate system/endpoint/pipeline associations deduplicate per facility and role |
+| I13 | Foreign/ineligible owners, retired/decommissioned facilities excluded at UTC boundary; future dates admitted |
+| I14 | Genuine empty company/system returns zero; company with zero pipelines/systems but eligible standalone stations returns nonzero stations only |
+| I15 | Dangling in-scope facility reference fails closed (503) for both inventory paths; company aggregate cannot mask it |
+| I16 | Authorized classification HTTP write followed by admin readback and both inventory reads; flag and audit delta persist |
+| I17 | Legacy request omitting terminal or passing null preserves prior designation when category remains; explicit false removes it |
+| I18 | Stale version and concurrent changed assignments reject overwrite |
+| I19 | Valid unclassification clears terminal/station/marker; terminal=true with no category or other invalid legacy combination rejected; both flags allowed when station rule met |
+| I20 | Audit failure rolls back terminal, category, other flags and version |
+| I21 | Missing auth, unauthorized read/write, same-session revocation and existing target protection preserved |
+| I22 | Fresh MySQL schema proves F_09 non-null/default false, F_08 FK unchanged, actual persistence; separately prove additive update on disposable pre-change schema preserves F_08 and defaults old rows false, no destructive reset |
+| I23 | Both Overview endpoints agree per authorized context, existing system/pipeline totals and context paging unchanged |
+| I24 | Runtime OpenAPI reflects optional/nullable request property and Boolean response field; existing Overview/Map shapes unchanged |
+| I25 | Standalone current station counts in company (including unlocated and no-pipeline), not system until admitted by existing relationship; link/unlink does not change company count |
+
+Do not treat earlier interactive checklist selections as executed evidence. Actual tests must run; direct SQL metadata/source inspection alone does not establish authorized HTTP workflow acceptance. Verify no hidden fixture dependency on old type literals. Test actual runtime OpenAPI, not a fabricated static snapshot.
+
+#### 11. Validation, CI and publication (future authorized stages only)
+
+Refresh live main, parent/tree, relevant history, both roadmap registers, source consumers and exact-SHA CI before registration/implementation. Preserve W6 priority unless owner selects this independent correction. Verify both shared roadmap copies after any authorized registration synchronization. Existing `HyFloAPI Build` required overall gate: baseline 48 unit tests, 93 MySQL integration cases across A/B/C (28/22/43), aggregate exact accounting, coverage and verified artifact. No new CI lane; no skipped database proof or fabricated security scan. Local focused commands when available:
+
+```sh
+./mvnw --batch-mode --no-transfer-progress -DskipITs clean verify
+./mvnw --batch-mode --no-transfer-progress '-Dit.test=IdentityAuthorizationIT#countsAuthorizedCompanyOverviewInventoryFromDistinctOwnerRecords+countsAuthorizedOverviewInventoryFromOwnerRecords+configuresFacilityClassificationAndReadsConnectedMapFacilities+checksLiveMapConfigurationAuthorityBeforeLookup+serializesMapConfigurationAndRollsBackWhenAuditFails,EngineeringPersistenceIT#mapsEveryEngineeringTableConstraintAndOwnerRepository+roundTripsSyntheticEngineeringRecords' verify
+```
+
+Use existing test tooling and genuine MySQL; avoid redundant full local suite. If local environment unavailable, report limitation and retain required hosted gates. Publish only after selected registration/implementation with expected-head guard on main, no force, branch or PR. Verify exact parent/tree/blobs/path scope/message. Observe exact-SHA applicable CI startup and stop; no automatic acceptance or next execution. If startup unavailable, report and give Actions > HyFloAPI Build > Run workflow > main where dispatch exists (WEB equivalent for paired registration). Later owner-selected acceptance records actual evidence, and P1-07 retains integrated Map/Overview operator acceptance. No production calibration or deployment approval inferred.
+
+#### 12. Sources and remaining limitations
+
+- [AGENTS.md](https://github.com/CHOUABBIA-AMINE/HyFloAPI/blob/5d9f7f472c4c3b4c78fc79517a539c052afe68ef/AGENTS.md)
+- [Original R05.01 registration](https://github.com/CHOUABBIA-AMINE/HyFloAPI/blob/5d9f7f472c4c3b4c78fc79517a539c052afe68ef/docs/API_Roadmap_Details.md#L2509-L2519)
+- [Shared roadmap](https://github.com/CHOUABBIA-AMINE/HyFloAPI/blob/5d9f7f472c4c3b4c78fc79517a539c052afe68ef/docs/WEB_API_ROADMAP.md)
+- [Architecture](https://github.com/CHOUABBIA-AMINE/HyFloAPI/blob/5d9f7f472c4c3b4c78fc79517a539c052afe68ef/docs/ARCHITECTURE.md)
+- [CI workflow](https://github.com/CHOUABBIA-AMINE/HyFloAPI/blob/5d9f7f472c4c3b4c78fc79517a539c052afe68ef/.github/workflows/build.yml)
+
+Owner approved the scope, F_09 narrow exception, independent terminal designation and request compatibility. Registered method names, JPQL and test placements are design contracts, not implemented facts. Additive schema compatibility and consumer compatibility remain unverified until tested. Registration only: no code changes, schema execution or local DB modification, no new release, deployment, operational or SITE acceptance. R05.01 awaits separate owner selection; P1-01.01 is next. W6F/W6G bounded acceptance retained, W6 owner review remains qualified and W7 paused.
+
+#### Combined registration publication and next gate
+
+**Registration baseline and selection — 2026-12-15.** Owner explicitly requested recording both approved envelopes in the repositories and marking P1-01.01 as next. API main `13eb4bc813cf59115471bec29dddc827401cc72d`, parent `4d7c786e25df62d862dbf908100c343cc2f03550`, tree `a1e4d4d9191dfe06a91dccbf82763c7f9d2e63f9`, [HyFloAPI Build](https://github.com/CHOUABBIA-AMINE/HyFloAPI/actions/runs/49509368291) completed successfully. WEB main `66de2251c48b2d10854aed6df4a3856360940dcc`, parent `2c53396c0653c50f3eb4da7405f4360de672d069`, tree `3b03ae441530485b862efcdefd40e69475916cf7`, [HyFloWEB Build](https://github.com/CHOUABBIA-AMINE/HyFloWEB/actions/runs/49509360672) completed successfully. Shared roadmap previously identical at blob `7bcda1097f650ad4bdafee0386962dbcba138d2e`. Compared API draft reference 5d9f7f472c4c3b4c78fc79517a539c052afe68ef to refreshed main: only W6F organization/reference code, the W6F portion of IdentityAuthorizationIT, and documentation changed; the eight relevant existing IdentityAuthorizationIT cases remain present. Preserve exact accepted W6F/W6G pins and W6 qualified owner acceptance; W7 remains paused. No new implementation is started.
+
+**Exact documentation scope and message.** API: docs/API_Roadmap_Details.md and docs/ROADMAP.md append-only, docs/WEB_API_ROADMAP.md two correction rows and the adjacent correction selection paragraph only (0 create/3 update/0 delete). WEB: docs/WEB_API_ROADMAP.md identical synchronized content (0 create/1 update/0 delete). Message in both: `docs(roadmap): register facility correction envelopes and select P1-01.01`. This combines the two draft registration messages in one documentation-only commit per repository. Both API tasks retain PLANNED status; P1-01.01 is explicitly next; R05.01 is not selected. Revalidate exact file paths and main, parent/tree, blobs, message and relevant CI before implementation. Observe both exact-SHA documentation CI startups and stop. After both registration checks pass, owner Next selects P1-01.01 API implementation only. R05.01 requires a subsequent independent selection. No W6 acceptance waiver, WEB implementation, release or deployment. P1-07 retains paired consumer and operator verification.
