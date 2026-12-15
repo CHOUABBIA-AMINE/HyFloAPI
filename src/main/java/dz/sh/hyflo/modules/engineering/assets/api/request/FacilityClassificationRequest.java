@@ -29,9 +29,10 @@ public final class FacilityClassificationRequest {
             @Schema(nullable = true) String nameAr, @Schema(nullable = true) String nameFr,
             @Schema(nullable = true) String nameEn) {}
 
+    @Schema(name = "FacilityClassificationAssignment")
     public record Assignment(@JsonProperty(required = true) @Schema(nullable = true) String categoryId,
             @JsonProperty(required = true) Boolean station,
-            @Schema(nullable = true, requiredMode = Schema.RequiredMode.NOT_REQUIRED) Boolean terminal,
+            @Schema(nullable = true, types = {"boolean", "null"}, requiredMode = Schema.RequiredMode.NOT_REQUIRED) Boolean terminal,
             @JsonProperty(required = true) @Schema(nullable = true) String markerKind,
             @JsonProperty(required = true) String expectedVersion) {}
 }

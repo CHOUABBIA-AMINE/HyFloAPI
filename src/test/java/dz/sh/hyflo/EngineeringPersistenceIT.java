@@ -370,7 +370,9 @@ class EngineeringPersistenceIT {
             var dataSource = new org.springframework.jdbc.datasource.DriverManagerDataSource(
                     isolated.getJdbcUrl(), isolated.getUsername(), isolated.getPassword());
             var database = new JdbcTemplate(dataSource);
-            try (var ignored = facilityTypeSchema(isolated, "create")) {
+            // The container starts empty. Hibernate's create-only action avoids attempting
+            // to drop nonexistent FK/table objects while retaining halt_on_error=true.
+            try (var ignored = facilityTypeSchema(isolated, "create-only")) {
                 // Construct the exact pre-R05.01 table shape in this independent schema only.
             }
             database.execute("ALTER TABLE T_30_02_01 DROP COLUMN F_09");

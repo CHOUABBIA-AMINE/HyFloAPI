@@ -1802,18 +1802,25 @@ class IdentityAuthorizationIT {
                 MAP_TYPES + "/{typeId}/assignment", SHARED_FACILITIES);
         String assignmentRef = JsonPath.read(api.body(), "$.paths['" + MAP_TYPES
                 + "/{typeId}/assignment'].put.requestBody.content['application/json'].schema['$ref']");
+        assertThat(assignmentRef).isEqualTo("#/components/schemas/FacilityClassificationAssignment");
         String assignmentSchema = "$.components.schemas['" + assignmentRef.substring(assignmentRef.lastIndexOf('/') + 1) + "']";
+        assertThat(JsonPath.<Map<String, Object>>read(api.body(), "$.components.schemas.Assignment.properties"))
+                .containsKeys("employeeId", "unitId", "positionId").doesNotContainKey("terminal");
+        assertThat(JsonPath.<Map<String, Object>>read(api.body(), assignmentSchema + ".properties"))
+                .containsKeys("categoryId", "station", "markerKind", "expectedVersion", "terminal")
+                .doesNotContainKey("employeeId");
         var terminalProperty = JsonPath.<Map<String, Object>>read(api.body(), assignmentSchema + ".properties.terminal");
         assertThat(terminalProperty.get("type")).isIn("boolean", List.of("boolean", "null"), List.of("null", "boolean"));
         assertThat(Boolean.TRUE.equals(terminalProperty.get("nullable"))
                 || (terminalProperty.get("type") instanceof List<?> types && types.contains("null"))).isTrue();
-        assertThat(JsonPath.<List<String>>read(api.body(), assignmentSchema + ".required")).doesNotContain("terminal");
+        assertThat(JsonPath.<List<String>>read(api.body(), assignmentSchema + ".required"))
+                .contains("categoryId", "station", "markerKind", "expectedVersion").doesNotContain("terminal");
         var typePageSchema = JsonPath.<Map<String, Object>>read(api.body(), "$.components.schemas.TypePage.properties.items");
         @SuppressWarnings("unchecked")
         String typeRef = ((Map<String, String>) typePageSchema.get("items")).get("$ref");
         String typeSchema = "$.components.schemas['" + typeRef.substring(typeRef.lastIndexOf('/') + 1) + "']";
-        assertThat(JsonPath.<Map<String, Object>>read(api.body(), typeSchema + ".properties.terminal"))
-                .containsEntry("type", "boolean");
+        var responseTerminal = JsonPath.<Map<String, Object>>read(api.body(), typeSchema + ".properties.terminal");
+        assertThat(responseTerminal.get("type")).isIn("boolean", List.of("boolean"));
         assertThat(JsonPath.<Map<String, Object>>read(api.body(), "$.components.schemas.SharedMapFacility.properties")).doesNotContainKey("terminal");
         assertThat(JsonPath.<List<String>>read(api.body(), "$.components.schemas.SharedMapFacility.required"))
                 .contains("facilityTypeLabel", "facilityCategory", "station", "markerKind");
