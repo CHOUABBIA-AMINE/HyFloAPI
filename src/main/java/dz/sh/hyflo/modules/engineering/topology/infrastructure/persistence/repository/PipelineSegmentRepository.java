@@ -32,6 +32,22 @@ import org.springframework.data.repository.query.Param;
 public interface PipelineSegmentRepository extends Repository<PipelineSegment, Long> {
     boolean existsById(Long id);
 
+    @Query("""
+            select distinct s.departureFacilityId as departureId, s.arrivalFacilityId as arrivalId
+            from PipelineSegment s
+            where s.pipeline.id = :pipelineId
+              and (s.retirementDate is null or s.retirementDate > :date)
+              and (s.decommissioningDate is null or s.decommissioningDate > :date)
+              and (s.departureFacilityId is not null or s.arrivalFacilityId is not null)
+            """)
+    List<FocusEndpoints> findCurrentFocusEndpoints(@Param("pipelineId") long pipelineId,
+            @Param("date") LocalDate date);
+
+    interface FocusEndpoints {
+        Long getDepartureId();
+        Long getArrivalId();
+    }
+
     String ROUTE_FILTER = """
             where s.pipeline.id = :pipelineId
               and (s.retirementDate is null or s.retirementDate > :date)

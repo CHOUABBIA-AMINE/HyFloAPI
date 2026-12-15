@@ -1202,6 +1202,18 @@ class IdentityAuthorizationIT {
         String pipelines = "/v1/network/map/pipelines";
         String facilities = "/v1/network/map/facilities";
         String firstGeometry = pipelines + "/" + routes.pipelineIds().getFirst() + "/geometry";
+        String focus = "/v1/network/map/focus/";
+        String selectedKey = "pipeline:" + routes.pipelineIds().getFirst();
+        String selectedFocus = focus + selectedKey;
+        String stationKey = "facility:" + network.station();
+        String emptyKey = "pipeline:" + routes.pipelineIds().get(1);
+        assertFocus(get(focus + stationKey, observer), stationKey, List.of(stationKey));
+        assertFocus(get(focus + emptyKey, observer), emptyKey, List.of());
+        assertProblem(get(selectedFocus, null), 401, "AUTHENTICATION_REQUIRED");
+        assertProblem(get(selectedFocus, "invalid.jwt"), 401, "AUTHENTICATION_REQUIRED");
+        assertThat(get(selectedFocus, null).headers().firstValue("WWW-Authenticate")).contains("Bearer");
+        assertThat(get(selectedFocus, null).headers().firstValue("Cache-Control")).contains("no-store");
+        assertProblem(post(selectedFocus, "{}", observer), 403, "ACCESS_DENIED");
 
         assertProblem(get(MAP_INVENTORY, null), 401, "AUTHENTICATION_REQUIRED");
         assertProblem(get(MAP_INVENTORY, "invalid.jwt"), 401, "AUTHENTICATION_REQUIRED");
@@ -1298,6 +1310,20 @@ class IdentityAuthorizationIT {
             assertNetworkDenied(get(pipelines + "/" + hidden + "/geometry", observer));
         }
         assertNetworkDenied(get(firstGeometry, other));
+        for (String key : List.of("bad", "pipeline:0", "pipeline:01", "pipeline:-1",
+                "pipeline:9223372036854775808", "facility:9223372036854775808",
+                "pipeline:" + Long.MAX_VALUE, "facility:" + Long.MAX_VALUE,
+                "pipeline:" + routes.retired(), "pipeline:" + routes.decommissioned(),
+                "pipeline:" + routes.foreignOwned(), "pipeline:" + mapFixture.otherPipeline(),
+                "pipeline:" + mapFixture.wrongCompanySystemPipeline(), "facility:" + network.foreignFacility(),
+                "facility:" + network.retiredFacility())) {
+            assertFocusDenied(get(focus + key, observer));
+        }
+        for (String token : List.of(other, expired, login("map-service"), empty)) {
+            assertFocusDenied(get(selectedFocus, token));
+        }
+        assertFocus(get(focus + "pipeline:" + mapFixture.otherPipeline(), other),
+                "pipeline:" + mapFixture.otherPipeline(), List.of("facility:" + network.foreignFacility()));
         String protectedScope = "?scopeId=company:" + companies.first();
         assertNetworkDenied(get("/v1/network/pipelines/" + routes.pipelineIds().getFirst()
                 + "/geometry" + protectedScope, observer));
@@ -1306,6 +1332,9 @@ class IdentityAuthorizationIT {
         String workspaceAsset = "/v1/workspace/network/assets/facility:" + network.station();
         assertNetworkDenied(get(workspaceGeometry, observer));
         assertNetworkDenied(get(workspaceAsset, observer));
+        assertNetworkDenied(get("/v1/workspace/network/pipelines/" + routes.pipelineIds().getFirst()
+                + "/schematic", observer));
+        assertNetworkDenied(get(workspaceAsset + "/composition", observer));
         assertThat(workspaceContextIds(get("/v1/workspace/network/contexts", observer))).isEmpty();
         String authorized = login("authz-admin");
         assertWorkspaceRead(get(workspaceGeometry, authorized));
@@ -1347,6 +1376,36 @@ class IdentityAuthorizationIT {
         assertThat(firstFacilities.body() + lastFacilities.body()).doesNotContain(
                 "R06_FOREIGN_STATION", "R06_RETIRED_STATION", "P102_FOREIGN", "P102_INACTIVE");
         assertCompanyMapTraversal(facilities, observer, mapFixture.facilityIds());
+        String unlocatedKey = (String) markers.stream().filter(item -> "R06_MAP_UNLOCATED".equals(item.get("code")))
+                .findFirst().orElseThrow().get("assetId");
+        String initialSiblingKey = "facility:" + network.siblingFacility();
+        assertFocus(get(selectedFocus, observer), selectedKey, orderedFocusIds(List.of(stationKey, unlocatedKey, initialSiblingKey)));
+        assertFocus(get(focus + "pipeline:" + routes.sibling(), observer), "pipeline:" + routes.sibling(), List.of());
+        // Commit explicit endpoint changes after the existing map/geometry assertions.
+        new TransactionTemplate(transactions).executeWithoutResult(tx -> {
+            var pipeline = entityManager.find(Pipeline.class, routes.pipelineIds().getFirst());
+            pipeline.changeEndpoints(network.station(), network.pageIds().get(0));
+            entityManager.find(PipelineSegment.class, routes.firstSegment()).changeEndpoints(network.pageIds().get(1), network.station());
+            entityManager.find(PipelineSegment.class, routes.secondSegment()).changeEndpoints(network.foreignFacility(), network.retiredFacility());
+            entityManager.find(PipelineSegment.class, routes.thirdSegment()).changeEndpoints(null, Long.MAX_VALUE);
+            var retired = entityManager.createQuery("select s from PipelineSegment s where s.code='R0721_RETIRED_SEG'",
+                    PipelineSegment.class).getSingleResult();
+            var decommissioned = entityManager.createQuery("select s from PipelineSegment s where s.code='R0721_DECOM_SEG'",
+                    PipelineSegment.class).getSingleResult();
+            retired.changeEndpoints(network.pageIds().get(2), network.pageIds().get(3));
+            decommissioned.changeEndpoints(network.pageIds().get(4), network.pageIds().get(5));
+            var retiredNode = new TopologyNode("FOCUS_RETIRED_NODE", "Retained edge", network.pageIds().get(6));
+            entityManager.persist(retiredNode);
+            entityManager.persist(new TopologyConnection("FOCUS_RETIRED_EDGE", pipeline.getPipelineSystem(),
+                    entityManager.find(TopologyNode.class, network.from()), retiredNode, retired,
+                    entityManager.find(ConnectionType.class, network.connectionType()),
+                    entityManager.find(FlowDirection.class, network.flowDirection())));
+        });
+        var expectedFocus = orderedFocusIds(List.of(stationKey, unlocatedKey, initialSiblingKey,
+                "facility:" + network.pageIds().get(0), "facility:" + network.pageIds().get(1)));
+        assertFocus(get(selectedFocus + "?scopeId=company:" + companies.second() + "&companyId=" + companies.second(),
+                observer), selectedKey, expectedFocus);
+        assertFocus(get(focus + unlocatedKey, observer), unlocatedKey, List.of(unlocatedKey));
 
         // A previously empty company has no network records. Seed only Assets and eligible owner records.
         var independent = new TransactionTemplate(transactions).execute(tx -> {
@@ -1401,6 +1460,13 @@ class IdentityAuthorizationIT {
         assertDecimal(standalone.body(), "$.items[0].location.latitudeDeg", "34.5");
         assertDecimal(standalone.body(), "$.items[0].location.longitudeDeg", "2.25");
         assertThat(JsonPath.<Object>read(standalone.body(), "$.items[1].location")).isNull();
+        assertFocus(get(focus + independent.get(1), empty), independent.get(1), List.of(independent.get(1)));
+        assertFocusDenied(get(focus + independent.get(1), observer));
+        for (String code : List.of("P101_RETIRED_PAST", "P101_RETIRED_TODAY", "P101_DECOM_PAST",
+                "P101_DECOM_TODAY", "P101_EXPIRED_OWNER")) {
+            long hiddenId = jdbc.queryForObject("SELECT F_00 FROM T_30_02_04 WHERE F_01=?", Long.class, code);
+            assertFocusDenied(get(focus + "facility:" + hiddenId, empty));
+        }
         assertThat(JsonPath.<String>read(get(facilities + "?language=ar", empty).body(), "$.items[0].facilityTypeLabel"))
                 .isEqualTo("ضغط");
         assertThat(JsonPath.<String>read(get(facilities, empty).body(), "$.items[0].facilityTypeLabel"))
@@ -1436,6 +1502,9 @@ class IdentityAuthorizationIT {
                 from numbers a cross join numbers b
                 """, routes.firstSegment());
         assertSharedMapOverflow(get(firstGeometry, observer));
+        assertFocus(get(selectedFocus, observer), selectedKey, expectedFocus);
+        String overflowKey = "pipeline:" + routes.pipelineIds().getLast();
+        assertFocus(get(focus + overflowKey, observer), overflowKey, List.of());
         assertSharedMapOverflow(get(workspaceGeometry, authorized));
         assertMapInventory(get(MAP_INVENTORY, observer), 5, mapFixture.pipelineIds().size(), 0, 0);
         // Simulate a failed count query in this disposable MySQL fixture; restore before any other read.
@@ -1445,21 +1514,74 @@ class IdentityAuthorizationIT {
             assertProblem(failedCounts, 503, "IDENTITY_UNAVAILABLE");
             assertThat(failedCounts.headers().firstValue("Cache-Control")).contains("no-store");
             assertThat(failedCounts.body()).doesNotContain("pipelineSystems", "pumpingStations", "compressionStations");
+            for (String path : List.of(selectedFocus, focus + stationKey)) {
+                var failedFocus = get(path, observer);
+                assertProblem(failedFocus, 503, "IDENTITY_UNAVAILABLE");
+                assertThat(failedFocus.headers().firstValue("Cache-Control")).contains("no-store");
+                assertThat(failedFocus.body()).doesNotContain("assetId", "facilityIds");
+            }
         } finally {
             jdbc.execute("RENAME TABLE AUTHZ_TEST_MAP_FACILITY TO T_30_02_04");
         }
         assertMapInventory(get(MAP_INVENTORY, empty), 0, 0, 0, 1001);
+        assertFocus(get(selectedFocus, observer), selectedKey, expectedFocus);
+        assertFocus(get(focus + stationKey, observer), stationKey, List.of(stationKey));
+
+        // Beyond the Assets batch size and route segment limit, focus must return all recorded eligible IDs.
+        // Move one unreferenced standalone fixture to an exact integer above JavaScript's safe integer range.
+        long largeId = 9007199254740993L;
+        long oldId = Long.parseLong(independent.getLast().substring("facility:".length()));
+        assertThat(jdbc.update("UPDATE T_30_02_04 SET F_00=? WHERE F_00=?", largeId, oldId)).isEqualTo(1);
+        independent.set(independent.size() - 1, "facility:" + largeId);
+        assertFocus(get(focus + "facility:" + largeId, empty), "facility:" + largeId, List.of("facility:" + largeId));
+        long bulkPipeline = new TransactionTemplate(transactions).execute(tx -> {
+            var sample = entityManager.find(Pipeline.class, routes.pipelineIds().getFirst());
+            var system = new PipelineSystem("FOCUS_BULK_SYSTEM", null, null, "Bulk focus", null, null, null,
+                    companies.third(), sample.getPipelineSystem().getPipelineSystemType(), sample.getOperationalStatus());
+            entityManager.persist(system);
+            var pipeline = routePipeline("FOCUS_BULK", system, companies.third(), sample, null, null);
+            long expiredId = jdbc.queryForObject("SELECT F_00 FROM T_30_02_04 WHERE F_01='P101_EXPIRED_OWNER'", Long.class);
+            for (int i = 0; i < independent.size(); i += 2) {
+                long departure = Long.parseLong(independent.get(i).substring("facility:".length()));
+                long arrival = i + 1 < independent.size()
+                        ? Long.parseLong(independent.get(i + 1).substring("facility:".length())) : expiredId;
+                routeSegment("FOCUS_BULK_" + i, pipeline, i, i + 1, null, null).changeEndpoints(departure, arrival);
+            }
+            return pipeline.getId();
+        });
+        String bulkKey = "pipeline:" + bulkPipeline;
+        assertFocus(get(focus + bulkKey, empty), bulkKey, orderedFocusIds(independent));
+        assertSharedMapOverflow(get(pipelines + "/" + bulkPipeline + "/geometry", empty));
+        assertFocusDenied(get(focus + bulkKey, observer));
+
         jdbc.update("UPDATE T_10_01_15 SET F_03=?, F_11=? WHERE F_00=?",
                 Timestamp.from(Instant.now()), adminId, network.networkGrant());
         assertNetworkDenied(get(workspaceGeometry, authorized));
         assertNetworkDenied(get(workspaceAsset, authorized));
         assertNetworkDenied(get("/v1/workspace/network/pipelines/" + routes.pipelineIds().getFirst() + "/schematic", authorized));
         assertSharedMapPage(get(pipelines, observer));
+        assertFocus(get(selectedFocus, authorized), selectedKey, expectedFocus);
 
         var openApi = get("/api-docs", login("authz-admin"));
         assertThat(openApi.statusCode()).isEqualTo(200);
         assertWorkspaceOpenApi(openApi.body());
         assertInventoryOpenApi(openApi.body());
+        String focusPath = "$.paths['/v1/network/map/focus/{assetId}']";
+        assertThat(JsonPath.<Map<String, Object>>read(openApi.body(), focusPath)).containsOnlyKeys("get");
+        var focusParameters = JsonPath.<List<Map<String, Object>>>read(openApi.body(), focusPath + ".get.parameters");
+        assertThat(focusParameters).hasSize(1);
+        assertThat(focusParameters.getFirst()).containsEntry("name", "assetId").containsEntry("in", "path")
+                .containsEntry("required", true);
+        assertThat(JsonPath.<List<String>>read(openApi.body(), focusPath + ".get.responses['200'].content.*.schema['$ref']"))
+                .contains("#/components/schemas/SharedMapFocus");
+        String focusSchema = "$.components.schemas.SharedMapFocus";
+        assertThat(JsonPath.<Map<String, Object>>read(openApi.body(), focusSchema + ".properties"))
+                .containsOnlyKeys("assetId", "facilityIds");
+        assertThat(JsonPath.<List<String>>read(openApi.body(), focusSchema + ".required"))
+                .containsExactlyInAnyOrder("assetId", "facilityIds");
+        assertThat(JsonPath.<String>read(openApi.body(), focusSchema + ".properties.assetId.type")).isEqualTo("string");
+        assertThat(JsonPath.<String>read(openApi.body(), focusSchema + ".properties.facilityIds.type")).isEqualTo("array");
+        assertThat(JsonPath.<String>read(openApi.body(), focusSchema + ".properties.facilityIds.items.type")).isEqualTo("string");
         assertProblem(post("/v1/workspace/network/contexts", "{}", authorized), 403, "ACCESS_DENIED");
         assertProblem(get("/v1/workspace/network/unsupported", authorized), 403, "ACCESS_DENIED");
         assertThat(JsonPath.<Map<String, Object>>read(openApi.body(), "$.paths")).containsKeys(
@@ -1486,6 +1608,26 @@ class IdentityAuthorizationIT {
         assertThat(post("/v1/auth/logout", "", observer).statusCode()).isEqualTo(204);
         assertProblem(get(pipelines, observer), 401, "AUTHENTICATION_REQUIRED");
         assertProblem(get(MAP_INVENTORY, observer), 401, "AUTHENTICATION_REQUIRED");
+        assertProblem(get(selectedFocus, observer), 401, "AUTHENTICATION_REQUIRED");
+    }
+
+    private static List<String> orderedFocusIds(List<String> ids) {
+        return ids.stream().distinct().sorted(java.util.Comparator.comparingLong(
+                id -> Long.parseLong(id.substring("facility:".length())))).toList();
+    }
+
+    private static void assertFocus(HttpResponse<String> response, String assetId, List<String> facilityIds) {
+        assertThat(response.statusCode()).isEqualTo(200);
+        assertThat(response.headers().firstValue("Cache-Control")).contains("no-store");
+        assertThat(JsonPath.<Map<String, Object>>read(response.body(), "$"))
+                .containsOnlyKeys("assetId", "facilityIds").containsEntry("assetId", assetId);
+        assertThat(JsonPath.<List<String>>read(response.body(), "$.facilityIds"))
+                .containsExactlyElementsOf(facilityIds);
+    }
+
+    private static void assertFocusDenied(HttpResponse<String> response) {
+        assertNetworkDenied(response);
+        assertThat(response.body()).doesNotContain("facilityIds");
     }
 
     private static final String MAP_INVENTORY = "/v1/network/map/inventory";

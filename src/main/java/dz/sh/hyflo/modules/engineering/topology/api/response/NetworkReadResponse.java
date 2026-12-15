@@ -71,6 +71,15 @@ public final class NetworkReadResponse {
     public record RouteGeometry(String scopeId, LocalDate asOfDate, Revision latestPublishedRevision, PipelineItem pipeline,
             String source, String horizontalReference, String elevationReference, List<RouteSegment> segments) {}
 
+    public record SharedMapFocus(@Schema(requiredMode = REQUIRED) String assetId,
+            @ArraySchema(arraySchema = @Schema(requiredMode = REQUIRED), schema = @Schema(type = "string"))
+            List<String> facilityIds) {}
+
+    public static SharedMapFocus sharedMapFocus(NetworkReadService.SharedMapFocus result) {
+        return new SharedMapFocus(result.assetId(), result.facilityIds().stream()
+                .map(NetworkReadResponse::assetId).toList());
+    }
+
     public record SharedMapInventory(@Schema(requiredMode = REQUIRED) LocalDate asOfDate,
             @Schema(requiredMode = REQUIRED, minimum = "0") long pipelineSystems,
             @Schema(requiredMode = REQUIRED, minimum = "0") long pipelines,

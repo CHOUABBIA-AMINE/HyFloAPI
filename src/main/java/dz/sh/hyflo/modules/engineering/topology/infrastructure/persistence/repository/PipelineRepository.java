@@ -103,6 +103,12 @@ public interface PipelineRepository extends Repository<Pipeline, Long> {
     Optional<CompanyPipelineSummary> findCompanyNetworkPipeline(@Param("owners") Set<Long> owners,
             @Param("date") LocalDate date, @Param("pipelineId") long pipelineId);
 
+    @Query("""
+            select p.id as id, p.departureFacilityId as departureId, p.arrivalFacilityId as arrivalId
+            """ + COMPANY_CURRENT_PIPELINES + " and p.id = :pipelineId")
+    Optional<InventoryPipeline> findCompanyFocusPipeline(@Param("owners") Set<Long> owners,
+            @Param("date") LocalDate date, @Param("pipelineId") long pipelineId);
+
     @Query("select count(distinct p.id) " + COMPANY_CURRENT_PIPELINES)
     long countCurrentCompanyPipelines(@Param("owners") Set<Long> owners, @Param("date") LocalDate date);
 

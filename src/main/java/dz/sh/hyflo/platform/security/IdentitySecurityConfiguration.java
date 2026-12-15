@@ -123,6 +123,7 @@ public class IdentitySecurityConfiguration {
                                 "/v1/network/assets/{assetId}", "/v1/network/pipelines",
                                 "/v1/network/pipelines/{pipelineId}/geometry", "/v1/network/map/inventory", "/v1/network/map/pipelines",
                                 "/v1/network/map/pipelines/{pipelineId}/geometry", "/v1/network/map/facilities",
+                                "/v1/network/map/focus/{assetId}",
                                 "/v1/auth/sessions",
                                 "/v1/identity/user-statuses", "/v1/identity/roles",
                                 "/v1/identity/permissions", "/v1/identity/roles/{roleId}/permissions",

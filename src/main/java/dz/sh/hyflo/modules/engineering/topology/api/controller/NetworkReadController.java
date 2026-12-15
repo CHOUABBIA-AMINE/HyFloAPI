@@ -102,6 +102,13 @@ public class NetworkReadController {
                 : NetworkReadResponse.geometry(network.geometry(principal, scopeId, pipelineId)));
     }
 
+    @GetMapping("/v1/network/map/focus/{assetId}")
+    @ApiResponse(responseCode = "200", content = @Content(schema = @Schema(implementation = NetworkReadResponse.SharedMapFocus.class)))
+    public ResponseEntity<?> sharedMapFocus(@AuthenticationPrincipal CurrentIdentity principal,
+            @PathVariable("assetId") String assetId) {
+        return respond(() -> NetworkReadResponse.sharedMapFocus(network.sharedMapFocus(principal, assetId)));
+    }
+
     @GetMapping("/v1/network/map/inventory")
     @ApiResponse(responseCode = "200", content = @Content(schema = @Schema(implementation = NetworkReadResponse.SharedMapInventory.class)))
     public ResponseEntity<?> sharedMapInventory(@AuthenticationPrincipal CurrentIdentity principal) {

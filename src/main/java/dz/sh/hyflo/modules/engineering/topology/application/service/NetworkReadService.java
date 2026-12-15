@@ -315,6 +315,36 @@ public class NetworkReadService {
                 List.copyOf(bySegment.getOrDefault(row.getId(), List.of())))).toList();
     }
 
+    public SharedMapFocus sharedMapFocus(CurrentIdentity principal, String assetId) {
+        var read = authorizeSharedMap(principal);
+        if (assetId != null && assetId.startsWith(ASSET_PREFIX)) {
+            long id = facilityId(assetId);
+            if (facilities.currentFacilities(List.of(id), read.owners(), read.date()).isEmpty()) {
+                throw denied();
+            }
+            return new SharedMapFocus(assetId, List.of(id));
+        }
+        if (assetId == null || !assetId.startsWith("pipeline:")) throw denied();
+        long id = protectedId(assetId.substring("pipeline:".length()));
+        var pipeline = pipelines.findCompanyFocusPipeline(read.owners(), read.date(), id)
+                .orElseThrow(NetworkReadService::denied);
+        var candidates = new TreeSet<Long>();
+        addId(candidates, pipeline.getDepartureId());
+        addId(candidates, pipeline.getArrivalId());
+        for (var endpoints : segments.findCurrentFocusEndpoints(id, read.date())) {
+            addId(candidates, endpoints.getDepartureId());
+            addId(candidates, endpoints.getArrivalId());
+        }
+        for (var endpoints : connections.findCompanyFocusEndpoints(read.owners(), read.date(), id)) {
+            addId(candidates, endpoints.getFromFacilityId());
+            addId(candidates, endpoints.getToFacilityId());
+        }
+        var admitted = currentFacilityItems(candidates, read.owners(), read.date());
+        return new SharedMapFocus(assetId, candidates.stream().filter(admitted::containsKey).toList());
+    }
+
+    public record SharedMapFocus(String assetId, List<Long> facilityIds) {}
+
     public SharedMapInventory sharedMapInventory(CurrentIdentity principal) {
         var read = authorizeSharedMap(principal);
         var totals = inventory.companyTotals(read.owners(), read.date());
@@ -740,11 +770,15 @@ public class NetworkReadService {
     }
 
     private Map<Long, FacilityItem> currentFacilityItems(Set<Long> candidateIds, ScopeRead read) {
+        return currentFacilityItems(candidateIds, read.owners(), read.date());
+    }
+
+    private Map<Long, FacilityItem> currentFacilityItems(Set<Long> candidateIds, Set<Long> owners, LocalDate date) {
         var ids = new ArrayList<>(candidateIds);
         Map<Long, FacilityItem> visible = new HashMap<>();
         for (int i = 0; i < ids.size(); i += FacilityNetworkReadService.BATCH_SIZE) {
             var batch = ids.subList(i, Math.min(i + FacilityNetworkReadService.BATCH_SIZE, ids.size()));
-            for (var facility : facilities.currentFacilities(batch, read.owners(), read.date())) {
+            for (var facility : facilities.currentFacilities(batch, owners, date)) {
                 visible.put(facility.id(), facility);
             }
         }

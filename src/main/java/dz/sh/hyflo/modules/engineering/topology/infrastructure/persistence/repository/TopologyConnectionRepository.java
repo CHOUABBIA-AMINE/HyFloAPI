@@ -100,6 +100,18 @@ public interface TopologyConnectionRepository extends Repository<TopologyConnect
               and pipeline.id in (select p.id
             """ + PipelineRepository.COMPANY_CURRENT_PIPELINES + ")";
 
+    @Query("""
+            select distinct c.fromTopologyNode.facilityId as fromFacilityId,
+                c.toTopologyNode.facilityId as toFacilityId
+            """ + COMPANY_ATTRIBUTED_CONNECTIONS + """
+              and pipeline.id = :pipelineId
+              and (segment.retirementDate is null or segment.retirementDate > :date)
+              and (segment.decommissioningDate is null or segment.decommissioningDate > :date)
+              and (c.fromTopologyNode.facilityId is not null or c.toTopologyNode.facilityId is not null)
+            """)
+    List<FacilityEndpoints> findCompanyFocusEndpoints(@Param("owners") Set<Long> owners,
+            @Param("date") LocalDate date, @Param("pipelineId") long pipelineId);
+
     @Query("select distinct c.fromTopologyNode.facilityId " + COMPANY_ATTRIBUTED_CONNECTIONS
             + " and c.fromTopologyNode.facilityId > :afterId order by c.fromTopologyNode.facilityId")
     List<Long> findCompanyAttributedOriginFacilityIds(@Param("owners") Set<Long> owners,
