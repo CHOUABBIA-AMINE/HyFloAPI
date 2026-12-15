@@ -59,7 +59,8 @@ public final class OrganizationManagementMapper {
     }
 
     public static LookupEntry lookup(LookupView row) {
-        return new LookupEntry(row.id(), row.code(), row.label(), row.active());
+        return new LookupEntry(row.id(), row.code(), row.label(), row.active(),
+                row.countryId(), row.countryLabel(), row.stateId(), row.stateLabel(), row.districtId(), row.districtLabel());
     }
 
     public static LookupEntryPage lookupPage(Page<LookupView> page) {

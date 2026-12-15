@@ -51,4 +51,17 @@ public interface LocalityRepository extends Repository<Locality, Long> {
             where l.id = :id and l.active = true and d.active = true and s.active = true and c.active = true
             """)
     Optional<Locality> lockForParty(long id);
+
+    @Query("""
+            select l from Locality l join fetch l.district d join fetch d.state s join fetch s.country c
+            where l.active = true and d.active = true and s.active = true and c.active = true
+              and l.id > :afterId and (:selectedId is null or l.id = :selectedId)
+              and (:districtId is null or d.id = :districtId)
+              and (lower(l.code) like :prefix escape '!'
+                  or lower(l.nameAr) like :prefix escape '!'
+                  or lower(l.nameFr) like :prefix escape '!'
+                  or lower(l.nameEn) like :prefix escape '!')
+            order by l.id
+            """)
+    List<Locality> eligibleGeography(long afterId, Long selectedId, Long districtId, String prefix, Pageable page);
 }

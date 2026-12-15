@@ -83,7 +83,12 @@ public class OrganizationManagementService {
             String levelCode, long statusId, String statusCode) {}
     public record AssignmentView(long id, long employeeId, long unitId, long positionId, long typeId, String statusCode,
             LocalDate validFrom, LocalDate validTo) {}
-    public record LookupView(long id, String code, String label, Boolean active) {}
+    public record LookupView(long id, String code, String label, Boolean active,
+            Long countryId, String countryLabel, Long stateId, String stateLabel, Long districtId, String districtLabel) {
+        public LookupView(long id, String code, String label, Boolean active) {
+            this(id, code, label, active, null, null, null, null, null, null);
+        }
+    }
 
     public Page<UnitView> units(CurrentIdentity principal, long company, long after, String search, Locale locale) {
         auth.readCompany(principal, company);
@@ -311,16 +316,20 @@ public class OrganizationManagementService {
     }
 
     public Page<LookupView> lookups(CurrentIdentity principal, Long company, String catalog, long after, Locale locale) {
+        return lookups(principal, company, catalog, after, null, null, null, null, locale);
+    }
+
+    public Page<LookupView> lookups(CurrentIdentity principal, Long company, String catalog, long after,
+            String search, Long stateId, Long districtId, Long selectedId, Locale locale) {
         if (company == null) {
             auth.readPositions(principal);
             if (!Set.of("position-levels", "position-statuses").contains(catalog)) throw denied();
-        } else if ("countries".equals(catalog) || "localities".equals(catalog)) {
+        } else if (Set.of("countries", "states", "districts", "localities").contains(catalog)) {
             auth.readPersonalDetails(principal, company);
-            long cursor = cursor(after);
-            var choices = "countries".equals(catalog) ? geography.eligibleCountries(cursor) : geography.eligibleLocalities(cursor);
-            return page(choices.stream().map(e -> lookup(e.id(), e.code(), e.ar(), e.fr(), e.en(), true, locale))
-                    .toList(), LookupView::id);
+            return page(geography.geography(catalog, cursor(after), search, stateId, districtId, selectedId).stream()
+                    .map(e -> geographyLookup(e, locale)).toList(), LookupView::id);
         } else auth.readCompany(principal, company);
+        if (search != null || stateId != null || districtId != null || selectedId != null) throw new IllegalArgumentException();
         long id = cursor(after);
         var records = switch (catalog) {
             case "unit-types" -> unitTypes.findByIdGreaterThanOrderById(id, PAGE).stream()
@@ -479,6 +488,22 @@ public class OrganizationManagementService {
         return new AssignmentView(row.getId(), row.getEmployee().getId(), row.getOrganizationUnit().getId(),
                 row.getPosition().getId(), row.getAssignmentType().getId(), row.getAssignmentStatus().getCode(),
                 row.getValidFrom(), row.getValidTo());
+    }
+
+    private static LookupView geographyLookup(PartyGeographyService.GeographyEntry row, Locale locale) {
+        var choice = row.choice();
+        return new LookupView(choice.id(), choice.code(), geographyLabel(choice, locale), true,
+                geographyId(row.country()), geographyLabel(row.country(), locale),
+                geographyId(row.state()), geographyLabel(row.state(), locale),
+                geographyId(row.district()), geographyLabel(row.district(), locale));
+    }
+
+    private static Long geographyId(PartyGeographyService.GeographyName row) {
+        return row == null ? null : row.id();
+    }
+
+    private static String geographyLabel(PartyGeographyService.GeographyName row, Locale locale) {
+        return row == null ? null : label(new Names(row.ar(), row.fr(), row.en()), row.code(), locale);
     }
 
     private static LookupView lookup(long id, String code, String ar, String fr, String en, Boolean active, Locale locale) {

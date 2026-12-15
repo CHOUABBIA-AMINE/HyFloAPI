@@ -2302,6 +2302,7 @@ class IdentityAuthorizationIT {
         assertThat(get(catalogs + "countries" + company, org).body()).contains("Other", "XXX");
         assertThat(get(catalogs + "localities" + company, org).body()).contains("Town", "SYN_TOWN");
         assertThat(get(catalogs + "localities" + company + "&afterId=" + geo.town(), org).body()).doesNotContain("SYN_TOWN");
+        verifyOrganizationGeography(catalogs, company, org, reader, service, pos, setup.companies().second());
         for (String token : List.of(org, reader)) {
             for (String path : List.of(employees + company, employeePath + company)) {
                 var directory = get(path, token);
@@ -2463,7 +2464,14 @@ class IdentityAuthorizationIT {
                 .doesNotContainKeys("passwordHash", "birthDate", "pictureFileId");
         assertThat(JsonPath.<Map<String, Object>>read(api.body(), "$.paths")).containsKeys(
                 employees + "/{employeeId}/personal-details", catalogs + "{catalog}");
+        var geographyParameters = JsonPath.<List<String>>read(api.body(),
+                "$.paths['/v1/organization/lookups/{catalog}'].get.parameters[*].name");
+        assertThat(geographyParameters).contains("search", "stateId", "districtId", "selectedId", "afterId");
         var schemas = JsonPath.<Map<String, Map<String, Object>>>read(api.body(), "$.components.schemas");
+        assertThat(schemas.get("LookupEntry").get("properties").toString())
+                .contains("countryId", "countryLabel", "stateId", "stateLabel", "districtId", "districtLabel");
+        assertThat(schemas.get("LookupEntry").getOrDefault("required", List.of()).toString())
+                .doesNotContain("countryId", "stateId", "districtId");
         for (var name : List.of("PersonalDetails", "EmployeePersonalDetails")) {
             assertThat(schemas.get(name).get("properties").toString()).contains("birthDate", "birthPlaceAr", "birthPlaceLt",
                     "addressAr", "addressLt", "birthLocalityId", "addressLocalityId", "nationalityCountryId")
@@ -2479,8 +2487,151 @@ class IdentityAuthorizationIT {
         assertConfigured(post(alarmGrants(orgUser) + "/" + roleGrant + "/revoke" + company, "", setup.token()), 204);
         assertProblem(get(units + company, org), 403, "ACCESS_DENIED");
         assertProblem(get(details, org), 403, "ACCESS_DENIED");
-        assertProblem(get(catalogs + "countries" + company, org), 403, "ACCESS_DENIED");
+        for (String catalog : List.of("countries", "states", "districts", "localities"))
+            assertProblem(get(catalogs + catalog + company, org), 403, "ACCESS_DENIED");
     }
+
+    private void verifyOrganizationGeography(String catalogs, String company, String org, String reader,
+            String service, String pos, long foreignCompany) throws Exception {
+        var fixture = new TransactionTemplate(transactions).execute(tx -> {
+            var country = new Country("QFA", null, "Pays W6F", "W6F country");
+            var other = new Country("QFB", null, null, "W6F other country");
+            var retiredCountry = new Country("QFC", null, null, "W6F retired country");
+            for (var row : List.of(country, other, retiredCountry)) entityManager.persist(row);
+            retiredCountry.retire();
+            var state = new State("W6F_STATE", null, "Région W6F", "W6F Region", country);
+            var sibling = new State("W6F_OTHER_STATE", null, null, "W6F Region", other);
+            var retiredState = new State("W6F_OLD_STATE", null, null, "Retired state", country);
+            var hiddenState = new State("W6F_HIDDEN_STATE", null, null, "Hidden state", retiredCountry);
+            var emptyState = new State("W6F_EMPTY_STATE", null, null, "Empty state", country);
+            for (var row : List.of(state, sibling, retiredState, hiddenState, emptyState)) entityManager.persist(row);
+            retiredState.retire();
+            var district = new District("W6F_DIST", null, null, "W6F district", state);
+            var otherDistrict = new District("W6F_OTHER_DIST", null, null, "Other district", sibling);
+            var retiredDistrict = new District("W6F_OLD_DIST", null, null, "Retired district", state);
+            var hiddenDistrict = new District("W6F_HIDDEN_DIST", null, null, "Hidden district", retiredState);
+            var countryHiddenDistrict = new District("W6F_COUNTRY_HIDDEN_DIST", null, null, "Hidden country district", hiddenState);
+            for (var row : List.of(district, otherDistrict, retiredDistrict, hiddenDistrict, countryHiddenDistrict)) entityManager.persist(row);
+            retiredDistrict.retire();
+            var ids = new java.util.ArrayList<Long>();
+            for (int i = 0; i < 102; i++) {
+                var town = new Locality("W6F_TOWN_" + i, null, "Ville W6F " + i, "W6F town " + i, district);
+                entityManager.persist(town);
+                ids.add(town.getId());
+            }
+            var literal = new Locality("W6F_LITERAL", null, null, "W6F%_! literal", district);
+            entityManager.persist(new Locality("W6F_DECOY_PERCENT", null, null, "W6Fabc_! decoy", district));
+            entityManager.persist(new Locality("W6F_DECOY_UNDERSCORE", null, null, "W6F%X! decoy", district));
+            var siblingTown = new Locality("W6F_SIBLING", null, null, "Sibling town", otherDistrict);
+            var retiredTown = new Locality("W6F_OLD_TOWN", null, null, "Retired town", district);
+            var hiddenTown = new Locality("W6F_HIDDEN_TOWN", null, null, "Hidden town", retiredDistrict);
+            var stateHiddenTown = new Locality("W6F_STATE_HIDDEN_TOWN", null, null, "Hidden state town", hiddenDistrict);
+            var countryHiddenTown = new Locality("W6F_COUNTRY_HIDDEN_TOWN", null, null, "Hidden country town", countryHiddenDistrict);
+            for (var row : List.of(literal, siblingTown, retiredTown, hiddenTown, stateHiddenTown, countryHiddenTown)) entityManager.persist(row);
+            retiredTown.retire();
+            return new OrganizationGeographyFixture(country.getId(), other.getId(), retiredCountry.getId(), state.getId(),
+                    sibling.getId(), retiredState.getId(), hiddenState.getId(), emptyState.getId(), district.getId(),
+                    otherDistrict.getId(), retiredDistrict.getId(), hiddenDistrict.getId(), literal.getId(), siblingTown.getId(),
+                    retiredTown.getId(), hiddenTown.getId(), stateHiddenTown.getId(), countryHiddenTown.getId(), List.copyOf(ids));
+        });
+        String countries = catalogs + "countries" + company;
+        String states = catalogs + "states" + company;
+        String districts = catalogs + "districts" + company;
+        String towns = catalogs + "localities" + company;
+        for (String path : List.of(countries, states, districts + "&stateId=" + fixture.state(), towns + "&districtId=" + fixture.district())) {
+            assertProblem(get(path, null), 401, "AUTHENTICATION_REQUIRED");
+            for (String token : List.of(reader, service, pos))
+                assertProblem(get(path, token), 403, "ACCESS_DENIED");
+            assertProblem(get(path.replace(company, "?companyId=" + foreignCompany), org), 403, "ACCESS_DENIED");
+        }
+        assertProblem(get(districts, reader), 403, "ACCESS_DENIED");
+        assertProblem(get(towns + "&districtId=-1", reader), 403, "ACCESS_DENIED");
+        assertProblem(get("/v1/platform/positions/lookups/states", pos), 403, "ACCESS_DENIED");
+
+        var found = get(countries + "&search=qfa", org);
+        assertConfigured(found, 200);
+        assertThat(found.headers().firstValue("Cache-Control").orElse("")).contains("no-store");
+        assertThat(JsonPath.<List<Number>>read(found.body(), "$.items[*].id").stream().map(Number::longValue).toList())
+                .containsExactly(fixture.country());
+        assertThat(JsonPath.<Map<String, Object>>read(found.body(), "$.items[0]"))
+                .containsOnlyKeys("id", "code", "label", "active");
+        assertThat(geographyIds(countries + "&search=Pays%20W6F", org)).containsExactly(fixture.country());
+        assertThat(geographyIds(states + "&search=W6F%20Region", org)).containsExactly(fixture.state(), fixture.siblingState());
+        var statePage = get(states + "&search=W6F%20Region", org);
+        assertThat(JsonPath.<List<Number>>read(statePage.body(), "$.items[*].countryId").stream().map(Number::longValue).toList())
+                .containsExactly(fixture.country(), fixture.otherCountry());
+        assertThat(geographyIds(districts + "&stateId=" + fixture.state(), org)).containsExactly(fixture.district());
+        assertThat(geographyIds(districts + "&stateId=" + fixture.siblingState(), org)).containsExactly(fixture.otherDistrict());
+        assertThat(geographyIds(districts + "&stateId=" + fixture.emptyState(), org)).isEmpty();
+        assertThat(geographyIds(districts + "&stateId=" + fixture.retiredState(), org)).isEmpty();
+        assertThat(geographyIds(towns + "&districtId=" + fixture.otherDistrict(), org)).containsExactly(fixture.siblingTown());
+        assertThat(geographyIds(towns + "&districtId=" + fixture.retiredDistrict(), org)).isEmpty();
+        assertThat(geographyIds(towns + "&districtId=" + fixture.hiddenDistrict(), org)).isEmpty();
+
+        String filter = towns + "&stateId=" + fixture.state() + "&districtId=" + fixture.district() + "&search=Ville%20W6F";
+        var first = get(filter, org);
+        assertConfigured(first, 200);
+        assertThat(JsonPath.<List<Number>>read(first.body(), "$.items[*].id").stream().map(Number::longValue).toList())
+                .containsExactlyElementsOf(fixture.towns().subList(0, 100));
+        long after = JsonPath.<Number>read(first.body(), "$.nextAfterId").longValue();
+        assertThat(after).isEqualTo(fixture.towns().get(99));
+        var second = get(filter + "&afterId=" + after, org);
+        assertConfigured(second, 200);
+        assertThat(JsonPath.<List<Number>>read(second.body(), "$.items[*].id").stream().map(Number::longValue).toList())
+                .containsExactlyElementsOf(fixture.towns().subList(100, 102));
+        assertThat((Object) JsonPath.read(second.body(), "$.nextAfterId")).isNull();
+        assertThat(geographyIds(towns + "&districtId=" + fixture.district() + "&search=W6F%25_%21", org))
+                .containsExactly(fixture.literal());
+        assertThat(geographyIds(towns + "&districtId=" + fixture.district() + "&search=W6F_TOWN_", org))
+                .containsExactlyElementsOf(fixture.towns().subList(0, 100));
+
+        long saved = fixture.towns().getLast();
+        var selected = get(towns + "&selectedId=" + saved, org);
+        assertConfigured(selected, 200);
+        var selectedItem = JsonPath.<Map<String, Object>>read(selected.body(), "$.items[0]");
+        assertThat(((Number) selectedItem.get("id")).longValue()).isEqualTo(saved);
+        assertThat(((Number) selectedItem.get("countryId")).longValue()).isEqualTo(fixture.country());
+        assertThat(((Number) selectedItem.get("stateId")).longValue()).isEqualTo(fixture.state());
+        assertThat(((Number) selectedItem.get("districtId")).longValue()).isEqualTo(fixture.district());
+        assertThat(selectedItem).containsKeys("countryLabel", "stateLabel", "districtLabel");
+        var localized = client.send(HttpRequest.newBuilder(uri(towns + "&selectedId=" + saved))
+                .header("Authorization", "Bearer " + org).header("Accept-Language", "fr").GET().build(),
+                HttpResponse.BodyHandlers.ofString());
+        assertConfigured(localized, 200);
+        assertThat(JsonPath.<Map<String, Object>>read(localized.body(), "$.items[0]"))
+                .containsEntry("countryLabel", "Pays W6F").containsEntry("stateLabel", "Région W6F")
+                .containsEntry("label", "Ville W6F 101");
+        assertThat(geographyIds(districts + "&selectedId=" + fixture.district(), org)).containsExactly(fixture.district());
+        assertThat(geographyIds(districts + "&selectedId=" + fixture.retiredDistrict(), org)).isEmpty();
+        assertThat((Object) JsonPath.read(selected.body(), "$.nextAfterId")).isNull();
+        assertThat(geographyIds(countries + "&selectedId=" + fixture.otherCountry(), org)).containsExactly(fixture.otherCountry());
+        assertThat(geographyIds(countries + "&selectedId=" + fixture.retiredCountry(), org)).isEmpty();
+        for (long id : List.of(fixture.retiredState(), fixture.hiddenState()))
+            assertThat(geographyIds(states + "&selectedId=" + id, org)).isEmpty();
+        for (long id : List.of(fixture.retiredTown(), fixture.hiddenTown(), fixture.stateHiddenTown(), fixture.countryHiddenTown(), Long.MAX_VALUE))
+            assertThat(geographyIds(towns + "&selectedId=" + id, org)).isEmpty();
+        for (String path : List.of(districts, towns + "&stateId=" + fixture.state(),
+                towns + "&stateId=" + fixture.siblingState() + "&districtId=" + fixture.district(),
+                countries + "&stateId=1", states + "&districtId=1", districts + "&districtId=1&stateId=1",
+                towns + "&districtId=-1", states + "&afterId=-1", countries + "&selectedId=0",
+                countries + "&selectedId=" + fixture.country() + "&afterId=1",
+                countries + "&selectedId=" + fixture.country() + "&search=qfa",
+                towns + "&selectedId=" + saved + "&districtId=" + fixture.district(),
+                countries + "&search=" + "x".repeat(121)))
+            assertConfigured(get(path, org), 400);
+        assertThat(geographyIds(towns + "&districtId=" + Long.MAX_VALUE, org)).isEmpty();
+    }
+
+    private List<Long> geographyIds(String path, String token) throws Exception {
+        var result = get(path, token);
+        assertConfigured(result, 200);
+        return JsonPath.<List<Number>>read(result.body(), "$.items[*].id").stream().map(Number::longValue).toList();
+    }
+
+    private record OrganizationGeographyFixture(long country, long otherCountry, long retiredCountry, long state,
+            long siblingState, long retiredState, long hiddenState, long emptyState, long district, long otherDistrict,
+            long retiredDistrict, long hiddenDistrict, long literal, long siblingTown, long retiredTown, long hiddenTown,
+            long stateHiddenTown, long countryHiddenTown, List<Long> towns) {}
 
     private static String unitChange(long type, long status) {
         return """

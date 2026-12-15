@@ -19,6 +19,7 @@
 
 package dz.sh.hyflo.modules.foundation.organization.api.response;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import java.util.List;
 import java.time.LocalDate;
 
@@ -43,7 +44,13 @@ public final class OrganizationManagementResponses {
             long id, long employeeId, long unitId, long positionId, long assignmentTypeId, String statusCode,
             LocalDate validFrom, LocalDate validTo) {}
     public record LookupEntry(
-            long id, String code, String label, Boolean active) {}
+            long id, String code, String label, Boolean active,
+            @JsonInclude(JsonInclude.Include.NON_NULL) Long countryId,
+            @JsonInclude(JsonInclude.Include.NON_NULL) String countryLabel,
+            @JsonInclude(JsonInclude.Include.NON_NULL) Long stateId,
+            @JsonInclude(JsonInclude.Include.NON_NULL) String stateLabel,
+            @JsonInclude(JsonInclude.Include.NON_NULL) Long districtId,
+            @JsonInclude(JsonInclude.Include.NON_NULL) String districtLabel) {}
 
     public record UnitPage(
             List<Unit> items, Long nextAfterId) {}

@@ -201,7 +201,7 @@ public class OrganizationManagementController {
                 OrganizationManagementMapper.positionPage(management.positions(principal, company, after, search, locale)));
     }
 
-    @io.swagger.v3.oas.annotations.Operation(description = "Countries and localities (countries, localities) require organization.manage for a human user.")
+    @io.swagger.v3.oas.annotations.Operation(description = "Geography (countries, states, districts, localities) requires organization.manage for a human user. Pages contain at most 100 entries. District collections require stateId; locality collections accept districtId (and optional matching stateId); selectedId resolves one eligible record with ancestry; search is a literal prefix.")
     @GetMapping("/lookups/{catalog}")
     @ApiResponse(responseCode = "200", content = @Content(schema = @Schema(implementation = LookupEntryPage.class)))
     public ResponseEntity<?> lookups(
@@ -209,10 +209,14 @@ public class OrganizationManagementController {
             @RequestParam("companyId") long company,
             @PathVariable("catalog") String catalog,
             @RequestParam(name = "afterId", defaultValue = "0") long after,
+            @RequestParam(name = "search", required = false) String search,
+            @RequestParam(name = "stateId", required = false) Long stateId,
+            @RequestParam(name = "districtId", required = false) Long districtId,
+            @RequestParam(name = "selectedId", required = false) Long selectedId,
             Locale locale) {
         if (company <= 0) return problem(HttpStatus.BAD_REQUEST);
         return reply(HttpStatus.OK, () ->
-                OrganizationManagementMapper.lookupPage(management.lookups(principal, company, catalog, after, locale)));
+                OrganizationManagementMapper.lookupPage(management.lookups(principal, company, catalog, after, search, stateId, districtId, selectedId, locale)));
     }
 
     static ResponseEntity<?> reply(HttpStatus status, Supplier<?> action) {

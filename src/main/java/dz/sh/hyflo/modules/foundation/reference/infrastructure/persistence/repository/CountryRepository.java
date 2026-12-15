@@ -36,4 +36,16 @@ public interface CountryRepository extends Repository<Country, Long> {
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select p from Country p where p.id = :id")
     Optional<Country> lockForParty(long id);
+
+    @Query("""
+            select c from Country c
+            where c.active = true
+              and c.id > :afterId and (:selectedId is null or c.id = :selectedId)
+              and (lower(c.code) like :prefix escape '!'
+                  or lower(c.nameAr) like :prefix escape '!'
+                  or lower(c.nameFr) like :prefix escape '!'
+                  or lower(c.nameEn) like :prefix escape '!')
+            order by c.id
+            """)
+    List<Country> eligibleGeography(long afterId, Long selectedId, String prefix, Pageable page);
 }
