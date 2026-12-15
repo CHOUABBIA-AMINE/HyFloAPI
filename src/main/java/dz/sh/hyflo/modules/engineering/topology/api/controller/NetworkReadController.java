@@ -7,7 +7,7 @@
  *
  * @Name        : NetworkReadController
  * @CreatedOn   : 12-06-2026
- * @UpdatedOn   : 12-06-2026
+ * @UpdatedOn   : 12-15-2026
  *
  * @Type        : Class
  * @Layer       : REST Controller
@@ -100,6 +100,12 @@ public class NetworkReadController {
         return respond(() -> companyScope(scopeId)
                 ? NetworkReadResponse.companyGeometry(network.companyGeometry(principal, scopeId, pipelineId))
                 : NetworkReadResponse.geometry(network.geometry(principal, scopeId, pipelineId)));
+    }
+
+    @GetMapping("/v1/network/map/inventory")
+    @ApiResponse(responseCode = "200", content = @Content(schema = @Schema(implementation = NetworkReadResponse.SharedMapInventory.class)))
+    public ResponseEntity<?> sharedMapInventory(@AuthenticationPrincipal CurrentIdentity principal) {
+        return respond(() -> NetworkReadResponse.sharedMapInventory(network.sharedMapInventory(principal)));
     }
 
     @GetMapping("/v1/network/map/pipelines")

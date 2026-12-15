@@ -96,13 +96,14 @@ public class NetworkReadService {
     private final ProductService products;
     private final AuthenticationService authentication;
     private final GeographicMapPointService mapPoints;
+    private final OverviewInventoryService inventory;
 
     public NetworkReadService(OperatingScopeQueryService scopes, PipelineSystemRepository systems,
             OrganizationUnitScopeService organization, TopologyConnectionRepository connections,
             TopologyRevisionRepository revisions, PipelineSystemFacilityRepository systemFacilities,
             PipelineRepository pipelines, PipelineSegmentRepository segments, CoordinateRepository coordinates,
             FacilityNetworkReadService facilities, LocationService locations, ProductService products,
-            AuthenticationService authentication, GeographicMapPointService mapPoints) {
+            AuthenticationService authentication, GeographicMapPointService mapPoints, OverviewInventoryService inventory) {
         this.scopes = scopes;
         this.systems = systems;
         this.organization = organization;
@@ -117,6 +118,7 @@ public class NetworkReadService {
         this.products = products;
         this.authentication = authentication;
         this.mapPoints = mapPoints;
+        this.inventory = inventory;
     }
 
     public Graph graph(CurrentIdentity principal, String scopeId) {
@@ -312,6 +314,16 @@ public class NetworkReadService {
                 row.getStartChainageKm(), row.getEndChainageKm(),
                 List.copyOf(bySegment.getOrDefault(row.getId(), List.of())))).toList();
     }
+
+    public SharedMapInventory sharedMapInventory(CurrentIdentity principal) {
+        var read = authorizeSharedMap(principal);
+        var totals = inventory.companyTotals(read.owners(), read.date());
+        return new SharedMapInventory(read.date(), totals.pipelineSystems(), totals.pipelines(), totals.stations(),
+                totals.pumpingStations(), totals.compressionStations());
+    }
+
+    public record SharedMapInventory(LocalDate asOfDate, long pipelineSystems, long pipelines,
+            long stations, long pumpingStations, long compressionStations) {}
 
     public SharedMapPipelinePage sharedMapPipelines(CurrentIdentity principal, String afterId) {
         var read = authorizeSharedMap(principal);

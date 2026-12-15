@@ -7,7 +7,7 @@
  *
  * @Name        : IdentitySecurityConfiguration
  * @CreatedOn   : 11-25-2026
- * @UpdatedOn   : 12-06-2026
+ * @UpdatedOn   : 12-15-2026
  *
  * @Type        : Class
  * @Layer       : Configuration
@@ -121,7 +121,7 @@ public class IdentitySecurityConfiguration {
                                 "/v1/workspace/network/assets/{assetId}/alarms",
                                 "/v1/overview/inventory", "/v1/network/graph", "/v1/network/schematic", "/v1/network/assets",
                                 "/v1/network/assets/{assetId}", "/v1/network/pipelines",
-                                "/v1/network/pipelines/{pipelineId}/geometry", "/v1/network/map/pipelines",
+                                "/v1/network/pipelines/{pipelineId}/geometry", "/v1/network/map/inventory", "/v1/network/map/pipelines",
                                 "/v1/network/map/pipelines/{pipelineId}/geometry", "/v1/network/map/facilities",
                                 "/v1/auth/sessions",
                                 "/v1/identity/user-statuses", "/v1/identity/roles",

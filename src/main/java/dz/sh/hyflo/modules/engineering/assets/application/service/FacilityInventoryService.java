@@ -32,6 +32,8 @@ import org.springframework.stereotype.Service;
 public class FacilityInventoryService {
 
     private static final int QUERY_BATCH_SIZE = 500;
+    private static final String PUMPING_STATION = "PS";
+    private static final String COMPRESSION_STATION = "CS";
 
     private final FacilityRepository facilities;
 
@@ -56,18 +58,33 @@ public class FacilityInventoryService {
                     boolean station = classified && "TRANSPORT".equals(row.getCategoryCode())
                             && Boolean.TRUE.equals(row.getStation());
                     boolean terminal = classified && Boolean.TRUE.equals(row.getTerminal());
-                    classifications.put(row.getId(), new InventoryClassification(station, terminal));
+                    classifications.put(row.getId(), new InventoryClassification(station, terminal, row.getTypeCode()));
                 }
             }
         }
         return classifications;
     }
 
-    public long countCurrentCompanyStations(Set<Long> eligibleOwners, LocalDate date) {
-        return eligibleOwners.isEmpty() ? 0 : facilities.countCurrentCompanyStations(eligibleOwners, date);
+    public StationTotals countCurrentCompanyStations(Set<Long> eligibleOwners, LocalDate date) {
+        long pumping = 0;
+        long compression = 0;
+        if (!eligibleOwners.isEmpty()) {
+            for (var row : facilities.countCurrentCompanyStationsByType(eligibleOwners, date)) {
+                if (PUMPING_STATION.equals(row.getTypeCode())) pumping += row.getTotal();
+                if (COMPRESSION_STATION.equals(row.getTypeCode())) compression += row.getTotal();
+            }
+        }
+        return new StationTotals(pumping, compression);
     }
 
-    public record InventoryClassification(boolean station, boolean terminal) {}
+    public record StationTotals(long pumpingStations, long compressionStations) {
+        public long stations() { return pumpingStations + compressionStations; }
+    }
+
+    public record InventoryClassification(boolean station, boolean terminal, String typeCode) {
+        public boolean pumpingStation() { return station && PUMPING_STATION.equals(typeCode); }
+        public boolean compressionStation() { return station && COMPRESSION_STATION.equals(typeCode); }
+    }
 
     private static boolean current(LocalDate end, LocalDate date) {
         return end == null || end.isAfter(date);

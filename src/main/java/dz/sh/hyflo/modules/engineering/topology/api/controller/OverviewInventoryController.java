@@ -7,7 +7,7 @@
  *
  * @Name        : OverviewInventoryController
  * @CreatedOn   : 12-06-2026
- * @UpdatedOn   : 12-06-2026
+ * @UpdatedOn   : 12-15-2026
  *
  * @Type        : Class
  * @Layer       : REST Controller
@@ -52,12 +52,14 @@ public class OverviewInventoryController {
     }
 
     @GetMapping("/v1/overview/inventory")
+    @ApiResponse(responseCode = "200", content = @Content(schema = @Schema(implementation = OverviewInventoryResponse.class)))
     public ResponseEntity<?> inventory(@AuthenticationPrincipal CurrentIdentity principal,
             @RequestParam(name = "scopeId", required = false) String scopeId) {
         return respond(() -> {
             var result = inventory.inventory(principal, scopeId);
             return new OverviewInventoryResponse(result.scopeId(), result.asOfDate(), result.pipelineSystems(),
-                    result.pipelines(), result.stations(), result.inletTerminals(), result.outletTerminals());
+                    result.pipelines(), result.stations(), result.pumpingStations(), result.compressionStations(),
+                    result.inletTerminals(), result.outletTerminals());
         }, false);
     }
 

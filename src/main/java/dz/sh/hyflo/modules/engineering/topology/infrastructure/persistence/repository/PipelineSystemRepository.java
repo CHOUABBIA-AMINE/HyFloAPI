@@ -7,7 +7,7 @@
  *
  * @Name        : PipelineSystemRepository
  * @CreatedOn   : 11-28-2026
- * @UpdatedOn   : 11-28-2026
+ * @UpdatedOn   : 12-15-2026
  *
  * @Type        : Interface
  * @Layer       : Repository
@@ -33,8 +33,13 @@ import org.springframework.data.repository.query.Param;
 public interface PipelineSystemRepository extends Repository<PipelineSystem, Long> {
     boolean existsById(Long id);
 
-    @Query("select s.id from PipelineSystem s where s.ownerOrganizationUnitId in :ownerIds "
-            + "and (s.retirementDate is null or s.retirementDate > :date) and s.id > :afterId order by s.id")
+    String CURRENT_INVENTORY_SYSTEMS = " from PipelineSystem s where s.ownerOrganizationUnitId in :ownerIds "
+            + "and (s.retirementDate is null or s.retirementDate > :date)";
+
+    @Query("select count(distinct s.id)" + CURRENT_INVENTORY_SYSTEMS)
+    long countCurrentInventorySystems(@Param("ownerIds") Set<Long> ownerIds, @Param("date") LocalDate date);
+
+    @Query("select s.id" + CURRENT_INVENTORY_SYSTEMS + " and s.id > :afterId order by s.id")
     List<Long> findCurrentInventorySystemIds(@Param("ownerIds") Set<Long> ownerIds,
             @Param("date") LocalDate date, @Param("afterId") long afterId, Pageable page);
 

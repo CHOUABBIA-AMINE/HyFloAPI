@@ -7,7 +7,7 @@
  *
  * @Name        : NetworkReadResponse
  * @CreatedOn   : 12-06-2026
- * @UpdatedOn   : 12-06-2026
+ * @UpdatedOn   : 12-15-2026
  *
  * @Type        : Class
  * @Layer       : API Response
@@ -70,6 +70,18 @@ public final class NetworkReadResponse {
             BigDecimal endChainageKm, List<RoutePoint> points) {}
     public record RouteGeometry(String scopeId, LocalDate asOfDate, Revision latestPublishedRevision, PipelineItem pipeline,
             String source, String horizontalReference, String elevationReference, List<RouteSegment> segments) {}
+
+    public record SharedMapInventory(@Schema(requiredMode = REQUIRED) LocalDate asOfDate,
+            @Schema(requiredMode = REQUIRED, minimum = "0") long pipelineSystems,
+            @Schema(requiredMode = REQUIRED, minimum = "0") long pipelines,
+            @Schema(requiredMode = REQUIRED, minimum = "0") long stations,
+            @Schema(requiredMode = REQUIRED, minimum = "0") long pumpingStations,
+            @Schema(requiredMode = REQUIRED, minimum = "0") long compressionStations) {}
+
+    public static SharedMapInventory sharedMapInventory(NetworkReadService.SharedMapInventory result) {
+        return new SharedMapInventory(result.asOfDate(), result.pipelineSystems(), result.pipelines(), result.stations(),
+                result.pumpingStations(), result.compressionStations());
+    }
 
     public record SharedMapPipeline(String pipelineId, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String code,
             String label, String pipelineTypeCode, String productCode,

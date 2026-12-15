@@ -7,7 +7,7 @@
  *
  * @Name        : PipelineRepository
  * @CreatedOn   : 11-28-2026
- * @UpdatedOn   : 12-06-2026
+ * @UpdatedOn   : 12-15-2026
  *
  * @Type        : Interface
  * @Layer       : Repository
@@ -102,6 +102,9 @@ public interface PipelineRepository extends Repository<Pipeline, Long> {
             """ + COMPANY_CURRENT_PIPELINES + " and p.id = :pipelineId")
     Optional<CompanyPipelineSummary> findCompanyNetworkPipeline(@Param("owners") Set<Long> owners,
             @Param("date") LocalDate date, @Param("pipelineId") long pipelineId);
+
+    @Query("select count(distinct p.id) " + COMPANY_CURRENT_PIPELINES)
+    long countCurrentCompanyPipelines(@Param("owners") Set<Long> owners, @Param("date") LocalDate date);
 
     @Query("select distinct p.departureFacilityId " + COMPANY_CURRENT_PIPELINES
             + " and p.departureFacilityId > :afterId order by p.departureFacilityId")

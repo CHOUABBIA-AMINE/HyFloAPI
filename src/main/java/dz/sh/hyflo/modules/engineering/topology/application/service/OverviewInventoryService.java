@@ -88,9 +88,7 @@ public class OverviewInventoryService {
 
     private Inventory inventory(String scopeId, LocalDate date, Set<Long> owners, Long systemId) {
         var totals = new InventoryAccumulator();
-        long systemCount;
         if (systemId == null) {
-            systemCount = 0;
             long afterId = 0;
             var page = PageRequest.of(0, SYSTEM_BATCH_SIZE);
             while (true) {
@@ -98,12 +96,10 @@ public class OverviewInventoryService {
                 if (ids.isEmpty()) break;
                 totals.addPipelines(pipelines.findCurrentInventoryForSystems(ids, owners, date));
                 totals.facilityIds.addAll(systemFacilities.findFacilityIdsForSystems(ids));
-                systemCount += ids.size();
                 if (ids.size() < SYSTEM_BATCH_SIZE) break;
                 afterId = ids.getLast();
             }
         } else {
-            systemCount = 1;
             totals.addPipelines(pipelines.findCurrentInventory(systemId, owners, date));
             totals.facilityIds.addAll(systemFacilities.findFacilityIds(systemId));
         }
@@ -111,13 +107,29 @@ public class OverviewInventoryService {
         totals.facilityIds.addAll(totals.arrivals);
 
         var classifications = facilities.currentClassifications(totals.facilityIds, owners, date);
-        long stations = systemId == null ? facilities.countCurrentCompanyStations(owners, date)
-                : classifications.values().stream().filter(InventoryClassification::station).count();
+        var counts = systemId == null ? companyTotals(owners, date)
+                : new CompanyTotals(1, totals.pipelineIds.size(),
+                        classifications.values().stream().filter(InventoryClassification::pumpingStation).count(),
+                        classifications.values().stream().filter(InventoryClassification::compressionStation).count());
         long inlets = totals.departures.stream().map(classifications::get).filter(Objects::nonNull)
                 .filter(InventoryClassification::terminal).count();
         long outlets = totals.arrivals.stream().map(classifications::get).filter(Objects::nonNull)
                 .filter(InventoryClassification::terminal).count();
-        return new Inventory(scopeId, date, systemCount, totals.pipelineIds.size(), stations, inlets, outlets);
+        return new Inventory(scopeId, date, counts.pipelineSystems(), counts.pipelines(), counts.stations(),
+                counts.pumpingStations(), counts.compressionStations(), inlets, outlets);
+    }
+
+    // Internal Topology calculation. Caller must have admitted owners within its current read transaction.
+    CompanyTotals companyTotals(Set<Long> owners, LocalDate date) {
+        if (owners.isEmpty()) throw new AccessDeniedException("Access denied");
+        var stations = facilities.countCurrentCompanyStations(owners, date);
+        return new CompanyTotals(systems.countCurrentInventorySystems(owners, date),
+                pipelines.countCurrentCompanyPipelines(owners, date),
+                stations.pumpingStations(), stations.compressionStations());
+    }
+
+    record CompanyTotals(long pipelineSystems, long pipelines, long pumpingStations, long compressionStations) {
+        long stations() { return pumpingStations + compressionStations; }
     }
 
     private Set<Long> eligibleOwners(long companyId, LocalDate date) {
@@ -145,5 +157,5 @@ public class OverviewInventoryService {
     public record WorkspaceInventoryPage(List<WorkspaceInventoryBlock> items, String nextAfterId) {}
 
     public record Inventory(String scopeId, LocalDate asOfDate, long pipelineSystems, long pipelines,
-            long stations, long inletTerminals, long outletTerminals) {}
+            long stations, long pumpingStations, long compressionStations, long inletTerminals, long outletTerminals) {}
 }

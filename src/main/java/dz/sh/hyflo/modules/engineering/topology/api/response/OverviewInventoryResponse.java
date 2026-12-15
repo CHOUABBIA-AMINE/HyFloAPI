@@ -7,7 +7,7 @@
  *
  * @Name        : OverviewInventoryResponse
  * @CreatedOn   : 12-06-2026
- * @UpdatedOn   : 12-06-2026
+ * @UpdatedOn   : 12-15-2026
  *
  * @Type        : Record
  * @Layer       : API Response
@@ -27,14 +27,25 @@ import io.swagger.v3.oas.annotations.media.Schema;
 
 import static io.swagger.v3.oas.annotations.media.Schema.RequiredMode.REQUIRED;
 
-public record OverviewInventoryResponse(String scopeId, LocalDate asOfDate, long pipelineSystems, long pipelines,
-        long stations, long inletTerminals, long outletTerminals) {
+public record OverviewInventoryResponse(@Schema(requiredMode = REQUIRED) String scopeId,
+        @Schema(requiredMode = REQUIRED) LocalDate asOfDate,
+        @Schema(requiredMode = REQUIRED, minimum = "0") long pipelineSystems,
+        @Schema(requiredMode = REQUIRED, minimum = "0") long pipelines,
+        @Schema(requiredMode = REQUIRED, minimum = "0") long stations,
+        @Schema(requiredMode = REQUIRED, minimum = "0") long pumpingStations,
+        @Schema(requiredMode = REQUIRED, minimum = "0") long compressionStations,
+        @Schema(requiredMode = REQUIRED, minimum = "0") long inletTerminals,
+        @Schema(requiredMode = REQUIRED, minimum = "0") long outletTerminals) {
 
     public record WorkspaceInventoryBlock(@Schema(requiredMode = REQUIRED) String contextId,
             @Schema(requiredMode = REQUIRED) String label, @Schema(requiredMode = REQUIRED) LocalDate asOfDate,
-            @Schema(requiredMode = REQUIRED) long pipelineSystems, @Schema(requiredMode = REQUIRED) long pipelines,
-            @Schema(requiredMode = REQUIRED) long stations, @Schema(requiredMode = REQUIRED) long inletTerminals,
-            @Schema(requiredMode = REQUIRED) long outletTerminals) {}
+            @Schema(requiredMode = REQUIRED, minimum = "0") long pipelineSystems,
+            @Schema(requiredMode = REQUIRED, minimum = "0") long pipelines,
+            @Schema(requiredMode = REQUIRED, minimum = "0") long stations,
+            @Schema(requiredMode = REQUIRED, minimum = "0") long pumpingStations,
+            @Schema(requiredMode = REQUIRED, minimum = "0") long compressionStations,
+            @Schema(requiredMode = REQUIRED, minimum = "0") long inletTerminals,
+            @Schema(requiredMode = REQUIRED, minimum = "0") long outletTerminals) {}
     public record WorkspaceInventoryPage(@Schema(requiredMode = REQUIRED) List<WorkspaceInventoryBlock> items,
             @Schema(nullable = true) String nextAfterId) {}
 
@@ -43,7 +54,7 @@ public record OverviewInventoryResponse(String scopeId, LocalDate asOfDate, long
             var inventory = block.inventory();
             return new WorkspaceInventoryBlock(inventory.scopeId(), block.label(), inventory.asOfDate(),
                     inventory.pipelineSystems(), inventory.pipelines(), inventory.stations(),
-                    inventory.inletTerminals(), inventory.outletTerminals());
+                    inventory.pumpingStations(), inventory.compressionStations(), inventory.inletTerminals(), inventory.outletTerminals());
         }).toList(), result.nextAfterId());
     }
 }

@@ -44,15 +44,21 @@ public interface FacilityRepository extends Repository<Facility, Long> {
     List<InventoryFacility> findInventoryReferences(@Param("ids") List<Long> ids);
 
     @Query("""
-            select count(f.id)
+            select t.code as typeCode, count(distinct f.id) as total
             from Facility f join f.facilityType t join t.facilityCategory c
             where f.ownerOrganizationUnitId in :owners
               and (f.retirementDate is null or f.retirementDate > :date)
               and (f.decommissioningDate is null or f.decommissioningDate > :date)
               and t.active = true and c.active = true
               and c.code = 'TRANSPORT' and t.station = true
+            group by t.code
             """)
-    long countCurrentCompanyStations(@Param("owners") Set<Long> owners, @Param("date") LocalDate date);
+    List<StationTypeCount> countCurrentCompanyStationsByType(@Param("owners") Set<Long> owners, @Param("date") LocalDate date);
+
+    interface StationTypeCount {
+        String getTypeCode();
+        long getTotal();
+    }
 
     @Query("""
             select f.id as id, f.code as code, f.name as label, f.facilityType.code as typeCode,
