@@ -1206,7 +1206,8 @@ class IdentityAuthorizationIT {
         assertProblem(get(MAP_INVENTORY, null), 401, "AUTHENTICATION_REQUIRED");
         assertProblem(get(MAP_INVENTORY, "invalid.jwt"), 401, "AUTHENTICATION_REQUIRED");
         assertThat(get(MAP_INVENTORY, null).headers().firstValue("WWW-Authenticate")).contains("Bearer");
-        assertMapInventory(get(MAP_INVENTORY, observer), 3, mapFixture.pipelineIds().size(), 0, 0);
+        // Three base company systems plus the inactive-product and unresolved-product systems remain eligible.
+        assertMapInventory(get(MAP_INVENTORY, observer), 5, mapFixture.pipelineIds().size(), 0, 0);
         assertMapInventory(get(MAP_INVENTORY, other), 1, 1, 0, 0);
         assertMapInventory(get(MAP_INVENTORY, empty), 0, 0, 0, 0);
         assertInventoryDenied(get("/v1/workspace/overview/inventory", observer));
@@ -1436,7 +1437,7 @@ class IdentityAuthorizationIT {
                 """, routes.firstSegment());
         assertSharedMapOverflow(get(firstGeometry, observer));
         assertSharedMapOverflow(get(workspaceGeometry, authorized));
-        assertMapInventory(get(MAP_INVENTORY, observer), 3, mapFixture.pipelineIds().size(), 0, 0);
+        assertMapInventory(get(MAP_INVENTORY, observer), 5, mapFixture.pipelineIds().size(), 0, 0);
         // Simulate a failed count query in this disposable MySQL fixture; restore before any other read.
         jdbc.execute("RENAME TABLE T_30_02_04 TO AUTHZ_TEST_MAP_FACILITY");
         try {
