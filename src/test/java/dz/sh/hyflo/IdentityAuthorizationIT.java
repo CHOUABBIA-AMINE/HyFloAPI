@@ -1539,13 +1539,17 @@ class IdentityAuthorizationIT {
             var system = new PipelineSystem("FOCUS_BULK_SYSTEM", null, null, "Bulk focus", null, null, null,
                     companies.third(), sample.getPipelineSystem().getPipelineSystemType(), sample.getOperationalStatus());
             entityManager.persist(system);
-            var pipeline = routePipeline("FOCUS_BULK", system, companies.third(), sample, null, null);
+            int segmentCount = (independent.size() + 1) / 2;
+            var pipeline = routePipeline("FOCUS_BULK", system, companies.third(), sample, null, null,
+                    BigDecimal.valueOf(segmentCount));
             long expiredId = jdbc.queryForObject("SELECT F_00 FROM T_30_02_04 WHERE F_01='P101_EXPIRED_OWNER'", Long.class);
             for (int i = 0; i < independent.size(); i += 2) {
                 long departure = Long.parseLong(independent.get(i).substring("facility:".length()));
                 long arrival = i + 1 < independent.size()
                         ? Long.parseLong(independent.get(i + 1).substring("facility:".length())) : expiredId;
-                routeSegment("FOCUS_BULK_" + i, pipeline, i, i + 1, null, null).changeEndpoints(departure, arrival);
+                int startKm = i / 2;
+                routeSegment("FOCUS_BULK_" + i, pipeline, startKm, startKm + 1, null, null)
+                        .changeEndpoints(departure, arrival);
             }
             return pipeline.getId();
         });
@@ -5285,7 +5289,12 @@ class IdentityAuthorizationIT {
 
     private Pipeline routePipeline(String code, PipelineSystem system, long owner, Pipeline reference,
             LocalDate decommissioned, LocalDate retired) {
-        var pipeline = new Pipeline(code, "Route " + code, "DN500", null, BigDecimal.TEN, null, null, null,
+        return routePipeline(code, system, owner, reference, decommissioned, retired, BigDecimal.TEN);
+    }
+
+    private Pipeline routePipeline(String code, PipelineSystem system, long owner, Pipeline reference,
+            LocalDate decommissioned, LocalDate retired, BigDecimal lengthKm) {
+        var pipeline = new Pipeline(code, "Route " + code, "DN500", null, lengthKm, null, null, null,
                 null, null, null, null, null, null, decommissioned, retired, null, owner, null, null, system,
                 reference.getPipelineType(), reference.getOperationalStatus());
         entityManager.persist(pipeline);
