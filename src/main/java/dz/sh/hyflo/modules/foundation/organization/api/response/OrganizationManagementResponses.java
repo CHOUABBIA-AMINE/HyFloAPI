@@ -20,6 +20,7 @@
 package dz.sh.hyflo.modules.foundation.organization.api.response;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
+import io.swagger.v3.oas.annotations.media.Schema;
 import java.util.List;
 import java.time.LocalDate;
 
@@ -43,6 +44,7 @@ public final class OrganizationManagementResponses {
     public record Assignment(
             long id, long employeeId, long unitId, long positionId, long assignmentTypeId, String statusCode,
             LocalDate validFrom, LocalDate validTo) {}
+    @Schema(name = "OrganizationLookupEntry")
     public record LookupEntry(
             long id, String code, String label, Boolean active,
             @JsonInclude(JsonInclude.Include.NON_NULL) Long countryId,
@@ -60,6 +62,7 @@ public final class OrganizationManagementResponses {
             List<PositionRecord> items, Long nextAfterId) {}
     public record AssignmentPage(
             List<Assignment> items, Long nextAfterId) {}
+    @Schema(name = "OrganizationLookupEntryPage")
     public record LookupEntryPage(
             List<LookupEntry> items, Long nextAfterId) {}
 }

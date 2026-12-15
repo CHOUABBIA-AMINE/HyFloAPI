@@ -2468,10 +2468,22 @@ class IdentityAuthorizationIT {
                 "$.paths['/v1/organization/lookups/{catalog}'].get.parameters[*].name");
         assertThat(geographyParameters).contains("search", "stateId", "districtId", "selectedId", "afterId");
         var schemas = JsonPath.<Map<String, Map<String, Object>>>read(api.body(), "$.components.schemas");
-        assertThat(schemas.get("LookupEntry").get("properties").toString())
-                .contains("countryId", "countryLabel", "stateId", "stateLabel", "districtId", "districtLabel");
-        assertThat(schemas.get("LookupEntry").getOrDefault("required", List.of()).toString())
-                .doesNotContain("countryId", "stateId", "districtId");
+        for (String lookupPath : List.of("/v1/organization/lookups/{catalog}", "/v1/platform/positions/lookups/{catalog}")) {
+            assertThat(JsonPath.<Map<String, Object>>read(api.body(),
+                    "$.paths['" + lookupPath + "'].get.responses['200'].content"))
+                    .values().anySatisfy(schema -> assertThat(schema.toString())
+                            .contains("#/components/schemas/OrganizationLookupEntryPage"));
+        }
+        assertThat(JsonPath.<String>read(api.body(),
+                "$.components.schemas.OrganizationLookupEntryPage.properties.items.items['$ref']"))
+                .isEqualTo("#/components/schemas/OrganizationLookupEntry");
+        assertThat(JsonPath.<Map<String, Object>>read(api.body(),
+                "$.components.schemas.OrganizationLookupEntry.properties"))
+                .containsKeys("id", "code", "label", "active", "countryId", "countryLabel",
+                        "stateId", "stateLabel", "districtId", "districtLabel")
+                .doesNotContainKeys("equipmentTypeId", "manufacturerPartyId", "modelNumber", "pipelineId");
+        assertThat(schemas.get("OrganizationLookupEntry").getOrDefault("required", List.of()).toString())
+                .doesNotContain("countryId", "countryLabel", "stateId", "stateLabel", "districtId", "districtLabel");
         for (var name : List.of("PersonalDetails", "EmployeePersonalDetails")) {
             assertThat(schemas.get(name).get("properties").toString()).contains("birthDate", "birthPlaceAr", "birthPlaceLt",
                     "addressAr", "addressLt", "birthLocalityId", "addressLocalityId", "nationalityCountryId")
