@@ -7,7 +7,7 @@
  *
  * @Name        : NetworkReadService
  * @CreatedOn   : 12-06-2026
- * @UpdatedOn   : 12-06-2026
+ * @UpdatedOn   : 12-15-2026
  *
  * @Type        : Class
  * @Layer       : Application Service
@@ -349,34 +349,8 @@ public class NetworkReadService {
         var read = authorizeSharedMap(principal);
         String requestedLanguage = mapLanguage(language);
         long after = afterId == null ? 0 : positiveId(afterId);
-        var items = new ArrayList<FacilityItem>(ASSET_LIMIT);
-        int batchSize = FacilityNetworkReadService.BATCH_SIZE;
-        var page = PageRequest.of(0, batchSize);
-        while (true) {
-            var candidates = new TreeSet<>(pipelines.findCompanyDepartureFacilityIds(
-                    read.owners(), read.date(), after, page));
-            candidates.addAll(pipelines.findCompanyArrivalFacilityIds(read.owners(), read.date(), after, page));
-            candidates.addAll(connections.findCompanyAttributedOriginFacilityIds(
-                    read.owners(), read.date(), after, page));
-            candidates.addAll(connections.findCompanyAttributedDestinationFacilityIds(
-                    read.owners(), read.date(), after, page));
-            if (candidates.isEmpty()) {
-                return new SharedMapFacilityPage(classifiedMapFacilities(items, requestedLanguage), null);
-            }
-
-            // Only the lowest batch is complete across all four bounded queries.
-            var batch = candidates.stream().limit(batchSize).toList();
-            for (var item : facilities.currentFacilities(batch, read.owners(), read.date())) {
-                if (items.size() == ASSET_LIMIT) {
-                    return new SharedMapFacilityPage(classifiedMapFacilities(items, requestedLanguage), items.getLast().id());
-                }
-                items.add(item);
-            }
-            if (batch.size() < batchSize) {
-                return new SharedMapFacilityPage(classifiedMapFacilities(items, requestedLanguage), null);
-            }
-            after = batch.getLast();
-        }
+        var page = facilities.currentCompanyMapFacilities(read.owners(), read.date(), after);
+        return new SharedMapFacilityPage(classifiedMapFacilities(page.items(), requestedLanguage), page.nextAfterId());
     }
 
     private static String mapLanguage(String language) {

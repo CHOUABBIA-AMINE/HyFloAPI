@@ -7,7 +7,7 @@
  *
  * @Name        : FacilityNetworkReadService
  * @CreatedOn   : 12-06-2026
- * @UpdatedOn   : 12-06-2026
+ * @UpdatedOn   : 12-15-2026
  *
  * @Type        : Class
  * @Layer       : Application Service
@@ -66,6 +66,22 @@ public class FacilityNetworkReadService {
                         row.getLocationId()))
                 .toList();
     }
+
+    /** Reads one current company facility page for owner IDs resolved by the authorized caller. */
+    public FacilityPage currentCompanyMapFacilities(Set<Long> owners, LocalDate date, long afterId) {
+        if (afterId < 0) throw new IllegalArgumentException("Invalid cursor");
+        if (owners.isEmpty()) return new FacilityPage(List.of(), null);
+        var rows = facilities.findCurrentCompanyMapFacilities(owners, date, afterId,
+                PageRequest.of(0, MAP_PAGE_LIMIT + 1));
+        var items = rows.stream().limit(MAP_PAGE_LIMIT)
+                .map(row -> new FacilityItem(row.getId(), row.getCode(), row.getLabel(), row.getTypeCode(),
+                        row.getLocationId()))
+                .toList();
+        Long next = rows.size() > MAP_PAGE_LIMIT ? items.getLast().id() : null;
+        return new FacilityPage(items, next);
+    }
+
+    public record FacilityPage(List<FacilityItem> items, Long nextAfterId) {}
 
     /** Reads presentation metadata for the already eligible facilities on one shared map page. */
     public Map<String, FacilityClassificationService.Classification> recordedClassifications(Set<String> typeCodes, String language) {

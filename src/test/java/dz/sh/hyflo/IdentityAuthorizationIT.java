@@ -1065,6 +1065,8 @@ class IdentityAuthorizationIT {
         createAccount(companies.second(), "map-other");
         createAccount(companies.third(), "map-empty");
         createAccount(companies.expired(), "map-expired");
+        long serviceId = createAccount(companies.first(), "map-service");
+        jdbc.update("UPDATE T_10_01_08 SET F_08=(SELECT F_00 FROM T_10_01_07 WHERE F_01='SERVICE') WHERE F_00=?", serviceId);
         var network = createNetworkFixture(companies, adminId, observerId);
         var routes = createRouteFixture(companies.first(), network);
         var mapFixture = connectCompanyMapFixtures(companies, network, routes);
@@ -1076,7 +1078,13 @@ class IdentityAuthorizationIT {
         String firstGeometry = pipelines + "/" + routes.pipelineIds().getFirst() + "/geometry";
 
         assertProblem(get(pipelines, null), 401, "AUTHENTICATION_REQUIRED");
-        assertNetworkDenied(get(pipelines, login("map-expired")));
+        assertProblem(get(facilities, null), 401, "AUTHENTICATION_REQUIRED");
+        String expired = login("map-expired");
+        assertNetworkDenied(get(pipelines, expired));
+        assertNetworkDenied(get(facilities, expired));
+        assertNetworkDenied(get(facilities, login("map-service")));
+        assertProblem(get(facilities + "?afterId=0", observer), 400, "INVALID_REQUEST");
+        assertProblem(get(facilities + "?language=de", observer), 400, "INVALID_REQUEST");
         for (String path : List.of(pipelines, facilities)) {
             assertProblem(get(path + "?afterId=bad", observer), 400, "INVALID_REQUEST");
         }
@@ -1182,8 +1190,12 @@ class IdentityAuthorizationIT {
                 .containsEntry("productCodes", List.of("P102_CONDENSATE", "P102_OIL"));
         assertThat(JsonPath.<Map<String, Object>>read(firstFacilities.body(), "$.items[0].location"))
                 .containsOnlyKeys("latitudeDeg", "longitudeDeg");
-        assertThat(markers.get(1)).containsEntry("code", "R06_MAP_UNLOCATED")
-                .containsEntry("label", "R06_MAP_UNLOCATED").containsEntry("location", null);
+        for (String code : List.of("R06_MAP_UNLOCATED", "R06_MAP_DANGLING", "R06_MAP_INVALID")) {
+            var unlocated = markers.stream().filter(item -> code.equals(item.get("code"))).findFirst().orElseThrow();
+            assertThat(unlocated).containsEntry("label", code).containsEntry("location", null);
+        }
+        assertThat(markers.stream().filter(item -> "R06_MAP_TERMINAL".equals(item.get("code")))
+                .findFirst().orElseThrow()).containsEntry("productCodes", List.of("P102_WITHHELD"));
         String facilityCursor = JsonPath.read(firstFacilities.body(), "$.nextAfterId");
         assertThat(facilityCursor).isEqualTo(mapFixture.facilityIds().get(49).substring("facility:".length()));
         var lastFacilities = get(facilities + "?afterId=" + facilityCursor, observer);
@@ -1193,8 +1205,76 @@ class IdentityAuthorizationIT {
         assertThat(JsonPath.<Object>read(lastFacilities.body(), "$.nextAfterId")).isNull();
         assertMapFacilityClassifications(lastFacilities, mapFixture);
         assertThat(firstFacilities.body() + lastFacilities.body()).doesNotContain(
-                "R06_MAP_TERMINAL", "R06_MAP_DANGLING", "R06_MAP_INVALID", "R06_FOREIGN_STATION",
-                "R06_RETIRED_STATION", "P102_FOREIGN", "P102_WITHHELD", "P102_INACTIVE");
+                "R06_FOREIGN_STATION", "R06_RETIRED_STATION", "P102_FOREIGN", "P102_INACTIVE");
+        assertCompanyMapTraversal(facilities, observer, mapFixture.facilityIds());
+
+        // A previously empty company has no network records. Seed only Assets and eligible owner records.
+        var independent = new TransactionTemplate(transactions).execute(tx -> {
+            LocalDate today = LocalDate.now(ZoneOffset.UTC);
+            var root = entityManager.find(OrganizationUnit.class, companies.third());
+            var divisionType = entityManager.find(OrganizationUnit.class, companies.division()).getOrganizationUnitType();
+            var child = new OrganizationUnit("P101_CHILD", null, null, "Eligible descendant", divisionType,
+                    root, today.minusDays(2), null, root.getOrganizationUnitStatus());
+            var expiredChild = new OrganizationUnit("P101_EXPIRED_CHILD", null, null, "Expired descendant", divisionType,
+                    root, today.minusDays(2), today, root.getOrganizationUnitStatus());
+            entityManager.persist(child);
+            entityManager.persist(expiredChild);
+            var category = new FacilityCategory("TRANSPORT", "نقل", "Transport", "Transport");
+            var type = new FacilityType("P101_CS", "ضغط", "Compression autonome", "Standalone compression", true);
+            entityManager.persist(category);
+            type.classify(category, true, "compressor");
+            entityManager.persist(type);
+            var status = entityManager.find(Facility.class, network.station()).getAssetStatus();
+            var expected = new ArrayList<String>();
+            var located = networkFacility("P101_STANDALONE_0", type, status, child.getId(),
+                    networkLocation("Standalone station", 34.5, 2.25));
+            expected.add("facility:" + located.getId());
+            expected.add("facility:" + inventoryFacility("P101_STANDALONE_1", type, status, companies.third(),
+                    today.plusDays(2), null).getId());
+            expected.add("facility:" + inventoryFacility("P101_STANDALONE_2", type, status, companies.third(),
+                    null, today.plusDays(2)).getId());
+            for (int index = 3; index < 49; index++) {
+                expected.add("facility:" + inventoryFacility("P101_STANDALONE_" + index, type, status,
+                        companies.third(), null, null).getId());
+            }
+            inventoryFacility("P101_RETIRED_PAST", type, status, companies.third(), null, today.minusDays(1));
+            inventoryFacility("P101_RETIRED_TODAY", type, status, companies.third(), null, today);
+            inventoryFacility("P101_DECOM_PAST", type, status, companies.third(), today.minusDays(1), null);
+            inventoryFacility("P101_DECOM_TODAY", type, status, companies.third(), today, null);
+            inventoryFacility("P101_EXPIRED_OWNER", type, status, expiredChild.getId(), null, null);
+            expected.add("facility:" + inventoryFacility("P101_STANDALONE_49", type, status,
+                    companies.third(), null, null).getId());
+            inventoryFacility("P101_TRAILING_RETIRED", type, status, companies.third(), null, today);
+            return expected;
+        });
+        assertThat(independent).hasSize(50);
+        assertThat(JsonPath.<List<Object>>read(get(pipelines, empty).body(), "$.items")).isEmpty();
+        assertCompanyMapTraversal(facilities, empty, independent);
+        var standalone = get(facilities + "?language=fr", empty);
+        assertSharedMapPage(standalone);
+        assertThat(JsonPath.<Map<String, Object>>read(standalone.body(), "$.items[0]"))
+                .containsEntry("assetId", independent.getFirst()).containsEntry("station", true)
+                .containsEntry("markerKind", "compressor").containsEntry("facilityTypeCode", "P101_CS")
+                .containsEntry("facilityTypeLabel", "Compression autonome")
+                .containsEntry("facilityCategory", Map.of("code", "TRANSPORT", "label", "Transport"));
+        assertDecimal(standalone.body(), "$.items[0].location.latitudeDeg", "34.5");
+        assertDecimal(standalone.body(), "$.items[0].location.longitudeDeg", "2.25");
+        assertThat(JsonPath.<Object>read(standalone.body(), "$.items[1].location")).isNull();
+        assertThat(JsonPath.<String>read(get(facilities + "?language=ar", empty).body(), "$.items[0].facilityTypeLabel"))
+                .isEqualTo("ضغط");
+        assertThat(JsonPath.<String>read(get(facilities, empty).body(), "$.items[0].facilityTypeLabel"))
+                .isEqualTo("Standalone compression");
+        assertNetworkDenied(get("/v1/workspace/network/assets/" + independent.getFirst(), empty));
+        assertNetworkDenied(get("/v1/workspace/network/assets/" + independent.getFirst() + "/composition", empty));
+        assertCompanyMapTraversal(facilities, observer, mapFixture.facilityIds());
+        assertCompanyMapTraversal(facilities, other, List.of("facility:" + network.foreignFacility()));
+
+        independent.addAll(addStandaloneMapFacilities(companies.third(), independent.getFirst(), 50, 51));
+        assertCompanyMapTraversal(facilities, empty, independent);
+        independent.addAll(addStandaloneMapFacilities(companies.third(), independent.getFirst(), 51, 1001));
+        assertThat(independent).hasSize(1001);
+        assertCompanyMapTraversal(facilities, empty, independent);
+        assertThat(JsonPath.<List<Object>>read(get(pipelines, empty).body(), "$.items")).isEmpty();
 
         new TransactionTemplate(transactions).executeWithoutResult(tx -> {
             var pipeline = entityManager.getReference(Pipeline.class, routes.pipelineIds().getLast());
@@ -1422,7 +1502,9 @@ class IdentityAuthorizationIT {
                 pipelineIds.add(unmappedPipeline);
             }
             var facilityIds = new ArrayList<>(network.pageIds());
-            facilityIds.addAll(List.of(station.getId(), unlocated.getFacilityId(), originOnly.getFacilityId()));
+            // Include all current company facilities independently of recorded topology relationships.
+            facilityIds.addAll(List.of(station.getId(), terminal.getFacilityId(), unlocated.getFacilityId(),
+                    wrongSystem.getFacilityId(), segmentless.getFacilityId(), originOnly.getFacilityId()));
             // Classifications are recorded independently of network membership.
             var gas = mapProduct("P102_GAS", true);
             var oil = mapProduct("P102_OIL", true);
@@ -1487,7 +1569,8 @@ class IdentityAuthorizationIT {
             for (long id : facilityIds) {
                 var facility = entityManager.find(Facility.class, id);
                 List<String> codes = id == network.station() ? List.of("P102_CONDENSATE", "P102_OIL")
-                        : id == network.pageIds().getLast() ? List.of("P102_GAS") : List.of();
+                        : id == network.pageIds().getLast() ? List.of("P102_GAS")
+                        : id == terminal.getFacilityId() ? List.of("P102_WITHHELD") : List.of();
                 expectedFacilities.put("facility:" + id, new MapFacilityClassification(facility.getCode(), facility.getName(),
                         facility.getFacilityType().getCode(), codes));
             }
@@ -1579,7 +1662,8 @@ class IdentityAuthorizationIT {
         }
         assertThat(markers.getFirst()).containsEntry("facilityTypeLabel", "Compression")
                 .containsEntry("productCodes", List.of("P102_CONDENSATE", "P102_OIL"));
-        assertThat(first.body()).doesNotContain("R06_MAP_TERMINAL", "R06_MAP_DANGLING", "R06_FOREIGN_STATION", "R06_RETIRED_STATION");
+        assertThat(first.body()).contains("R06_MAP_TERMINAL", "R06_MAP_DANGLING", "R06_MAP_INVALID")
+                .doesNotContain("R06_FOREIGN_STATION", "R06_RETIRED_STATION");
         String next = JsonPath.read(first.body(), "$.nextAfterId");
         assertThat(JsonPath.<List<String>>read(get(SHARED_FACILITIES + "?afterId=" + next, fixture.token()).body(), "$.items[*].assetId"))
                 .containsExactlyElementsOf(map.facilityIds().subList(50, map.facilityIds().size()));
@@ -3485,9 +3569,19 @@ class IdentityAuthorizationIT {
         assertProblem(post(links + query, change(14, "'facilityId':'%d'", network.foreignFacility()), token), 403, "ACCESS_DENIED");
         String dependent = acknowledged(post(links + query, change(14, "'facilityId':'%d'", network.station()), token), 201, 15);
         assertConfigured(post(links + "/" + dependent + "/unlink" + query, change(15, ""), token), 409);
+        var beforeLink = get(SHARED_FACILITIES, admin);
+        assertSharedMapPage(beforeLink);
+        assertThat(beforeLink.body()).contains("R06_STATION", "R06_PAGE_0");
         String safe = acknowledged(post(links + query, change(15, "'facilityId':'%d'", network.pageIds().getFirst()), token), 201, 16);
-        assertThat(get(SHARED_FACILITIES, admin).body()).contains("R06_STATION").doesNotContain("R06_PAGE_0");
+        var linkedMap = get(SHARED_FACILITIES, admin);
+        assertSharedMapPage(linkedMap);
+        assertThat(JsonPath.<List<String>>read(linkedMap.body(), "$.items[*].assetId"))
+                .containsExactlyElementsOf(JsonPath.<List<String>>read(beforeLink.body(), "$.items[*].assetId"));
         acknowledged(post(links + "/" + safe + "/unlink" + query, change(16, ""), token), 200, 17);
+        var unlinkedMap = get(SHARED_FACILITIES, admin);
+        assertSharedMapPage(unlinkedMap);
+        assertThat(JsonPath.<List<String>>read(unlinkedMap.body(), "$.items[*].assetId"))
+                .containsExactlyElementsOf(JsonPath.<List<String>>read(beforeLink.body(), "$.items[*].assetId"));
         String workspace = "/v1/workspace/network/pipelines/" + pipeId;
         var geometry = get(workspace + "/geometry", admin);
         assertWorkspaceRead(geometry);
@@ -3675,7 +3769,7 @@ class IdentityAuthorizationIT {
         long reader = createAccount(company, "fac-reader");
         long writer = createAccount(company, "fac-writer");
         var network = createNetworkFixture(setup.companies(), setup.administrator(), reader, true);
-        // Only a recorded current pipeline endpoint gives this fixture company-map membership.
+        // Retain connected records for the separately authorized detail and composition regressions.
         new TransactionTemplate(transactions).executeWithoutResult(tx -> {
             var pipelineType = new PipelineType("FAC_PIPE", null, null, "Line", true);
             var operating = new OperationalStatus("FAC_CURRENT", null, null, "Current", true);
@@ -3734,6 +3828,11 @@ class IdentityAuthorizationIT {
         assertConfigured(post(FACILITIES + query, create.replace("123.456", "-1"), write), 400);
         String id = JsonPath.read(facilityResult(post(FACILITIES + query, create, write), 201, 0), "$.facilityId");
         String isolated = FACILITIES + "/" + id;
+        String isolatedPage = SHARED_FACILITIES + "?afterId=" + network.pageIds().getLast();
+        var createdMap = get(isolatedPage, admin);
+        assertSharedMapPage(createdMap);
+        assertThat(JsonPath.<List<String>>read(createdMap.body(), "$.items[*].assetId")).containsExactly("facility:" + id);
+        assertThat(JsonPath.<Object>read(createdMap.body(), "$.items[0].location")).isNull();
         assertConfigured(post(FACILITIES + query, create, write), 409);
         assertThat(get(isolated + query, read).body()).contains("123.456", "2020-01-01", "Supplier");
         assertThat(JsonPath.<List<String>>read(get(FACILITIES + query + "&search=fac_", read).body(), "$.items[*].code"))
@@ -3760,12 +3859,17 @@ class IdentityAuthorizationIT {
         String workspace = "/v1/workspace/network/assets/facility:" + network.station();
         var map = get(SHARED_FACILITIES, admin);
         assertSharedMapPage(map);
-        assertThat(map.body()).contains("FAC_GAS", "32.125", "Updated station").doesNotContain("FAC_NEW");
+        assertThat(map.body()).contains("FAC_GAS", "32.125", "Updated station");
+        var standaloneMap = get(isolatedPage, admin);
+        assertSharedMapPage(standaloneMap);
+        assertThat(JsonPath.<List<String>>read(standaloneMap.body(), "$.items[*].assetId")).containsExactly("facility:" + id);
+        assertDecimal(standaloneMap.body(), "$.items[0].location.latitudeDeg", "35.125");
         assertThat(JsonPath.<String>read(map.body(), "$.items[0].facilityTypeCode")).isEqualTo("TERMINAL");
         assertThat(get(workspace, admin).body()).contains("Updated station", "FAC_GAS", "32.125", "TERMINAL");
         String composition = "/v1/workspace/network/assets/facility:" + network.siblingFacility() + "/composition";
         assertThat(get(composition, admin).body()).contains("Updated station");
         assertNetworkDenied(get("/v1/workspace/network/assets/facility:" + id, admin));
+        assertNetworkDenied(get("/v1/workspace/network/assets/facility:" + id + "/composition", admin));
         String unlink = "/products/" + link + "/unlink" + query;
         assertProblem(post(isolated + unlink, facilityBody("'expectedVersion':'1'"), token), 403, "ACCESS_DENIED");
         facilityResult(post(station + unlink, facilityBody("'expectedVersion':'4'"), token), 200, 5);
@@ -3777,6 +3881,10 @@ class IdentityAuthorizationIT {
         assertThat(get(isolated + query, read).body()).contains("Supplier");
         facilityResult(putOrganization(isolated + "/location" + query,
                 facilityBody("'mode':'CLEAR','expectedVersion':'3'"), token), 200, 4);
+        var clearedMap = get(isolatedPage, admin);
+        assertSharedMapPage(clearedMap);
+        assertThat(JsonPath.<List<String>>read(clearedMap.body(), "$.items[*].assetId")).containsExactly("facility:" + id);
+        assertThat(JsonPath.<Object>read(clearedMap.body(), "$.items[0].location")).isNull();
         String current = JsonPath.read(get(station + query, read).body(), "$.locationId");
         facilityResult(putOrganization(isolated + "/location" + query, facilityBody(
                 "'mode':'ASSIGN','sourceFacilityId':'%d','locationId':'%s','expectedVersion':'4'", network.station(), current), token), 200, 5);
@@ -3842,6 +3950,46 @@ class IdentityAuthorizationIT {
             long otherPipeline, long wrongCompanySystemPipeline, long unmappedPipeline,
             Map<String, MapPipelineClassification> pipelineClassifications,
             Map<String, MapFacilityClassification> facilityClassifications) {}
+
+    private List<String> addStandaloneMapFacilities(long owner, String sampleAssetId, int start, int end) {
+        return new TransactionTemplate(transactions).execute(tx -> {
+            var sample = entityManager.find(Facility.class, Long.parseLong(sampleAssetId.substring("facility:".length())));
+            var expected = new ArrayList<String>();
+            for (int index = start; index < end; index++) {
+                var facility = inventoryFacility("P101_STANDALONE_" + index, sample.getFacilityType(),
+                        sample.getAssetStatus(), owner, null, null);
+                expected.add("facility:" + facility.getId());
+            }
+            return expected;
+        });
+    }
+
+    private void assertCompanyMapTraversal(String endpoint, String token, List<String> expected) throws Exception {
+        var accumulated = new ArrayList<String>();
+        String afterId = null;
+        int expectedPages = Math.max(1, (expected.size() + 49) / 50);
+        for (int page = 0; page < expectedPages; page++) {
+            var response = get(endpoint + (afterId == null ? "" : "?afterId=" + afterId), token);
+            assertSharedMapPage(response);
+            var ids = JsonPath.<List<String>>read(response.body(), "$.items[*].assetId");
+            assertThat(ids).containsExactlyElementsOf(expected.subList(page * 50,
+                    Math.min(expected.size(), (page + 1) * 50)));
+            accumulated.addAll(ids);
+            afterId = JsonPath.read(response.body(), "$.nextAfterId");
+            if (page + 1 < expectedPages) {
+                assertThat(afterId).isEqualTo(ids.getLast().substring("facility:".length()));
+            } else {
+                assertThat(afterId).isNull();
+            }
+        }
+        assertThat(accumulated).containsExactlyElementsOf(expected).doesNotHaveDuplicates();
+        if (!expected.isEmpty()) {
+            var response = get(endpoint + "?afterId=" + expected.getLast().substring("facility:".length()), token);
+            assertSharedMapPage(response);
+            assertThat(JsonPath.<List<Object>>read(response.body(), "$.items")).isEmpty();
+            assertThat(JsonPath.<Object>read(response.body(), "$.nextAfterId")).isNull();
+        }
+    }
 
     private static void assertSharedMapPage(HttpResponse<String> response) {
         assertThat(response.statusCode()).isEqualTo(200);

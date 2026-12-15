@@ -7,7 +7,7 @@
  *
  * @Name        : FacilityRepository
  * @CreatedOn   : 11-28-2026
- * @UpdatedOn   : 12-06-2026
+ * @UpdatedOn   : 12-15-2026
  *
  * @Type        : Interface
  * @Layer       : Repository
@@ -52,6 +52,18 @@ public interface FacilityRepository extends Repository<Facility, Long> {
             """)
     List<NetworkFacility> findCurrentNetworkFacilities(@Param("ids") List<Long> ids,
             @Param("owners") Set<Long> owners, @Param("date") LocalDate date);
+
+    @Query("""
+            select f.id as id, f.code as code, f.name as label, f.facilityType.code as typeCode,
+                   f.locationId as locationId
+            from Facility f
+            where f.ownerOrganizationUnitId in :owners and f.id > :afterId
+              and (f.retirementDate is null or f.retirementDate > :date)
+              and (f.decommissioningDate is null or f.decommissioningDate > :date)
+            order by f.id
+            """)
+    List<NetworkFacility> findCurrentCompanyMapFacilities(@Param("owners") Set<Long> owners,
+            @Param("date") LocalDate date, @Param("afterId") long afterId, Pageable pageable);
 
     interface NetworkFacility {
         Long getId();
