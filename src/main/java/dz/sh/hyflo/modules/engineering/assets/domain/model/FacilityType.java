@@ -7,7 +7,7 @@
  *
  * @Name        : FacilityType
  * @CreatedOn   : 11-28-2026
- * @UpdatedOn   : 11-28-2026
+ * @UpdatedOn   : 12-15-2026
  *
  * @Type        : Class
  * @Layer       : Model
@@ -70,6 +70,11 @@ public class FacilityType {
     @JoinColumn(name = "F_08", referencedColumnName = "F_00", foreignKey = @ForeignKey(name = "T_30_02_01_FK_01"))
     private FacilityCategory facilityCategory;
 
+    // R05.01: preserve the existing F_08 FK; task-local field-order exception.
+    @Column(name = "F_09", nullable = false)
+    @org.hibernate.annotations.ColumnDefault("false")
+    private boolean terminal;
+
     @Version
     @Column(name = "A_01", nullable = false)
     private long version;
@@ -104,14 +109,20 @@ public class FacilityType {
     }
 
     public void classify(FacilityCategory category, boolean station, String markerKind) {
+        classify(category, station, category != null && terminal, markerKind);
+    }
+
+    public void classify(FacilityCategory category, boolean station, boolean terminal, String markerKind) {
         if (!active || (category != null && !category.isActive())
                 || (station && (category == null || !"TRANSPORT".equals(category.getCode())))
+                || (terminal && category == null)
                 || (markerKind != null && (category == null
                 || !Set.of("compressor", "pump", "station", "terminal", "other").contains(markerKind)))) {
             throw new IllegalArgumentException("Invalid facility type assignment");
         }
         this.facilityCategory = category;
         this.station = station;
+        this.terminal = terminal;
         this.markerKind = markerKind;
     }
 

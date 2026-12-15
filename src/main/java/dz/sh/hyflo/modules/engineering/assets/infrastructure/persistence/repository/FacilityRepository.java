@@ -34,12 +34,25 @@ public interface FacilityRepository extends Repository<Facility, Long> {
     boolean existsById(Long id);
 
     @Query("""
-            select f.id as id, f.ownerOrganizationUnitId as ownerId, f.facilityType.code as typeCode,
-                   f.retirementDate as retirementDate, f.decommissioningDate as decommissioningDate
-            from Facility f
+            select f.id as id, f.ownerOrganizationUnitId as ownerId, t.code as typeCode,
+                   f.retirementDate as retirementDate, f.decommissioningDate as decommissioningDate,
+                   t.active as typeActive, t.station as station, t.terminal as terminal,
+                   c.code as categoryCode, c.active as categoryActive
+            from Facility f join f.facilityType t left join t.facilityCategory c
             where f.id in :ids
             """)
     List<InventoryFacility> findInventoryReferences(@Param("ids") List<Long> ids);
+
+    @Query("""
+            select count(f.id)
+            from Facility f join f.facilityType t join t.facilityCategory c
+            where f.ownerOrganizationUnitId in :owners
+              and (f.retirementDate is null or f.retirementDate > :date)
+              and (f.decommissioningDate is null or f.decommissioningDate > :date)
+              and t.active = true and c.active = true
+              and c.code = 'TRANSPORT' and t.station = true
+            """)
+    long countCurrentCompanyStations(@Param("owners") Set<Long> owners, @Param("date") LocalDate date);
 
     @Query("""
             select f.id as id, f.code as code, f.name as label, f.facilityType.code as typeCode,
@@ -79,6 +92,11 @@ public interface FacilityRepository extends Repository<Facility, Long> {
         String getTypeCode();
         LocalDate getRetirementDate();
         LocalDate getDecommissioningDate();
+        Boolean getTypeActive();
+        Boolean getStation();
+        Boolean getTerminal();
+        String getCategoryCode();
+        Boolean getCategoryActive();
     }
 
     @Query("""

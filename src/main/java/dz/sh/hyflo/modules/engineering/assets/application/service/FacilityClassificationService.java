@@ -7,7 +7,7 @@
  *
  * @Name        : FacilityClassificationService
  * @CreatedOn   : 12-10-2026
- * @UpdatedOn   : 12-10-2026
+ * @UpdatedOn   : 12-15-2026
  *
  * @Type        : Class
  * @Layer       : Application Service
@@ -86,7 +86,7 @@ public class FacilityClassificationService {
     }
 
     @Transactional
-    public void assign(CurrentIdentity principal, String typeId, String categoryId, Boolean station,
+    public void assign(CurrentIdentity principal, String typeId, String categoryId, Boolean station, Boolean terminal,
             String markerKind, String expectedVersion) {
         var actor = authorization.requireWrite(principal, FACILITY_CLASSIFICATION_CONFIGURE);
         long id = decimal(typeId, false);
@@ -97,7 +97,11 @@ public class FacilityClassificationService {
         if (type.getVersion() != version) throw new OptimisticLockingFailureException("Stale classification");
         var category = selection == null ? null : categories.findForAssignment(selection).orElseThrow(NoSuchElementException::new);
         var before = assignment(type);
-        type.classify(category, station, markerKind);
+        if (category == null && Boolean.TRUE.equals(terminal)) {
+            throw new IllegalArgumentException("A terminal designation requires a category");
+        }
+        boolean designatedTerminal = category != null && (terminal == null ? type.isTerminal() : terminal);
+        type.classify(category, station, designatedTerminal, markerKind);
         audit.record(actor.id(), actor.username(), category == null ? Operation.TYPE_UNCLASSIFIED : Operation.TYPE_CLASSIFIED,
                 id, before, assignment(type));
     }
@@ -139,6 +143,7 @@ public class FacilityClassificationService {
         var category = type.getFacilityCategory();
         fields.put("category", category == null ? null : category.getCode());
         fields.put("station", Boolean.toString(type.isStation()));
+        fields.put("terminal", Boolean.toString(type.isTerminal()));
         fields.put("markerKind", type.getMarkerKind());
         return fields;
     }
@@ -168,13 +173,13 @@ public class FacilityClassificationService {
         var category = type.getFacilityCategory();
         return new TypeRow(type.getId().toString(), type.getCode(), type.getNameAr(), type.getNameFr(), type.getNameEn(),
                 type.isActive(), category == null ? null : category.getId().toString(),
-                type.isStation(), type.getMarkerKind(), Long.toString(type.getVersion()));
+                type.isStation(), type.isTerminal(), type.getMarkerKind(), Long.toString(type.getVersion()));
     }
 
     public record Page<T>(List<T> items, String nextAfterId) {}
     public record CategoryRow(String categoryId, String code, String nameAr, String nameFr, String nameEn, boolean active) {}
     public record TypeRow(String typeId, String code, String nameAr, String nameFr, String nameEn, boolean active,
-            String categoryId, boolean station, String markerKind, String version) {}
+            String categoryId, boolean station, boolean terminal, String markerKind, String version) {}
     public record CategoryLabel(String code, String label) {}
     public record Classification(String typeLabel, CategoryLabel category, boolean station, String markerKind) {
         public static Classification unclassified(String label) {

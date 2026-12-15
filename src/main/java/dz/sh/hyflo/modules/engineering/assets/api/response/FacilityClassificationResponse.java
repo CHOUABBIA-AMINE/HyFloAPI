@@ -7,7 +7,7 @@
  *
  * @Name        : FacilityClassificationResponse
  * @CreatedOn   : 12-10-2026
- * @UpdatedOn   : 12-10-2026
+ * @UpdatedOn   : 12-15-2026
  *
  * @Type        : Class
  * @Layer       : Response DTO
@@ -37,7 +37,7 @@ public final class FacilityClassificationResponse {
 
     public static TypePage types(FacilityClassificationService.Page<FacilityClassificationService.TypeRow> page) {
         return new TypePage(page.items().stream().map(row -> new Type(row.typeId(), row.code(), row.nameAr(), row.nameFr(),
-                row.nameEn(), row.active(), row.categoryId(), row.station(), row.markerKind(), row.version())).toList(), page.nextAfterId());
+                row.nameEn(), row.active(), row.categoryId(), row.station(), row.terminal(), row.markerKind(), row.version())).toList(), page.nextAfterId());
     }
 
     @JsonInclude(JsonInclude.Include.ALWAYS)
@@ -46,7 +46,7 @@ public final class FacilityClassificationResponse {
     @JsonInclude(JsonInclude.Include.ALWAYS)
     public record Type(String typeId, String code, @Schema(nullable = true) String nameAr,
             @Schema(nullable = true) String nameFr, @Schema(nullable = true) String nameEn, boolean active,
-            @Schema(nullable = true) String categoryId, boolean station, @Schema(nullable = true) String markerKind, String version) {}
+            @Schema(nullable = true) String categoryId, boolean station, boolean terminal, @Schema(nullable = true) String markerKind, String version) {}
     @JsonInclude(JsonInclude.Include.ALWAYS)
     public record CategoryPage(List<Category> items, @Schema(nullable = true) String nextAfterId) {}
     @JsonInclude(JsonInclude.Include.ALWAYS)

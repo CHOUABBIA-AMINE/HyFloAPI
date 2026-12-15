@@ -7,7 +7,7 @@
  *
  * @Name        : OverviewInventoryService
  * @CreatedOn   : 12-06-2026
- * @UpdatedOn   : 12-06-2026
+ * @UpdatedOn   : 12-15-2026
  *
  * @Type        : Class
  * @Layer       : Application Service
@@ -24,9 +24,11 @@ import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Objects;
 import java.util.Set;
 
 import dz.sh.hyflo.modules.engineering.assets.application.service.FacilityInventoryService;
+import dz.sh.hyflo.modules.engineering.assets.application.service.FacilityInventoryService.InventoryClassification;
 import dz.sh.hyflo.modules.engineering.topology.infrastructure.persistence.repository.PipelineRepository;
 import dz.sh.hyflo.modules.engineering.topology.infrastructure.persistence.repository.PipelineSystemFacilityRepository;
 import dz.sh.hyflo.modules.foundation.identity.application.service.CapabilityManifest;
@@ -44,8 +46,6 @@ import org.springframework.transaction.annotation.Transactional;
 public class OverviewInventoryService {
 
     private static final int SYSTEM_BATCH_SIZE = 500;
-    private static final String STATION = "STATION";
-    private static final String TERMINAL = "TERMINAL";
 
     private final OperatingScopeQueryService scopes;
     private final PipelineSystemRepository systems;
@@ -110,10 +110,13 @@ public class OverviewInventoryService {
         totals.facilityIds.addAll(totals.departures);
         totals.facilityIds.addAll(totals.arrivals);
 
-        var typeCodes = facilities.currentTypeCodes(totals.facilityIds, owners, date);
-        long stations = typeCodes.values().stream().filter(STATION::equals).count();
-        long inlets = totals.departures.stream().map(typeCodes::get).filter(TERMINAL::equals).count();
-        long outlets = totals.arrivals.stream().map(typeCodes::get).filter(TERMINAL::equals).count();
+        var classifications = facilities.currentClassifications(totals.facilityIds, owners, date);
+        long stations = systemId == null ? facilities.countCurrentCompanyStations(owners, date)
+                : classifications.values().stream().filter(InventoryClassification::station).count();
+        long inlets = totals.departures.stream().map(classifications::get).filter(Objects::nonNull)
+                .filter(InventoryClassification::terminal).count();
+        long outlets = totals.arrivals.stream().map(classifications::get).filter(Objects::nonNull)
+                .filter(InventoryClassification::terminal).count();
         return new Inventory(scopeId, date, systemCount, totals.pipelineIds.size(), stations, inlets, outlets);
     }
 

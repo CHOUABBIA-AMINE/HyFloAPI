@@ -7,7 +7,7 @@
  *
  * @Name        : IdentityAuthorizationIT
  * @CreatedOn   : 11-25-2026
- * @UpdatedOn   : 12-06-2026
+ * @UpdatedOn   : 12-15-2026
  *
  * @Type        : Class
  * @Layer       : Test
@@ -638,6 +638,7 @@ class IdentityAuthorizationIT {
         long platformId = createAccount(c.first(), "authz-platform");
         long emptyId = createAccount(c.third(), "authz-empty");
         long foreignId = createAccount(c.second(), "authz-foreign");
+        long curatorId = createAccount(c.first(), "inventory-curator");
         var fixture = new TransactionTemplate(transactions).execute(tx -> {
             var admin = entityManager.find(User.class, adminId);
             var ordinary = role("R0742_ORDINARY", permission("operating-scope.read"));
@@ -674,9 +675,13 @@ class IdentityAuthorizationIT {
             var pipelineType = new PipelineType("R0742_PIPELINES", null, null, "Synthetic pipelines", true);
             var operationalStatus = new OperationalStatus("R0742_OPERATIONAL", null, null, "Synthetic status", true);
             var assetStatus = new AssetStatus("R0742_CURRENT", null, null, "Synthetic status", true);
-            var stationType = new FacilityType("STATION", null, null, "Station", true);
-            var terminalType = new FacilityType("TERMINAL", null, null, "Terminal", true);
-            for (Object reference : List.of(systemType, pipelineType, operationalStatus, assetStatus, stationType, terminalType))
+            var stationType = new FacilityType("CS", null, null, "Compression station", true);
+            var pumpType = new FacilityType("PS", null, null, "Pumping station", true);
+            var terminalType = new FacilityType("DT", null, null, "Delivery terminal", true);
+            var literalStation = new FacilityType("STATION", null, null, "Unclassified station", true);
+            var literalTerminal = new FacilityType("TERMINAL", null, null, "Unclassified terminal", true);
+            for (Object reference : List.of(systemType, pipelineType, operationalStatus, assetStatus,
+                    stationType, pumpType, terminalType, literalStation, literalTerminal))
                 entityManager.persist(reference);
             var selected = new PipelineSystem("R0742_SELECTED", null, null, "Selected", null, null, null,
                     c.first(), systemType, operationalStatus);
@@ -692,7 +697,7 @@ class IdentityAuthorizationIT {
                     expired.getId(), systemType, operationalStatus);
             for (var system : List.of(selected, sibling, empty, foreign, retired, excluded)) entityManager.persist(system);
             var station = inventoryFacility("R0742_STATION", stationType, assetStatus, division.getId(), null, null);
-            var secondStation = inventoryFacility("R0742_SECOND_STATION", stationType, assetStatus, c.first(), null, null);
+            var secondStation = inventoryFacility("R0742_SECOND_STATION", pumpType, assetStatus, c.first(), today.plusDays(1), null);
             var terminalA = inventoryFacility("R0742_A", terminalType, assetStatus, c.first(), null, null);
             var terminalB = inventoryFacility("R0742_B", terminalType, assetStatus, c.first(), null, null);
             var directionless = inventoryFacility("R0742_LINK_ONLY", terminalType, assetStatus, c.first(), null, null);
@@ -700,7 +705,16 @@ class IdentityAuthorizationIT {
             var retiredStation = inventoryFacility("R0742_RETIRED_STATION", stationType, assetStatus, c.first(), null, today);
             var decomStation = inventoryFacility("R0742_DECOM_STATION", stationType, assetStatus, c.first(), today, null);
             var excludedStation = inventoryFacility("R0742_EXCLUDED_STATION", stationType, assetStatus, expired.getId(), null, null);
-            inventoryFacility("R0742_UNLINKED", stationType, assetStatus, c.first(), null, null);
+            inventoryFacility("R0742_UNLINKED", stationType, assetStatus, c.first(), null, today.plusDays(1));
+            var pastRetired = inventoryFacility("R0501_PAST_RETIRED", stationType, assetStatus, c.first(), null, today.minusDays(1));
+            var pastDecommissioned = inventoryFacility("R0501_PAST_DECOM", stationType, assetStatus, c.first(), today.minusDays(1), null);
+            entityManager.persist(new PipelineSystemFacility(pastRetired.getId(), selected));
+            entityManager.persist(new PipelineSystemFacility(pastDecommissioned.getId(), selected));
+            var literalStationFacility = inventoryFacility("R0501_LITERAL_STATION", literalStation, assetStatus, c.first(), null, null);
+            var literalTerminalFacility = inventoryFacility("R0501_LITERAL_TERMINAL", literalTerminal, assetStatus, c.first(), null, null);
+            for (var facility : List.of(literalStationFacility, literalTerminalFacility)) {
+                entityManager.persist(new PipelineSystemFacility(facility.getId(), selected));
+            }
             for (var facility : List.of(station, terminalA, terminalB, directionless, foreignStation,
                     retiredStation, decomStation, excludedStation))
                 entityManager.persist(new PipelineSystemFacility(facility.getId(), selected));
@@ -735,6 +749,23 @@ class IdentityAuthorizationIT {
         String empty = login("authz-empty");
         String foreign = login("authz-foreign");
 
+        // No type code confers a designation; use the authorized catalog command.
+        assertInventory(get(endpoint + selected, admin), fixture.selected(), 3, 0, 0, 0);
+        long curatorRole = createMapPlatformRole(admin, "R0501_CURATOR", MAP_CURATOR_PERMISSIONS);
+        assertConfigured(post(firstAppointment(curatorId), appointmentBody(curatorRole), admin), 201);
+        String curator = login("inventory-curator");
+        String transport = createCategory(curator, "TRANSPORT", null, "Transport");
+        String production = createCategory(curator, "PRODUCTION", null, "Production");
+        long cs = jdbc.queryForObject("SELECT F_00 FROM T_30_02_01 WHERE F_01='CS'", Long.class);
+        long ps = jdbc.queryForObject("SELECT F_00 FROM T_30_02_01 WHERE F_01='PS'", Long.class);
+        long dt = jdbc.queryForObject("SELECT F_00 FROM T_30_02_01 WHERE F_01='DT'", Long.class);
+        assertConfigured(putConfiguration(typeAssignment(cs), terminalAssignment(transport, true, false, "compressor", "0"), curator), 204);
+        assertConfigured(putConfiguration(typeAssignment(ps), terminalAssignment(transport, true, false, "pump", "0"), curator), 204);
+        // Terminal designation does not depend on the Transport category or a terminal marker.
+        assertConfigured(putConfiguration(typeAssignment(dt), terminalAssignment(production, false, true, "other", "0"), curator), 204);
+        assertThat(JsonPath.<List<Map<String, Object>>>read(get(MAP_TYPES, curator).body(), "$.items"))
+                .anySatisfy(row -> assertThat(row).containsEntry("typeId", Long.toString(dt))
+                        .containsEntry("terminal", true).containsEntry("markerKind", "other"));
         String workspace = "/v1/workspace/overview/inventory";
         assertProblem(get(workspace, null), 401, "AUTHENTICATION_REQUIRED");
         assertProblem(get(workspace + "?afterId=pipeline-system:0", admin), 400, "INVALID_REQUEST");
@@ -752,15 +783,23 @@ class IdentityAuthorizationIT {
         assertInventory(get(endpoint + selected, restricted), fixture.selected(), 3, 1, 2, 2);
         assertInventory(get(endpoint + selected, admin), fixture.selected(), 3, 1, 2, 2);
         assertCompanyInventory(get(endpoint + "?scopeId=company%3A" + c.third(), empty), c.third(), 0, 0, 0, 0, 0);
+        new TransactionTemplate(transactions).executeWithoutResult(tx -> {
+            var type = entityManager.getReference(FacilityType.class, cs);
+            var status = entityManager.find(Facility.class, fixture.station()).getAssetStatus();
+            inventoryFacility("R0501_NO_NETWORK", type, status, c.third(), null, null);
+        });
+        var standaloneCompany = get(endpoint + "?scopeId=company%3A" + c.third(), empty);
+        assertCompanyInventory(standaloneCompany, c.third(), 0, 0, 1, 0, 0);
+        assertWorkspaceInventoryBlock(get(workspace, empty), standaloneCompany, "company:" + c.third());
         assertCompanyInventory(get(endpoint + "?scopeId=company%3A" + c.second(), foreign), c.second(), 1, 0, 1, 0, 0);
 
         long networkGrant = grantCompanyInventoryPermission(adminId, c.first(), fixture.networkRole());
         assertThat(assertInventoryDenied(get(endpoint + company, admin))).isEqualTo(denied);
         long overviewGrant = grantCompanyInventoryPermission(adminId, c.first(), fixture.overviewRole());
-        assertCompanyInventory(get(endpoint + company, admin), c.first(), 3, 4, 2, 2, 2);
+        assertCompanyInventory(get(endpoint + company, admin), c.first(), 3, 4, 3, 2, 2);
         jdbc.update("UPDATE T_10_01_15 SET F_03=?, F_11=? WHERE F_00=?",
                 Timestamp.from(Instant.now()), adminId, networkGrant);
-        assertCompanyInventory(get(endpoint + company, admin), c.first(), 3, 4, 2, 2, 2);
+        assertCompanyInventory(get(endpoint + company, admin), c.first(), 3, 4, 3, 2, 2);
         for (String selector : List.of("", "?scopeId=invalid", "?scopeId=company%3A0", "?scopeId=company%3A01",
                 "?scopeId=company%3A-1", "?scopeId=company%3A9223372036854775808",
                 "?scopeId=company%3A" + Long.MAX_VALUE, "?scopeId=company%3A" + c.second(),
@@ -785,12 +824,62 @@ class IdentityAuthorizationIT {
             }
         });
         var companyCounts = get(endpoint + company, admin);
-        assertCompanyInventory(companyCounts, c.first(), 501, 4, 2, 2, 2);
+        assertCompanyInventory(companyCounts, c.first(), 501, 4, 3, 2, 2);
         String companyContext = "company:" + c.first();
         var companyBlocks = get(workspace, admin);
         assertThat(workspaceContextIds(companyBlocks)).containsExactly(companyContext);
         assertWorkspaceInventoryBlock(companyBlocks, companyCounts, companyContext);
         assertThat(workspaceContextIds(get(workspace + "?afterId=" + companyContext, admin))).isEmpty();
+        // Temporarily retire the type and category on the disposable fixture; retained flags are not eligible.
+        jdbc.update("UPDATE T_30_02_01 SET F_05=FALSE WHERE F_00=?", ps);
+        try {
+            assertCompanyInventory(get(endpoint + company, admin), c.first(), 501, 4, 2, 2, 2);
+            assertInventory(get(endpoint + "?scopeId=pipeline-system%3A" + fixture.sibling(), admin), fixture.sibling(), 1, 1, 1, 0);
+        } finally {
+            jdbc.update("UPDATE T_30_02_01 SET F_05=TRUE WHERE F_00=?", ps);
+        }
+        jdbc.update("UPDATE T_30_02_14 SET F_05=FALSE WHERE F_01='TRANSPORT'");
+        try {
+            assertCompanyInventory(get(endpoint + company, admin), c.first(), 501, 4, 0, 2, 2);
+            assertInventory(get(endpoint + selected, admin), fixture.selected(), 3, 0, 2, 2);
+        } finally {
+            jdbc.update("UPDATE T_30_02_14 SET F_05=TRUE WHERE F_01='TRANSPORT'");
+        }
+        jdbc.update("UPDATE T_30_02_14 SET F_05=FALSE WHERE F_01='PRODUCTION'");
+        try {
+            assertCompanyInventory(get(endpoint + company, admin), c.first(), 501, 4, 3, 0, 0);
+            assertInventory(get(endpoint + selected, admin), fixture.selected(), 3, 1, 0, 0);
+        } finally {
+            jdbc.update("UPDATE T_30_02_14 SET F_05=TRUE WHERE F_01='PRODUCTION'");
+        }
+        jdbc.update("UPDATE T_30_02_01 SET F_05=FALSE WHERE F_00=?", dt);
+        try {
+            assertCompanyInventory(get(endpoint + company, admin), c.first(), 501, 4, 3, 0, 0);
+            assertInventory(get(endpoint + selected, admin), fixture.selected(), 3, 1, 0, 0);
+        } finally {
+            jdbc.update("UPDATE T_30_02_01 SET F_05=TRUE WHERE F_00=?", dt);
+        }
+        long unlinked = jdbc.queryForObject("SELECT F_00 FROM T_30_02_04 WHERE F_01='R0742_UNLINKED'", Long.class);
+        new TransactionTemplate(transactions).executeWithoutResult(tx -> entityManager.persist(
+                new PipelineSystemFacility(unlinked, entityManager.getReference(PipelineSystem.class, fixture.empty()))));
+        assertCompanyInventory(get(endpoint + company, admin), c.first(), 501, 4, 3, 2, 2);
+        assertInventory(get(endpoint + "?scopeId=pipeline-system%3A" + fixture.empty(), admin), fixture.empty(), 0, 1, 0, 0);
+        assertThat(jdbc.update("DELETE FROM T_30_01_13 WHERE F_01=? AND F_02=?", unlinked, fixture.empty())).isEqualTo(1);
+        assertCompanyInventory(get(endpoint + company, admin), c.first(), 501, 4, 3, 2, 2);
+        assertInventory(get(endpoint + "?scopeId=pipeline-system%3A" + fixture.empty(), admin), fixture.empty(), 0, 0, 0, 0);
+        // An unconfigured literal terminal code with a terminal marker contributes no inlet.
+        long literal = jdbc.queryForObject("SELECT F_00 FROM T_30_02_01 WHERE F_01='TERMINAL'", Long.class);
+        assertConfigured(putConfiguration(typeAssignment(literal), terminalAssignment(production, false, false, "terminal", "0"), curator), 204);
+        new TransactionTemplate(transactions).executeWithoutResult(tx -> {
+            var system = entityManager.getReference(PipelineSystem.class, fixture.empty());
+            var type = entityManager.createQuery("select p from PipelineType p where p.code='R0742_PIPELINES'", PipelineType.class).getSingleResult();
+            var status = entityManager.getReference(OperationalStatus.class, fixture.operationalStatus());
+            long departure = jdbc.queryForObject("SELECT F_00 FROM T_30_02_04 WHERE F_01='R0501_LITERAL_TERMINAL'", Long.class);
+            inventoryPipeline("R0501_ARRIVAL_ONLY", system, type, status, c.first(),
+                    entityManager.getReference(Facility.class, departure),
+                    entityManager.getReference(Facility.class, fixture.terminal()), null, null);
+        });
+        assertInventory(get(endpoint + "?scopeId=pipeline-system%3A" + fixture.empty(), admin), fixture.empty(), 1, 0, 0, 1);
         var openapi = get("/api-docs", admin);
         assertThat(openapi.statusCode()).isEqualTo(200);
         assertThat(openapi.body()).contains("/v1/overview/inventory", "scopeId");
@@ -1636,7 +1725,7 @@ class IdentityAuthorizationIT {
         }
         for (int i = 0; i < 6; i++) {
             String selected = i == 4 ? production : i == 5 ? transformation : transport;
-            assertConfigured(putConfiguration(typeAssignment(typeIds.get(i)), assignment(selected, i < 3, kinds.get(i), "0"),
+            assertConfigured(putConfiguration(typeAssignment(typeIds.get(i)), terminalAssignment(selected, i < 3, i == 0 || i == 4, kinds.get(i), "0"),
                     fixture.token()), 204);
         }
         assertProblem(putConfiguration(typeAssignment(typeIds.get(6)), assignment(production, true, "compressor", "0"),
@@ -1671,9 +1760,35 @@ class IdentityAuthorizationIT {
                 .containsExactly("facility:" + network.foreignFacility());
         assertNetworkDenied(get("/v1/workspace/network/assets/" + ids.getFirst(), fixture.token()));
 
+        assertProblem(putConfiguration(typeAssignment(typeIds.get(6)), terminalAssignment(null, false, true, null, "0"),
+                fixture.token()), 400, "INVALID_REQUEST");
+        assertProblem(putConfiguration(typeAssignment(typeIds.get(6)), terminalAssignment(null, true, false, null, "0"),
+                fixture.token()), 400, "INVALID_REQUEST");
+        assertProblem(putConfiguration(typeAssignment(typeIds.get(6)), terminalAssignment(null, false, false, "terminal", "0"),
+                fixture.token()), 400, "INVALID_REQUEST");
+        jdbc.update("UPDATE T_30_02_14 SET F_05=FALSE WHERE F_01='PRODUCTION'");
+        try {
+            assertProblem(putConfiguration(typeAssignment(typeIds.get(6)), terminalAssignment(production, false, true, null, "0"),
+                    fixture.token()), 400, "INVALID_REQUEST");
+        } finally {
+            jdbc.update("UPDATE T_30_02_14 SET F_05=TRUE WHERE F_01='PRODUCTION'");
+        }
+        assertThat(JsonPath.<List<Map<String, Object>>>read(get(MAP_TYPES, fixture.token()).body(), "$.items"))
+                .anySatisfy(row -> assertThat(row).containsEntry("typeId", Long.toString(typeIds.get(0)))
+                        .containsEntry("station", true).containsEntry("terminal", true));
+        assertThat(jdbc.queryForList("""
+                SELECT CONCAT(d.F_01, '=', d.F_03) FROM T_20_02_01 e JOIN T_20_02_02 d ON d.F_05=e.F_00
+                WHERE e.F_06=? AND e.F_10=? AND d.F_01='terminal'
+                """, String.class, typeIds.get(4), fixture.curator())).contains("terminal=true");
         assertConfigured(putConfiguration(typeAssignment(typeIds.get(4)), assignment(transport, false, "other", "1"),
                 fixture.token()), 204);
+        assertThat(jdbc.queryForObject("SELECT F_09+0 FROM T_30_02_01 WHERE F_00=?", Integer.class, typeIds.get(4))).isEqualTo(1);
+        assertConfigured(putConfiguration(typeAssignment(typeIds.get(0)), terminalAssignment(transport, true, null, "pump", "1"), fixture.token()), 204);
+        assertThat(jdbc.queryForObject("SELECT F_09+0 FROM T_30_02_01 WHERE F_00=?", Integer.class, typeIds.get(0))).isEqualTo(1);
+        assertConfigured(putConfiguration(typeAssignment(typeIds.get(0)), terminalAssignment(transport, true, false, "pump", "2"), fixture.token()), 204);
+        assertThat(jdbc.queryForObject("SELECT F_09+0 FROM T_30_02_01 WHERE F_00=?", Integer.class, typeIds.get(0))).isZero();
         assertConfigured(putConfiguration(typeAssignment(typeIds.get(4)), assignment(null, false, null, "2"), fixture.token()), 204);
+        assertThat(jdbc.queryForObject("SELECT F_09+0 FROM T_30_02_01 WHERE F_00=?", Integer.class, typeIds.get(4))).isZero();
         jdbc.update("UPDATE T_30_02_01 SET F_05=FALSE WHERE F_00=?", typeIds.get(3));
         var updated = JsonPath.<List<Map<String, Object>>>read(get(SHARED_FACILITIES + "?language=ar", fixture.token()).body(), "$.items");
         assertThat(updated.get(3)).containsEntry("facilityCategory", null).containsEntry("facilityTypeLabel", "Map type 3");
@@ -1685,6 +1800,21 @@ class IdentityAuthorizationIT {
         var api = get("/api-docs", fixture.token());
         assertThat(JsonPath.<Map<String, Object>>read(api.body(), "$.paths")).containsKeys(MAP_CATEGORIES, MAP_TYPES,
                 MAP_TYPES + "/{typeId}/assignment", SHARED_FACILITIES);
+        String assignmentRef = JsonPath.read(api.body(), "$.paths['" + MAP_TYPES
+                + "/{typeId}/assignment'].put.requestBody.content['application/json'].schema['$ref']");
+        String assignmentSchema = "$.components.schemas['" + assignmentRef.substring(assignmentRef.lastIndexOf('/') + 1) + "']";
+        var terminalProperty = JsonPath.<Map<String, Object>>read(api.body(), assignmentSchema + ".properties.terminal");
+        assertThat(terminalProperty.get("type")).isIn("boolean", List.of("boolean", "null"), List.of("null", "boolean"));
+        assertThat(Boolean.TRUE.equals(terminalProperty.get("nullable"))
+                || (terminalProperty.get("type") instanceof List<?> types && types.contains("null"))).isTrue();
+        assertThat(JsonPath.<List<String>>read(api.body(), assignmentSchema + ".required")).doesNotContain("terminal");
+        var typePageSchema = JsonPath.<Map<String, Object>>read(api.body(), "$.components.schemas.TypePage.properties.items");
+        @SuppressWarnings("unchecked")
+        String typeRef = ((Map<String, String>) typePageSchema.get("items")).get("$ref");
+        String typeSchema = "$.components.schemas['" + typeRef.substring(typeRef.lastIndexOf('/') + 1) + "']";
+        assertThat(JsonPath.<Map<String, Object>>read(api.body(), typeSchema + ".properties.terminal"))
+                .containsEntry("type", "boolean");
+        assertThat(JsonPath.<Map<String, Object>>read(api.body(), "$.components.schemas.SharedMapFacility.properties")).doesNotContainKey("terminal");
         assertThat(JsonPath.<List<String>>read(api.body(), "$.components.schemas.SharedMapFacility.required"))
                 .contains("facilityTypeLabel", "facilityCategory", "station", "markerKind");
     }
@@ -1790,6 +1920,9 @@ class IdentityAuthorizationIT {
             assertProblem(get(path, curator), 403, "ACCESS_DENIED");
         }
         assertSharedMapPage(get(SHARED_PLACES, ordinary));
+        for (String token : List.of(ordinary, bootstrapAdmin, curator)) {
+            assertProblem(putConfiguration(typeAssignment(Long.MAX_VALUE), terminalAssignment(null, false, true, null, "0"), token), 403, "ACCESS_DENIED");
+        }
         var appointment = post(firstAppointment(curatorId), request, bootstrapAdmin);
         assertConfigured(appointment, 201);
         Number grantId = JsonPath.read(appointment.body(), "$.id");
@@ -1820,7 +1953,7 @@ class IdentityAuthorizationIT {
             assertProblem(putConfiguration(ADMIN_PLACES + "/" + denied, amendBody("0"), curator), 403, "ACCESS_DENIED");
             assertProblem(post(ADMIN_PLACES + "/" + denied + "/publish", version("0"), curator), 403, "ACCESS_DENIED");
             assertProblem(post(ADMIN_PLACES + "/" + denied + "/withdraw", version("0"), curator), 403, "ACCESS_DENIED");
-            assertProblem(putConfiguration(MAP_TYPES + "/" + denied + "/assignment", assignment(null, false, null, "0"), curator),
+            assertProblem(putConfiguration(MAP_TYPES + "/" + denied + "/assignment", terminalAssignment(null, false, true, null, "0"), curator),
                     403, "ACCESS_DENIED");
         }
         assertProblem(post(MAP_CATEGORIES, categoryBody("HIDDEN", null, "Hidden"), curator), 403, "ACCESS_DENIED");
@@ -1915,6 +2048,37 @@ class IdentityAuthorizationIT {
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM T_10_03_14", Long.class)).isEqualTo(2L);
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM T_20_02_01", Long.class)).isEqualTo(beforeAudit);
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM T_30_02_14", Long.class)).isZero();
+
+        String transport = createCategory(curator, "TRANSPORT", null, "Transport");
+        String production = createCategory(curator, "PRODUCTION", null, "Production");
+        long typeId = new TransactionTemplate(transactions).execute(tx -> {
+            var type = new FacilityType("R0501_CONCURRENT", null, null, "Concurrent terminal", true);
+            entityManager.persist(type);
+            return type.getId();
+        });
+        String assignmentPath = typeAssignment(typeId);
+        var writeOne = client.sendAsync(configurationRequest("PUT", assignmentPath,
+                terminalAssignment(transport, true, true, "compressor", "0"), curator), HttpResponse.BodyHandlers.ofString());
+        var writeTwo = client.sendAsync(configurationRequest("PUT", assignmentPath,
+                terminalAssignment(production, false, true, "terminal", "0"), concurrentToken), HttpResponse.BodyHandlers.ofString());
+        var terminalOne = writeOne.get(25, java.util.concurrent.TimeUnit.SECONDS);
+        var terminalTwo = writeTwo.get(25, java.util.concurrent.TimeUnit.SECONDS);
+        assertThat(List.of(terminalOne.statusCode(), terminalTwo.statusCode())).containsExactlyInAnyOrder(204, 409);
+        assertProblem(terminalOne.statusCode() == 409 ? terminalOne : terminalTwo, 409, "CONFIGURATION_CONFLICT");
+        assertThat(jdbc.queryForObject("SELECT F_09+0 FROM T_30_02_01 WHERE F_00=?", Integer.class, typeId)).isEqualTo(1);
+        assertThat(jdbc.queryForObject("SELECT A_01 FROM T_30_02_01 WHERE F_00=?", Long.class, typeId)).isEqualTo(1L);
+        var beforeType = jdbc.queryForMap("SELECT F_06, F_07, F_08, F_09, A_01 FROM T_30_02_01 WHERE F_00=?", typeId);
+        long auditCount = jdbc.queryForObject("SELECT COUNT(*) FROM T_20_02_01", Long.class);
+        jdbc.execute("CREATE TRIGGER hyflo_test_terminal_audit_failure BEFORE INSERT ON T_20_02_02 FOR EACH ROW "
+                + "SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='synthetic terminal audit failure'");
+        try {
+            assertProblem(putConfiguration(assignmentPath, terminalAssignment(null, false, false, null, "1"), curator), 503, "IDENTITY_UNAVAILABLE");
+        } finally {
+            jdbc.execute("DROP TRIGGER hyflo_test_terminal_audit_failure");
+        }
+        assertThat(jdbc.queryForMap("SELECT F_06, F_07, F_08, F_09, A_01 FROM T_30_02_01 WHERE F_00=?", typeId)).isEqualTo(beforeType);
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM T_20_02_01", Long.class)).isEqualTo(auditCount);
+        assertProblem(putConfiguration(assignmentPath, terminalAssignment(production, false, false, null, "0"), curator), 409, "CONFIGURATION_CONFLICT");
     }
 
     @Test
@@ -3312,6 +3476,10 @@ class IdentityAuthorizationIT {
     private static String assignment(String category, boolean station, String marker, String version) {
         return "{\"categoryId\":" + jsonString(category) + ",\"station\":" + station
                 + ",\"markerKind\":" + jsonString(marker) + ",\"expectedVersion\":\"" + version + "\"}";
+    }
+
+    private static String terminalAssignment(String category, boolean station, Boolean terminal, String marker, String version) {
+        return assignment(category, station, marker, version).replaceFirst("\\}$", ",\"terminal\":" + terminal + "}");
     }
 
     private HttpResponse<String> putConfiguration(String path, String body, String token) throws Exception {
@@ -5087,8 +5255,18 @@ class IdentityAuthorizationIT {
             var pipelineType = new PipelineType("R05_PIPELINES", null, null, "Synthetic pipelines", true);
             var operationalStatus = new OperationalStatus("R05_OPERATIONAL", null, null, "Synthetic status", true);
             var assetStatus = new AssetStatus("R05_CURRENT", null, null, "Synthetic status", true);
-            var stationType = new FacilityType("STATION", null, null, "Station", true);
-            var terminalType = new FacilityType("TERMINAL", null, null, "Terminal", true);
+            var stationType = new FacilityType("R05_CS", null, null, "Station", true);
+            var terminalType = new FacilityType("R05_DT", null, null, "Terminal", true);
+            var category = new FacilityCategory("TRANSPORT", null, null, "Transport");
+            entityManager.persist(category);
+            stationType.classify(category, true, false, "compressor");
+            terminalType.classify(category, false, true, null);
+            var inactive = new FacilityType("R05_INACTIVE", null, null, "Inactive station", true);
+            inactive.classify(category, true, true, null);
+            inactive.retire();
+            var unclassified = new FacilityType("STATION", null, null, "Literal station", true);
+            entityManager.persist(inactive);
+            entityManager.persist(unclassified);
             for (Object reference : List.of(systemType, pipelineType, operationalStatus, assetStatus, stationType,
                     terminalType)) {
                 entityManager.persist(reference);
@@ -5123,6 +5301,10 @@ class IdentityAuthorizationIT {
             for (var facility : List.of(station, terminalA, terminalB, linkOnly, foreignStation, retiredStation,
                     decommissioned)) {
                 entityManager.persist(new PipelineSystemFacility(facility.getId(), selected));
+            }
+            for (var type : List.of(inactive, unclassified)) {
+                var decoy = inventoryFacility("R05_DECOY_" + type.getCode(), type, assetStatus, companies.first(), null, null);
+                entityManager.persist(new PipelineSystemFacility(decoy.getId(), selected));
             }
             entityManager.persist(new PipelineSystemFacility(station.getId(), other));
             entityManager.persist(new PipelineSystemFacility(otherStation.getId(), other));

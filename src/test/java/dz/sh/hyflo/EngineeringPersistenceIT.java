@@ -169,6 +169,7 @@ class EngineeringPersistenceIT {
             assertThat(repositories.getRepositoryFor(model)).isPresent();
             assertPhysicalMapping(model, table);
         }
+        assertTerminalColumn(jdbc);
         assertThat(jdbc.queryForList("""
                 SELECT COLUMN_NAME FROM information_schema.COLUMNS
                 WHERE TABLE_SCHEMA = DATABASE() AND BINARY TABLE_NAME = BINARY 'T_30_02_05'
@@ -327,6 +328,92 @@ class EngineeringPersistenceIT {
                 """, String.class, table)).containsExactlyInAnyOrderElementsOf(uniqueKeys);
     }
 
+    private static void assertTerminalColumn(JdbcTemplate database) {
+        assertThat(database.queryForObject("""
+                SELECT IS_NULLABLE FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE()
+                AND BINARY TABLE_NAME = BINARY 'T_30_02_01' AND COLUMN_NAME = 'F_09'
+                """, String.class)).isEqualTo("NO");
+        assertThat(database.queryForObject("""
+                SELECT COLUMN_DEFAULT FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE()
+                AND BINARY TABLE_NAME = BINARY 'T_30_02_01' AND COLUMN_NAME = 'F_09'
+                """, String.class)).isIn("0", "b'0'", "false");
+        assertThat(database.queryForList("""
+                SELECT CONCAT(CONSTRAINT_NAME, ':', COLUMN_NAME, ':', REFERENCED_TABLE_NAME, ':', REFERENCED_COLUMN_NAME)
+                FROM information_schema.KEY_COLUMN_USAGE WHERE TABLE_SCHEMA = DATABASE()
+                AND BINARY TABLE_NAME = BINARY 'T_30_02_01' AND REFERENCED_TABLE_NAME IS NOT NULL
+                """, String.class)).containsExactly("T_30_02_01_FK_01:F_08:T_30_02_14:F_00");
+        assertThat(database.queryForObject("""
+                SELECT IS_NULLABLE FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE()
+                AND BINARY TABLE_NAME = BINARY 'T_30_02_01' AND COLUMN_NAME = 'A_01'
+                """, String.class)).isEqualTo("NO");
+    }
+
+    private static org.hibernate.SessionFactory facilityTypeSchema(MySQLContainer mysql, String mode) {
+        return new org.hibernate.cfg.Configuration()
+                .addAnnotatedClass(FacilityCategory.class)
+                .addAnnotatedClass(FacilityType.class)
+                .setProperty("hibernate.connection.url", mysql.getJdbcUrl())
+                .setProperty("hibernate.connection.username", mysql.getUsername())
+                .setProperty("hibernate.connection.password", mysql.getPassword())
+                .setProperty("hibernate.connection.driver_class", "com.mysql.cj.jdbc.Driver")
+                .setProperty("hibernate.physical_naming_strategy", "org.hibernate.boot.model.naming.PhysicalNamingStrategyStandardImpl")
+                .setProperty("hibernate.hbm2ddl.auto", mode)
+                .setProperty("hibernate.hbm2ddl.halt_on_error", "true")
+                .buildSessionFactory();
+    }
+
+    private static void verifyAdditiveFacilityTypeUpdate() {
+        try (var isolated = new MySQLContainer("mysql:8.4")
+                .withDatabaseName("hyflo_facility_update_test")
+                .withUsername("hyflo_test").withPassword("synthetic-db-password")) {
+            isolated.start();
+            var dataSource = new org.springframework.jdbc.datasource.DriverManagerDataSource(
+                    isolated.getJdbcUrl(), isolated.getUsername(), isolated.getPassword());
+            var database = new JdbcTemplate(dataSource);
+            try (var ignored = facilityTypeSchema(isolated, "create")) {
+                // Construct the exact pre-R05.01 table shape in this independent schema only.
+            }
+            database.execute("ALTER TABLE T_30_02_01 DROP COLUMN F_09");
+            assertThat(database.queryForList("""
+                    SELECT COLUMN_NAME FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE()
+                    AND BINARY TABLE_NAME = BINARY 'T_30_02_01'
+                    """, String.class)).containsExactlyInAnyOrder(
+                    "F_00", "F_01", "F_02", "F_03", "F_04", "F_05", "F_06", "F_07", "F_08", "A_01");
+            database.update("INSERT INTO T_30_02_14 (F_00,F_01,F_04,F_05) VALUES (11,'TRANSPORT','Transport',TRUE)");
+            database.update("""
+                    INSERT INTO T_30_02_01 (F_00,F_01,F_04,F_05,F_06,F_07,F_08,A_01)
+                    VALUES (21,'PRECHANGE','Pre-change',TRUE,TRUE,'compressor',11,3)
+                    """);
+            try (var updated = facilityTypeSchema(isolated, "update");
+                    var session = updated.openSession()) {
+                assertTerminalColumn(database);
+                var old = session.find(FacilityType.class, 21L);
+                assertThat(old.isTerminal()).isFalse();
+                assertThat(old.isStation()).isTrue();
+                assertThat(old.getMarkerKind()).isEqualTo("compressor");
+                assertThat(old.getVersion()).isEqualTo(3L);
+                assertThat(old.getFacilityCategory().getId()).isEqualTo(11L);
+                // Legacy seed INSERT still omits F_06 and F_09 and must default both to false.
+                database.update("INSERT INTO T_30_02_01 (F_00,F_01,F_04,F_05,A_01) VALUES (22,'LEGACY_SEED','Legacy seed',TRUE,0)");
+                assertThat(database.queryForObject("SELECT F_09+0 FROM T_30_02_01 WHERE F_00=22", Integer.class)).isZero();
+                assertThat(database.queryForObject("SELECT F_06+0 FROM T_30_02_01 WHERE F_00=22", Integer.class)).isZero();
+                assertThatThrownBy(() -> database.update("UPDATE T_30_02_01 SET F_09=NULL WHERE F_00=21"))
+                        .isInstanceOf(DataIntegrityViolationException.class);
+                assertThatThrownBy(() -> database.update("UPDATE T_30_02_01 SET F_08=9999 WHERE F_00=21"))
+                        .isInstanceOf(DataIntegrityViolationException.class);
+                var tx = session.beginTransaction();
+                old.classify(old.getFacilityCategory(), true, true, "compressor");
+                tx.commit();
+            }
+            try (var verified = facilityTypeSchema(isolated, "validate");
+                    var session = verified.openSession()) {
+                assertThat(session.find(FacilityType.class, 21L).isTerminal()).isTrue();
+                assertThat(session.find(FacilityType.class, 21L).getFacilityCategory().getId()).isEqualTo(11L);
+                assertThat(session.find(FacilityType.class, 22L).isTerminal()).isFalse();
+            }
+        }
+    }
+
     @Test
     @Transactional
     void roundTripsSyntheticEngineeringRecords() {
@@ -375,7 +462,12 @@ class EngineeringPersistenceIT {
         var topologyRevision = new TopologyRevision(1, "a".repeat(64), NOW, 1L, 1L, 1L, pipelineSystem);
         entityManager.persist(topologyRevision);
         var facilityType = new FacilityType("SYNTHETIC_FACILITYTYPE", null, null, "Synthetic FacilityType", true);
+        assertThat(facilityType.isTerminal()).isFalse();
+        var category = persist(new FacilityCategory("SYNTHETIC_CATEGORY", null, null, "Synthetic category"));
+        facilityType.classify(category, false, true, "other");
         entityManager.persist(facilityType);
+        var defaultType = persist(new FacilityType("SYNTHETIC_DEFAULT_TYPE", null, null, "Default facility type", true));
+        long defaultTypeId = defaultType.getId();
         var equipmentType = new EquipmentType("SYNTHETIC_EQUIPMENTTYPE", null, null, "Synthetic EquipmentType", true);
         entityManager.persist(equipmentType);
         var assetStatus = new AssetStatus("SYNTHETIC_ASSETSTATUS", null, null, "Synthetic AssetStatus", true);
@@ -520,7 +612,13 @@ class EngineeringPersistenceIT {
         assertThat(entityManager.find(PipelineSupplier.class, pipelineSupplierId)).isNotNull();
         assertThat(entityManager.find(PipelineSystemFacility.class, pipelineSystemFacilityId)).isNotNull();
         assertThat(entityManager.find(TopologyRevision.class, topologyRevisionId)).isNotNull();
-        assertThat(entityManager.find(FacilityType.class, facilityTypeId)).isNotNull();
+        var reloadedType = entityManager.find(FacilityType.class, facilityTypeId);
+        assertThat(reloadedType.isTerminal()).isTrue();
+        assertThat(reloadedType.getFacilityCategory().getId()).isEqualTo(category.getId());
+        assertThat(entityManager.find(FacilityType.class, defaultTypeId).isTerminal()).isFalse();
+        // A separate disposable MySQL database exercises the actual Hibernate additive update,
+        // without altering the schema underneath this Spring/JPA transaction.
+        verifyAdditiveFacilityTypeUpdate();
         assertThat(entityManager.find(EquipmentType.class, equipmentTypeId)).isNotNull();
         assertThat(entityManager.find(AssetStatus.class, assetStatusId)).isNotNull();
         assertThat(entityManager.find(Facility.class, facilityId)).isNotNull();

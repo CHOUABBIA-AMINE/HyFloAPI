@@ -7,7 +7,7 @@
  *
  * @Name        : FacilityInventoryService
  * @CreatedOn   : 12-06-2026
- * @UpdatedOn   : 12-06-2026
+ * @UpdatedOn   : 12-15-2026
  *
  * @Type        : Class
  * @Layer       : Application Service
@@ -39,9 +39,9 @@ public class FacilityInventoryService {
         this.facilities = facilities;
     }
 
-    public Map<Long, String> currentTypeCodes(Set<Long> facilityIds, Set<Long> eligibleOwners, LocalDate date) {
+    public Map<Long, InventoryClassification> currentClassifications(Set<Long> facilityIds, Set<Long> eligibleOwners, LocalDate date) {
         var ids = new ArrayList<>(facilityIds);
-        Map<Long, String> typeCodes = new HashMap<>();
+        Map<Long, InventoryClassification> classifications = new HashMap<>();
         for (int offset = 0; offset < ids.size(); offset += QUERY_BATCH_SIZE) {
             var batch = ids.subList(offset, Math.min(offset + QUERY_BATCH_SIZE, ids.size()));
             var rows = facilities.findInventoryReferences(batch);
@@ -51,12 +51,23 @@ public class FacilityInventoryService {
             for (var row : rows) {
                 if (eligibleOwners.contains(row.getOwnerId()) && current(row.getRetirementDate(), date)
                         && current(row.getDecommissioningDate(), date)) {
-                    typeCodes.put(row.getId(), row.getTypeCode());
+                    boolean classified = Boolean.TRUE.equals(row.getTypeActive())
+                            && row.getCategoryCode() != null && Boolean.TRUE.equals(row.getCategoryActive());
+                    boolean station = classified && "TRANSPORT".equals(row.getCategoryCode())
+                            && Boolean.TRUE.equals(row.getStation());
+                    boolean terminal = classified && Boolean.TRUE.equals(row.getTerminal());
+                    classifications.put(row.getId(), new InventoryClassification(station, terminal));
                 }
             }
         }
-        return typeCodes;
+        return classifications;
     }
+
+    public long countCurrentCompanyStations(Set<Long> eligibleOwners, LocalDate date) {
+        return eligibleOwners.isEmpty() ? 0 : facilities.countCurrentCompanyStations(eligibleOwners, date);
+    }
+
+    public record InventoryClassification(boolean station, boolean terminal) {}
 
     private static boolean current(LocalDate end, LocalDate date) {
         return end == null || end.isAfter(date);

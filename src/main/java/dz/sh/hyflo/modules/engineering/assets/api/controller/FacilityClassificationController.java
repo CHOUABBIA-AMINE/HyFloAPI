@@ -7,7 +7,7 @@
  *
  * @Name        : FacilityClassificationController
  * @CreatedOn   : 12-10-2026
- * @UpdatedOn   : 12-10-2026
+ * @UpdatedOn   : 12-15-2026
  *
  * @Type        : Class
  * @Layer       : REST Controller
@@ -90,7 +90,7 @@ public class FacilityClassificationController {
     public ResponseEntity<?> assign(@AuthenticationPrincipal CurrentIdentity principal,
             @PathVariable("typeId") String typeId, @RequestBody Assignment request) {
         return respond(HttpStatus.NO_CONTENT, () -> {
-            classification.assign(principal, typeId, request.categoryId(), request.station(), request.markerKind(), request.expectedVersion());
+            classification.assign(principal, typeId, request.categoryId(), request.station(), request.terminal(), request.markerKind(), request.expectedVersion());
             return null;
         });
     }

@@ -411,7 +411,7 @@ TopologyNode identifies a graph point and may link to a Facility for site attrib
 
 | Table | Entity | Ordered fields after F_00 | Unique keys |
 |---|---|---|---|
-| T_30_02_01 | FacilityType | code, nameAr?, nameFr?, nameEn?, active, station, markerKind?, facilityCategory? | code |
+| T_30_02_01 | FacilityType | code, nameAr?, nameFr?, nameEn?, active, station, markerKind?, facilityCategory?, terminal | code |
 | T_30_02_02 | EquipmentType | code, nameAr?, nameFr?, nameEn?, active | code |
 | T_30_02_03 | AssetStatus | code, nameAr?, nameFr?, nameEn?, active | code |
 | T_30_02_04 | Facility | code, name, nominalCapacity?, installationDate?, commissioningDate?, decommissioningDate?, retirementDate?, locationId?, ownerOrganizationUnitId, managerOrganizationUnitId?, supplierPartyId?, facilityType, assetStatus, parentFacility?, version (technical A_01) | code |
@@ -729,3 +729,8 @@ Assets owns the physical Equipment root. T_30_02_05 retains F_00 through F_10 an
 Installation dates form half-open calendar intervals. A removal permits another placement on that date. A dual placement needs a verified segment endpoint. A retained topology revision freezes the graph while allowing an independent Assets placement against it. A host correction checks dependent placements before commit and never rewrites their history. An authorized removal can close legacy history without reconstructing past endpoints.
 
 Attribute values use half-open UTC intervals at microsecond precision. A successor closes an open predecessor at the new start. Required active definitions must continuously cover commissioning from UTC midnight until removal. Numeric values retain the selected domain-compatible unit and decimal precision. No conversion or interpolation is implied. API IDs, versions and engineering decimals travel as strings. The Identity appointment keeps numeric role IDs.
+
+
+### R05.01 facility type terminal designation
+
+FacilityType alone receives the owner-approved field-order exception: after its existing nullable facilityCategory association F_08 (T_30_02_01_FK_01 to T_30_02_14.F_00), declare terminal F_09, a non-null Boolean with database default false; A_01 remains last and non-null. All other physical identifiers and existing constraints retain their meanings. Hibernate dev update is additive; existing records and legacy inserts that omit F_09 default false, not an inferred terminal classification. Fresh-schema and disposable pre-change update proof are separate acceptance obligations. No general field-order change, seed business assignment, migration or deployment is authorized.

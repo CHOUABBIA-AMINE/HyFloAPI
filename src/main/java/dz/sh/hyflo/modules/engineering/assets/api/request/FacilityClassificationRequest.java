@@ -7,7 +7,7 @@
  *
  * @Name        : FacilityClassificationRequest
  * @CreatedOn   : 12-10-2026
- * @UpdatedOn   : 12-10-2026
+ * @UpdatedOn   : 12-15-2026
  *
  * @Type        : Class
  * @Layer       : Request DTO
@@ -31,6 +31,7 @@ public final class FacilityClassificationRequest {
 
     public record Assignment(@JsonProperty(required = true) @Schema(nullable = true) String categoryId,
             @JsonProperty(required = true) Boolean station,
+            @Schema(nullable = true, requiredMode = Schema.RequiredMode.NOT_REQUIRED) Boolean terminal,
             @JsonProperty(required = true) @Schema(nullable = true) String markerKind,
             @JsonProperty(required = true) String expectedVersion) {}
 }
