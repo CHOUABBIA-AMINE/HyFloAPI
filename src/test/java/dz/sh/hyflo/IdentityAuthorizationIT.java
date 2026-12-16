@@ -4499,6 +4499,10 @@ class IdentityAuthorizationIT {
         });
         String lookup = FACILITIES + "/lookups/";
         var types = get(lookup + "facility-types" + query, read);
+        assertThat(types.statusCode()).isEqualTo(200);
+        var admittedType = JsonPath.<List<Map<String, Object>>>read(types.body(), "$.items").stream()
+                .filter(item -> type.equals(item.get("id"))).findFirst().orElseThrow();
+        assertThat(admittedType).containsEntry("graphicalSymbolRef", graphicalRef);
         String terminal = JsonPath.<List<String>>read(types.body(), "$.items[?(@.code=='TERMINAL')].id").getFirst();
         assertThat(get(lookup + "asset-statuses" + query, read).body()).contains("R06_CURRENT");
         assertThat(get(lookup + "products" + query, read).body()).contains("FAC_GAS");
@@ -4597,6 +4601,37 @@ class IdentityAuthorizationIT {
         }
         assertThat(JsonPath.<Map<String, Object>>read(api.body(), "$.paths['/v1/facilities'].get.responses['200']"))
                 .asString().contains("FacilityPage");
+        // Facility and equipment LookupEntry records have distinct fields. Resolve the actual
+        // endpoint response links, not the ambiguous Java simple name.
+        String schemaRoot = "$.components.schemas.";
+        String facilityLookup = "#/components/schemas/FacilityLookupEntry";
+        assertThat(JsonPath.<List<String>>read(api.body(),
+                "$.paths['/v1/facilities/lookups/{catalog}'].get.responses['200'].content.*.schema['$ref']"))
+                .contains("#/components/schemas/LookupPage");
+        assertThat(JsonPath.<String>read(api.body(), schemaRoot + "LookupPage.properties.items.items['$ref']"))
+                .isEqualTo(facilityLookup);
+        for (String schema : List.of("FacilitySummary", "FacilityDetail")) {
+            for (String field : List.of("facilityType", "assetStatus")) {
+                assertThat(JsonPath.<String>read(api.body(), schemaRoot + schema + ".properties." + field + "['$ref']"))
+                        .isEqualTo(facilityLookup);
+            }
+        }
+        assertThat(JsonPath.<List<String>>read(api.body(), schemaRoot + "FacilityLookupEntry.required"))
+                .contains("graphicalSymbolRef");
+        assertThat(JsonPath.<Map<String, Object>>read(api.body(), schemaRoot + "FacilityLookupEntry.properties"))
+                .containsKeys("categoryId", "station", "markerKind", "graphicalSymbolRef")
+                .doesNotContainKey("equipmentTypeId");
+        var symbolSchema = JsonPath.<Map<String, Object>>read(api.body(),
+                schemaRoot + "FacilityLookupEntry.properties.graphicalSymbolRef");
+        assertNullableSchema(symbolSchema);
+        assertThat(symbolSchema.toString()).contains("#/components/schemas/GraphicalSymbolSymbolRef");
+        assertThat(JsonPath.<List<String>>read(api.body(),
+                "$.paths['/v1/equipment/lookups/{catalog}'].get.responses['200'].content.*.schema['$ref']"))
+                .contains("#/components/schemas/EquipmentLookupPage");
+        assertThat(JsonPath.<String>read(api.body(), schemaRoot + "EquipmentLookupPage.properties.items.items['$ref']"))
+                .isEqualTo("#/components/schemas/LookupEntry");
+        assertThat(JsonPath.<Map<String, Object>>read(api.body(), schemaRoot + "LookupEntry.properties"))
+                .containsKeys("equipmentTypeId", "modelNumber").doesNotContainKey("graphicalSymbolRef");
         assertConfigured(post(alarmGrants(reader) + "/" + grant + "/revoke" + query, "", admin), 204);
         var denied = get(isolated + query, read);
         assertProblem(denied, 403, "ACCESS_DENIED");

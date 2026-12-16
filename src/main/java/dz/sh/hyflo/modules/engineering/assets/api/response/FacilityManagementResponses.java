@@ -26,6 +26,7 @@ public final class FacilityManagementResponses {
     private FacilityManagementResponses() {}
 
     public record CommandResult(String facilityId, String version, String associationId) {}
+    @io.swagger.v3.oas.annotations.media.Schema(name = "FacilityLookupEntry")
     public record LookupEntry(String id, String code, String label, Boolean active, String countryId, String categoryId,
             String categoryCode, String categoryLabel, Boolean station, String markerKind,
             @io.swagger.v3.oas.annotations.media.Schema(nullable = true, requiredMode = io.swagger.v3.oas.annotations.media.Schema.RequiredMode.REQUIRED)
