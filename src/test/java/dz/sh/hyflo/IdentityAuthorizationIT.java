@@ -1771,7 +1771,8 @@ class IdentityAuthorizationIT {
         var roughnessSchema = JsonPath.<Map<String, Object>>read(document, root + "WorkspaceSegmentDetail.properties.roughnessMm");
         assertThat(hasSchemaType(roughnessSchema, "string")).isTrue();
         assertThat(JsonPath.<List<String>>read(document, root + "SegmentFacilityReference.required"))
-                .containsExactlyInAnyOrder("assetId", "code", "label");
+                .containsExactlyInAnyOrder("assetId", "code", "label", "graphicalSymbolRef");
+        assertNullableSchema(JsonPath.read(document, root + "SegmentFacilityReference.properties.graphicalSymbolRef"));
         assertThat(JsonPath.<List<String>>read(document, root + "SchematicConnection.required")).contains("segmentId");
         var attribution = JsonPath.<Map<String, Object>>read(document, root + "SchematicConnection.properties.segmentId");
         assertThat(hasSchemaType(attribution, "string")).isTrue();
@@ -2003,6 +2004,21 @@ class IdentityAuthorizationIT {
         assertConfigured(result, 201);
         return JsonPath.read(result.body(), "$.symbolId");
     }
+    // Disposable test precondition, not a production first-grant mechanism.
+    // Role definitions are created through authorized HTTP; only the initial
+    // durable holder is supplied by a synthetic fixture, as in partyCandidate.
+    private void prepareSyntheticSymbolDelegator(String token, long administratorId) throws Exception {
+        long roleId = createMapPlatformRole(token, "SYNTHETIC_SYMBOL_DELEGATOR", SYMBOL_PERMISSIONS);
+        new TransactionTemplate(transactions).executeWithoutResult(tx -> {
+            var holder = entityManager.find(User.class, administratorId);
+            var bootstrapActor = entityManager.createQuery("select u from User u where u.username = :username", User.class)
+                    .setParameter("username", "hyflo-bootstrap").getSingleResult();
+            entityManager.persist(new dz.sh.hyflo.modules.foundation.identity.domain.model.PlatformRoleGrant(
+                    holder, entityManager.find(Role.class, roleId), Instant.now().minusSeconds(5), null,
+                    "Synthetic pre-existing symbol authority", java.util.UUID.randomUUID().toString(), bootstrapActor));
+        });
+    }
+
     private Map<String, String> syntheticSymbol(long facilityId) {
         return new TransactionTemplate(transactions).execute(tx -> {
             var type = entityManager.find(Facility.class, facilityId).getFacilityType();
@@ -2156,6 +2172,8 @@ class IdentityAuthorizationIT {
         assertProblem(get(SYMBOLS, fixture.token()), 403, "ACCESS_DENIED");
         String bootstrapAdmin = login("map-bootstrap");
         long symbolRole = createMapPlatformRole(bootstrapAdmin, "SYMBOL_CURATOR", SYMBOL_PERMISSIONS);
+        assertProblem(post(platformGrants(fixture.curator()), appointmentBody(symbolRole), bootstrapAdmin), 403, "ACCESS_DENIED");
+        prepareSyntheticSymbolDelegator(bootstrapAdmin, fixture.administrator());
         assertConfigured(post(platformGrants(fixture.curator()), appointmentBody(symbolRole), bootstrapAdmin), 201);
         String token = fixture.token();
         assertProblem(post(SYMBOLS, symbolBody("UNSAFE").replace("<path", "<script"), token), 400, "INVALID_REQUEST");
@@ -2394,6 +2412,8 @@ class IdentityAuthorizationIT {
             assertProblem(post(MAP_TYPES, typeCreate("DENIED_TYPE", null), token), 403, "ACCESS_DENIED");
         }
         long symbolRole = createMapPlatformRole(bootstrapAdmin, "SYMBOL_ONLY", SYMBOL_PERMISSIONS.subList(0, 2));
+        assertProblem(post(platformGrants(curatorId), appointmentBody(symbolRole), bootstrapAdmin), 403, "ACCESS_DENIED");
+        prepareSyntheticSymbolDelegator(bootstrapAdmin, setup.administrator());
         var symbolGrant = post(platformGrants(curatorId), appointmentBody(symbolRole), bootstrapAdmin);
         assertConfigured(symbolGrant, 201);
         Number symbolGrantId = JsonPath.read(symbolGrant.body(), "$.id");
@@ -2533,6 +2553,8 @@ class IdentityAuthorizationIT {
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM T_20_02_01", Long.class)).isEqualTo(auditCount);
         assertProblem(putConfiguration(assignmentPath, terminalAssignment(production, false, false, null, "0"), curator), 409, "CONFIGURATION_CONFLICT");
         long symbolRole = createMapPlatformRole(setup.token(), "SYMBOL_RACE", SYMBOL_PERMISSIONS);
+        assertProblem(post(platformGrants(curatorId), appointmentBody(symbolRole), setup.token()), 403, "ACCESS_DENIED");
+        prepareSyntheticSymbolDelegator(setup.token(), setup.administrator());
         assertConfigured(post(platformGrants(curatorId), appointmentBody(symbolRole), setup.token()), 201);
         assertConfigured(post(platformGrants(otherId), appointmentBody(symbolRole), setup.token()), 201);
         String symbolId = createSymbol(curator, "RACE_SYMBOL");
@@ -2654,6 +2676,8 @@ class IdentityAuthorizationIT {
         assertProblem(get(workspace + "/assets/facility:" + network.foreignFacility() + "/alarms", access), 403, "ACCESS_DENIED");
         assertProblem(get(pipe + "/telemetry", access), 403, "ACCESS_DENIED");
 
+        var graphicalRef = syntheticSymbol(network.station());
+        var childRef = syntheticSymbol(compositionIds.child());
         var geometry = get(pipe + "/geometry?language=fr", restrictedAccess);
         assertWorkspaceRead(geometry);
         assertThat(JsonPath.<String>read(geometry.body(), "$.information.nominalDiameter")).isEqualTo("DN500");
@@ -2676,7 +2700,7 @@ class IdentityAuthorizationIT {
                 .containsEntry("installationDate", "2020-01-02").containsEntry("commissioningDate", "2021-02-03")
                 .containsEntry("operationalStatus", Map.of("code", "A1_SEGMENT_STATUS", "label", "En service"))
                 .containsEntry("departureFacility", Map.of("assetId", "facility:" + network.station(),
-                        "code", "R06_STATION", "label", "R06_STATION")).containsEntry("arrivalFacility", null);
+                        "code", "R06_STATION", "label", "R06_STATION", "graphicalSymbolRef", graphicalRef)).containsEntry("arrivalFacility", null);
         assertThat(details.get(1)).containsEntry("roughnessMm", null).containsEntry("terrainType", null)
                 .containsEntry("installationDate", null).containsEntry("commissioningDate", null)
                 .containsEntry("departureFacility", null).containsEntry("arrivalFacility", null)
@@ -2701,8 +2725,6 @@ class IdentityAuthorizationIT {
             assertNetworkDenied(get(workspace + "/pipelines/" + hidden + "/geometry", restrictedAccess));
             assertNetworkDenied(get(workspace + "/pipelines/" + hidden + "/schematic", restrictedAccess));
         }
-        var graphicalRef = syntheticSymbol(network.station());
-        var childRef = syntheticSymbol(compositionIds.child());
         var detail = get(facility + "?language=fr", access);
         assertWorkspaceRead(detail);
         assertThat(JsonPath.<Map<String,Object>>read(detail.body(), "$.information.graphicalSymbolRef")).isEqualTo(graphicalRef);
