@@ -7,7 +7,7 @@
  *
  * @Name        : PlatformAuthorizationService
  * @CreatedOn   : 11-25-2026
- * @UpdatedOn   : 11-26-2026
+ * @UpdatedOn   : 12-16-2026
  *
  * @Type        : Class
  * @Layer       : Service
@@ -68,6 +68,9 @@ public class PlatformAuthorizationService {
     public static final String FACILITY_CLASSIFICATION_CONFIGURE = "platform-facility-classification.configure";
     public static final String MAP_PLACE_READ = "platform-map-place.read";
     public static final String MAP_PLACE_CONFIGURE = "platform-map-place.configure";
+    public static final String GRAPHICAL_SYMBOL_READ = "platform-graphical-symbol.read";
+    public static final String GRAPHICAL_SYMBOL_CONFIGURE = "platform-graphical-symbol.configure";
+    public static final String FACILITY_TYPE_CREATE = "platform-facility-type.create";
     private static final Set<String> IMPLEMENTED = Set.of(ROLE_READ, ROLE_CREATE, CAPABILITY_RECONCILE,
             PERMISSION_READ, PERMISSION_ASSOCIATE, PERMISSION_REMOVE, ROLE_RENAME, ROLE_RETIRE, GRANT_READ, GRANT_ASSIGN, GRANT_REVOKE,
             GROUP_READ, GROUP_CREATE, GROUP_RENAME, GROUP_RETIRE, MEMBERSHIP_READ, MEMBERSHIP_ASSIGN, MEMBERSHIP_REVOKE, GROUP_GRANT_READ, GROUP_GRANT_ASSIGN, GROUP_GRANT_REVOKE, SECURITY_HISTORY_READ,
@@ -194,7 +197,9 @@ public class PlatformAuthorizationService {
     private static boolean supportsOperation(String permission) {
         return permission != null && (IMPLEMENTED.contains(permission) || CURATOR_PERMISSIONS.contains(permission)
                 || CapabilityManifest.PARTY_READ.equals(permission) || CapabilityManifest.PARTY_MANAGE.equals(permission)
-                || CapabilityManifest.POSITION_READ.equals(permission) || CapabilityManifest.POSITION_MANAGE.equals(permission));
+                || CapabilityManifest.POSITION_READ.equals(permission) || CapabilityManifest.POSITION_MANAGE.equals(permission)
+                || GRAPHICAL_SYMBOL_READ.equals(permission) || GRAPHICAL_SYMBOL_CONFIGURE.equals(permission)
+                || FACILITY_TYPE_CREATE.equals(permission));
     }
 
     private static void checkLive(CurrentIdentity principal, User actor, LoginSession session,

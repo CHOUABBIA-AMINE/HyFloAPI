@@ -7,7 +7,7 @@
  *
  * @Name        : FacilityType
  * @CreatedOn   : 11-28-2026
- * @UpdatedOn   : 12-15-2026
+ * @UpdatedOn   : 12-16-2026
  *
  * @Type        : Class
  * @Layer       : Model
@@ -75,6 +75,10 @@ public class FacilityType {
     @org.hibernate.annotations.ColumnDefault("false")
     private boolean terminal;
 
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "F_10", referencedColumnName = "F_00", foreignKey = @ForeignKey(name = "T_30_02_01_FK_02"))
+    private GraphicalSymbol graphicalSymbol;
+
     @Version
     @Column(name = "A_01", nullable = false)
     private long version;
@@ -124,6 +128,13 @@ public class FacilityType {
         this.station = station;
         this.terminal = terminal;
         this.markerKind = markerKind;
+    }
+
+    public void assignGraphicalSymbol(GraphicalSymbol symbol) {
+        if (!active || (symbol != null && !symbol.isActive())) {
+            throw new IllegalArgumentException("Invalid graphical symbol assignment");
+        }
+        this.graphicalSymbol = symbol;
     }
 
     public void retire() {

@@ -7,7 +7,7 @@
  *
  * @Name        : FacilityManagementService
  * @CreatedOn   : 12-12-2026
- * @UpdatedOn   : 12-12-2026
+ * @UpdatedOn   : 12-16-2026
  *
  * @Type        : Class
  * @Layer       : Application Service
@@ -75,9 +75,9 @@ public class FacilityManagementService {
     public record Result(long facilityId, long version, Long associationId) {}
     public record Page<T>(List<T> items, Long nextAfterId) {}
     public record Ref(long id, String code, String label, Boolean active, Long countryId,
-            Long categoryId, String categoryCode, String categoryLabel, Boolean station, String markerKind) {
+            Long categoryId, String categoryCode, String categoryLabel, Boolean station, String markerKind, FacilityClassificationService.SymbolRef graphicalSymbolRef) {
         static Ref basic(long id, String code, String label, Boolean active) {
-            return new Ref(id, code, label, active, null, null, null, null, null, null);
+            return new Ref(id, code, label, active, null, null, null, null, null, null, null);
         }
     }
     public record Summary(long facilityId, String code, String name, long version, Ref type, Ref status,
@@ -131,7 +131,7 @@ public class FacilityManagementService {
         return new Ref(r.getId(), r.getCode(), label(locale, r.getCode(), r.getNameAr(), r.getNameFr(), r.getNameEn()),
                 r.isActive(), null, c == null ? null : c.getId(), c == null ? null : c.getCode(),
                 c == null ? null : label(locale, c.getCode(), c.getNameAr(), c.getNameFr(), c.getNameEn()),
-                r.isStation(), r.getMarkerKind());
+                r.isStation(), r.getMarkerKind(), FacilityClassificationService.activeSymbolRef(r));
     }
 
     private static Ref status(AssetStatus r, Locale locale) {
@@ -219,7 +219,7 @@ public class FacilityManagementService {
             case "countries", "localities" -> ("countries".equals(catalog)
                     ? geography.countries(after) : geography.localities(after, country)).stream()
                     .map(r -> new Ref(r.id(), r.code(), label(locale, r.code(), r.ar(), r.fr(), r.en()), true,
-                            r.countryId(), null, null, null, null, null)).toList();
+                            r.countryId(), null, null, null, null, null, null)).toList();
             default -> throw new IllegalArgumentException();
         };
         return page(entries, Ref::id, Function.identity());

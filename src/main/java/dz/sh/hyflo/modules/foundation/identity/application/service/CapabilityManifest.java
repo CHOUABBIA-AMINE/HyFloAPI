@@ -7,7 +7,7 @@
  *
  * @Name        : CapabilityManifest
  * @CreatedOn   : 11-25-2026
- * @UpdatedOn   : 12-06-2026
+ * @UpdatedOn   : 12-16-2026
  *
  * @Type        : Class
  * @Layer       : Service
@@ -29,7 +29,7 @@ import java.util.Objects;
 
 /** Reviewed executable capabilities, not customer role configuration. */
 public final class CapabilityManifest {
-    public static final String ID = "hyflo-identity-capabilities-v19";
+    public static final String ID = "hyflo-identity-capabilities-v20";
     public static final String ORGANIZATION_READ = "organization.read";
     public static final String ORGANIZATION_MANAGE = "organization.manage";
     public static final String FACILITY_READ = "facility.read";
@@ -77,7 +77,10 @@ public final class CapabilityManifest {
             entry(PlatformAuthorizationService.FACILITY_CLASSIFICATION_READ),
             entry(PlatformAuthorizationService.FACILITY_CLASSIFICATION_CONFIGURE),
             entry(PlatformAuthorizationService.MAP_PLACE_READ),
-            entry(PlatformAuthorizationService.MAP_PLACE_CONFIGURE))
+            entry(PlatformAuthorizationService.MAP_PLACE_CONFIGURE),
+            entry(PlatformAuthorizationService.GRAPHICAL_SYMBOL_READ),
+            entry(PlatformAuthorizationService.GRAPHICAL_SYMBOL_CONFIGURE),
+            entry(PlatformAuthorizationService.FACILITY_TYPE_CREATE))
             .stream().sorted(Comparator.comparing(Entry::permissionCode)).toList();
     private static final String DIGEST = calculateDigest();
 

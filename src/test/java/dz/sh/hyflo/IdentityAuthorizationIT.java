@@ -90,6 +90,8 @@ import dz.sh.hyflo.modules.safety.alarm.domain.model.Alarm;
 import dz.sh.hyflo.modules.safety.alarm.domain.model.AlarmClassification;
 import dz.sh.hyflo.modules.safety.alarm.domain.model.AlarmLifecycleEvent;
 import dz.sh.hyflo.modules.engineering.assets.domain.model.FacilityProduct;
+import dz.sh.hyflo.modules.engineering.assets.domain.model.GraphicalSymbol;
+import dz.sh.hyflo.modules.engineering.assets.application.service.SvgSymbolValidator;
 import dz.sh.hyflo.modules.engineering.assets.domain.model.FacilityType;
 import dz.sh.hyflo.modules.engineering.topology.domain.model.ConnectionType;
 import dz.sh.hyflo.modules.engineering.topology.domain.model.Coordinate;
@@ -1042,6 +1044,7 @@ class IdentityAuthorizationIT {
                 PASSWORD, "synthetic-operator");
         long observerId = createAccount(companies.first());
         var fixture = createNetworkFixture(companies, adminId, observerId);
+        var graphicalRef = syntheticSymbol(fixture.station());
         String admin = login("authz-admin");
         String observer = login("authz-user");
         String graph = "/v1/network/graph";
@@ -1073,6 +1076,8 @@ class IdentityAuthorizationIT {
         LocalDate today = LocalDate.now(ZoneOffset.UTC);
         assertThat(LocalDate.parse((String) result.get("asOfDate"))).isIn(today.minusDays(1), today);
         assertNetworkRevision(response, fixture);
+        assertThat(JsonPath.<Map<String,Object>>read(response.body(), "$.nodes[0].graphicalSymbolRef")).isEqualTo(graphicalRef);
+        assertThat(JsonPath.<Object>read(response.body(), "$.nodes[1].graphicalSymbolRef")).isNull();
         assertThat(JsonPath.<List<String>>read(response.body(), "$.nodes[*].nodeId"))
                 .containsExactly(Long.toString(fixture.from()), Long.toString(fixture.to()));
         assertThat(JsonPath.<String>read(response.body(), "$.nodes[0].assetId"))
@@ -1126,7 +1131,8 @@ class IdentityAuthorizationIT {
         assertThat(detailResponse.statusCode()).isEqualTo(200);
         Map<String, Object> asset = JsonPath.read(detailResponse.body(), "$.asset");
         assertThat(detailResponse.headers().firstValue("Cache-Control")).contains("no-store");
-        assertThat(asset).containsOnlyKeys("assetId", "code", "label", "facilityTypeCode", "location")
+        assertThat(asset).containsEntry("graphicalSymbolRef", graphicalRef);
+        assertThat(asset).containsOnlyKeys("assetId", "code", "label", "facilityTypeCode", "location", "graphicalSymbolRef")
                 .containsEntry("assetId", "facility:" + fixture.station()).containsEntry("code", "R06_STATION")
                 .containsEntry("facilityTypeCode", "STATION");
         assertThat(JsonPath.<Map<String, Object>>read(detailResponse.body(), "$.asset.location"))
@@ -1196,6 +1202,7 @@ class IdentityAuthorizationIT {
         var network = createNetworkFixture(companies, adminId, observerId);
         var routes = createRouteFixture(companies.first(), network);
         var mapFixture = connectCompanyMapFixtures(companies, network, routes);
+        var graphicalRef = syntheticSymbol(network.station());
         String observer = login("authz-user");
         String other = login("map-other");
         String empty = login("map-empty");
@@ -1227,6 +1234,10 @@ class IdentityAuthorizationIT {
         assertProblem(get(pipelines, null), 401, "AUTHENTICATION_REQUIRED");
         assertProblem(get(facilities, null), 401, "AUTHENTICATION_REQUIRED");
         String expired = login("map-expired");
+        assertProblem(get(VISUAL_SYMBOLS, null), 401, "AUTHENTICATION_REQUIRED");
+        assertProblem(get(VISUAL_SYMBOLS, expired), 403, "ACCESS_DENIED");
+        assertProblem(get(VISUAL_SYMBOLS, login("map-service")), 403, "ACCESS_DENIED");
+        assertConfigured(get(VISUAL_SYMBOLS, observer), 200);
         assertNetworkDenied(get(pipelines, expired));
         assertNetworkDenied(get(facilities, expired));
         assertNetworkDenied(get(facilities, login("map-service")));
@@ -1353,8 +1364,9 @@ class IdentityAuthorizationIT {
         var markers = JsonPath.<List<Map<String, Object>>>read(firstFacilities.body(), "$.items");
         assertThat(markers).hasSize(50).allSatisfy(marker -> assertThat(marker)
                 .containsOnlyKeys("assetId", "code", "label", "location", "facilityTypeCode", "productCodes",
-                        "facilityTypeLabel", "facilityCategory", "station", "markerKind"));
+                        "facilityTypeLabel", "facilityCategory", "station", "markerKind", "graphicalSymbolRef"));
         assertMapFacilityClassifications(firstFacilities, mapFixture);
+        assertThat(markers.getFirst()).containsEntry("graphicalSymbolRef", graphicalRef);
         assertThat(markers.getFirst()).containsEntry("assetId", "facility:" + network.station())
                 .containsEntry("productCodes", List.of("P102_CONDENSATE", "P102_OIL"));
         assertThat(JsonPath.<Map<String, Object>>read(firstFacilities.body(), "$.items[0].location"))
@@ -1596,7 +1608,7 @@ class IdentityAuthorizationIT {
                 .containsOnlyKeys("pipelineId", "code", "label", "pipelineTypeCode", "productCode", "operationalStatusCode");
         assertThat(JsonPath.<Map<String, Object>>read(openApi.body(), "$.components.schemas.SharedMapFacility.properties"))
                 .containsOnlyKeys("assetId", "code", "label", "location", "facilityTypeCode", "productCodes",
-                        "facilityTypeLabel", "facilityCategory", "station", "markerKind");
+                        "facilityTypeLabel", "facilityCategory", "station", "markerKind", "graphicalSymbolRef");
         for (String itemSchema : List.of("SharedMapPipeline", "SharedMapFacility")) {
             String schemaPath = "$.components.schemas." + itemSchema;
             assertThat(JsonPath.<String>read(openApi.body(), schemaPath + ".properties.code.type")).isEqualTo("string");
@@ -1967,6 +1979,44 @@ class IdentityAuthorizationIT {
 
     private static final String MAP_CATEGORIES = "/v1/platform/facility-classification/categories";
     private static final String MAP_TYPES = "/v1/platform/facility-classification/types";
+    private static final String SYMBOLS = "/v1/platform/facility-classification/symbols";
+    private static final String VISUAL_SYMBOLS = "/v1/graphical-symbols";
+    private static final List<String> SYMBOL_PERMISSIONS = List.of("platform-graphical-symbol.read",
+            "platform-graphical-symbol.configure", "platform-facility-type.create");
+    private static final String SYMBOL_SVG = "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'><path d='M0 0L64 64' stroke='black'/></svg>";
+
+    private static String symbolBody(String code) {
+        return "{\"code\":\"" + code + "\",\"nameEn\":\"Symbol\",\"svgContent\":\"" + SYMBOL_SVG + "\"}";
+    }
+    private static String symbolAmend(String version) {
+        return "{\"nameEn\":\"Updated symbol\",\"svgContent\":\"" + SYMBOL_SVG.replace("L64 64", "L32 32")
+                + "\",\"expectedVersion\":\"" + version + "\"}";
+    }
+    private static String symbolAssignment(String id, String version) {
+        return "{\"symbolId\":" + jsonString(id) + ",\"expectedVersion\":\"" + version + "\"}";
+    }
+    private static String typeCreate(String code, String id) {
+        return "{\"code\":\"" + code + "\",\"nameEn\":\"Synthetic type\",\"symbolId\":" + jsonString(id) + "}";
+    }
+    private String createSymbol(String token, String code) throws Exception {
+        var result = post(SYMBOLS, symbolBody(code), token);
+        assertConfigured(result, 201);
+        return JsonPath.read(result.body(), "$.symbolId");
+    }
+    private Map<String, String> syntheticSymbol(long facilityId) {
+        return new TransactionTemplate(transactions).execute(tx -> {
+            var type = entityManager.find(Facility.class, facilityId).getFacilityType();
+            if (type.getGraphicalSymbol() == null) {
+                var symbol = new GraphicalSymbol("TEST_SYMBOL_" + facilityId, null, null, "Synthetic",
+                        SvgSymbolValidator.canonicalize(SYMBOL_SVG));
+                entityManager.persist(symbol);
+                type.assignGraphicalSymbol(symbol);
+            }
+            var symbol = type.getGraphicalSymbol();
+            return Map.of("symbolId", symbol.getId().toString(), "version", Long.toString(symbol.getVersion()));
+        });
+    }
+
     private static final String ADMIN_PLACES = "/v1/platform/map-places";
     private static final String SHARED_PLACES = "/v1/network/map/places";
     private static final String SHARED_FACILITIES = "/v1/network/map/facilities";
@@ -2102,7 +2152,99 @@ class IdentityAuthorizationIT {
         assertThat(responseTerminal.get("type")).isIn("boolean", List.of("boolean"));
         assertThat(JsonPath.<Map<String, Object>>read(api.body(), "$.components.schemas.SharedMapFacility.properties")).doesNotContainKey("terminal");
         assertThat(JsonPath.<List<String>>read(api.body(), "$.components.schemas.SharedMapFacility.required"))
-                .contains("facilityTypeLabel", "facilityCategory", "station", "markerKind");
+                .contains("facilityTypeLabel", "facilityCategory", "station", "markerKind", "graphicalSymbolRef");
+        assertProblem(get(SYMBOLS, fixture.token()), 403, "ACCESS_DENIED");
+        String bootstrapAdmin = login("map-bootstrap");
+        long symbolRole = createMapPlatformRole(bootstrapAdmin, "SYMBOL_CURATOR", SYMBOL_PERMISSIONS);
+        assertConfigured(post(platformGrants(fixture.curator()), appointmentBody(symbolRole), bootstrapAdmin), 201);
+        String token = fixture.token();
+        assertProblem(post(SYMBOLS, symbolBody("UNSAFE").replace("<path", "<script"), token), 400, "INVALID_REQUEST");
+        String symbolId = createSymbol(token, "TEST_PUMP");
+        assertProblem(post(SYMBOLS, symbolBody("test_pump"), token), 409, "CONFIGURATION_CONFLICT");
+        String typePath = MAP_TYPES + "/" + typeIds.getFirst() + "/symbol";
+        String typeVersion = jdbc.queryForObject("SELECT A_01 FROM T_30_02_01 WHERE F_00=?", Long.class, typeIds.getFirst()).toString();
+        var set = putConfiguration(typePath, symbolAssignment(symbolId, typeVersion), token);
+        assertConfigured(set, 200);
+        assertThat(JsonPath.<Map<String,Object>>read(set.body(), "$.graphicalSymbolRef"))
+                .containsEntry("symbolId", symbolId).containsEntry("version", "0");
+        assertThat(JsonPath.<String>read(set.body(), "$.markerKind")).isEqualTo("pump");
+        String newVersion = JsonPath.read(set.body(), "$.version");
+        assertProblem(putConfiguration(typePath, symbolAssignment(symbolId, newVersion), token), 409, "CONFIGURATION_CONFLICT");
+        assertProblem(putConfiguration(typePath, symbolAssignment(null, typeVersion), token), 409, "CONFIGURATION_CONFLICT");
+        var reused = post(MAP_TYPES, typeCreate("SYMBOL_REUSE", symbolId), token);
+        assertConfigured(reused, 201);
+        assertThat(JsonPath.<Object>read(reused.body(), "$.categoryId")).isNull();
+        assertThat(JsonPath.<Boolean>read(reused.body(), "$.station")).isFalse();
+        assertThat(JsonPath.<Boolean>read(reused.body(), "$.terminal")).isFalse();
+        String reusedId = JsonPath.read(reused.body(), "$.typeId");
+        var noSymbol = post(MAP_TYPES, typeCreate("SYMBOL_NONE", null), token);
+        assertConfigured(noSymbol, 201);
+        assertThat(JsonPath.<Object>read(noSymbol.body(), "$.graphicalSymbolRef")).isNull();
+        assertProblem(post(MAP_TYPES, typeCreate("SYMBOL_REUSE", null), token), 409, "CONFIGURATION_CONFLICT");
+        var listing = get(SYMBOLS, token);
+        assertConfigured(listing, 200);
+        assertThat(JsonPath.<Number>read(listing.body(), "$.items[0].referencingTypeCount").longValue()).isEqualTo(2);
+        assertProblem(post(SYMBOLS + "/" + symbolId + "/retire", version("0"), token), 409, "CONFIGURATION_CONFLICT");
+        var mapWithSymbol = get(SHARED_FACILITIES, token);
+        assertSharedMapPage(mapWithSymbol);
+        assertThat(JsonPath.<Map<String,Object>>read(mapWithSymbol.body(), "$.items[0].graphicalSymbolRef"))
+                .containsEntry("symbolId", symbolId).containsEntry("version", "0");
+        var amended = putConfiguration(SYMBOLS + "/" + symbolId, symbolAmend("0"), token);
+        assertConfigured(amended, 200);
+        assertThat(JsonPath.<String>read(amended.body(), "$.version")).isEqualTo("1");
+        assertProblem(putConfiguration(SYMBOLS + "/" + symbolId, symbolAmend("0"), token), 409, "CONFIGURATION_CONFLICT");
+        assertProblem(putConfiguration(SYMBOLS + "/" + symbolId, symbolAmend("1"), token), 409, "CONFIGURATION_CONFLICT");
+        var refreshed = get(SHARED_FACILITIES, token);
+        assertThat(JsonPath.<Map<String,Object>>read(refreshed.body(), "$.items[0].graphicalSymbolRef"))
+                .containsEntry("symbolId", symbolId).containsEntry("version", "1");
+        assertThat(JsonPath.<List<String>>read(refreshed.body(), "$.items[*].assetId"))
+                .containsExactlyElementsOf(JsonPath.<List<String>>read(mapWithSymbol.body(), "$.items[*].assetId"));
+        var visual = get(VISUAL_SYMBOLS, token);
+        assertConfigured(visual, 200);
+        assertThat(JsonPath.<Map<String,Object>>read(visual.body(), "$.items[0]"))
+                .containsEntry("symbolId", symbolId).containsEntry("version", "1").doesNotContainKey("referencingTypeCount");
+        String canonical = JsonPath.read(visual.body(), "$.items[0].svgContent");
+        assertThat(canonical).isEqualTo(SvgSymbolValidator.canonicalize(canonical));
+        assertThat(jdbc.queryForList("""
+                SELECT d.F_03 FROM T_20_02_02 d JOIN T_20_02_01 e ON e.F_00=d.F_05
+                WHERE e.F_02='graphical-symbol.amend' AND e.F_10=? AND d.F_01='svgSha256'
+                """, String.class, fixture.curator())).singleElement().asString().matches("[0-9a-f]{64}");
+        jdbc.update("UPDATE T_30_02_15 SET F_05='<script/>' WHERE F_00=?", Long.parseLong(symbolId));
+        try {
+            var corrupt = get(VISUAL_SYMBOLS, token);
+            assertProblem(corrupt, 503, "IDENTITY_UNAVAILABLE");
+            assertThat(corrupt.body()).doesNotContain("<script");
+            assertProblem(get(SYMBOLS, token), 503, "IDENTITY_UNAVAILABLE");
+        } finally {
+            jdbc.update("UPDATE T_30_02_15 SET F_05=? WHERE F_00=?", canonical, Long.parseLong(symbolId));
+        }
+        assertConfigured(putConfiguration(typePath, symbolAssignment(null, newVersion), token), 200);
+        jdbc.update("UPDATE T_30_02_01 SET F_05=FALSE WHERE F_00=?", Long.parseLong(reusedId));
+        assertProblem(post(SYMBOLS + "/" + symbolId + "/retire", version("1"), token), 409, "CONFIGURATION_CONFLICT");
+        assertProblem(putConfiguration(MAP_TYPES + "/" + reusedId + "/symbol", symbolAssignment(null, "0"), token), 409, "CONFIGURATION_CONFLICT");
+        String unused = createSymbol(token, "TEST_UNUSED");
+        assertConfigured(post(SYMBOLS + "/" + unused + "/retire", version("0"), token), 200);
+        assertProblem(post(MAP_TYPES, typeCreate("RETIRED_SYMBOL", unused), token), 409, "CONFIGURATION_CONFLICT");
+        assertThat(JsonPath.<List<String>>read(get(VISUAL_SYMBOLS, token).body(), "$.items[*].symbolId")).doesNotContain(unused);
+        assertThat(JsonPath.<List<String>>read(get(SYMBOLS, token).body(), "$.items[*].symbolId")).contains(unused);
+        for (int i = 0; i < 51; i++) {
+            jdbc.update("INSERT INTO T_30_02_15 (F_01,F_04,F_05,F_06,A_01) VALUES (?,?,?,TRUE,0)",
+                    "PAGE_SYMBOL_" + i, "Synthetic", canonical);
+        }
+        for (String endpoint : List.of(SYMBOLS, VISUAL_SYMBOLS)) {
+            var firstPage = get(endpoint, token);
+            assertConfigured(firstPage, 200);
+            var firstIds = JsonPath.<List<String>>read(firstPage.body(), "$.items[*].symbolId");
+            assertThat(firstIds).hasSize(50);
+            String after = JsonPath.read(firstPage.body(), "$.nextAfterId");
+            assertThat(after).isEqualTo(firstIds.getLast());
+            var lastPage = get(endpoint + "?afterId=" + after, token);
+            assertConfigured(lastPage, 200);
+            assertThat(JsonPath.<List<String>>read(lastPage.body(), "$.items[*].symbolId")).doesNotContainAnyElementsOf(firstIds);
+            assertThat(JsonPath.<Object>read(lastPage.body(), "$.nextAfterId")).isNull();
+        }
+        assertThat(JsonPath.<Map<String,Object>>read(api.body(), "$.paths")).containsKeys(SYMBOLS, VISUAL_SYMBOLS,
+                SYMBOLS + "/{symbolId}", SYMBOLS + "/{symbolId}/retire", MAP_TYPES + "/{typeId}/symbol");
     }
 
     @Test
@@ -2245,6 +2387,31 @@ class IdentityAuthorizationIT {
         assertProblem(post(MAP_CATEGORIES, categoryBody("HIDDEN", null, "Hidden"), curator), 403, "ACCESS_DENIED");
         assertProblem(post(ADMIN_PLACES, placeBody("INTEREST_ZONE", "Hidden", null, "35"), curator), 403, "ACCESS_DENIED");
         assertSharedMapPage(get(SHARED_PLACES, curator));
+        for (String token : List.of(ordinary, bootstrapAdmin, curator)) {
+            assertProblem(get(SYMBOLS + "?afterId=invalid", token), 403, "ACCESS_DENIED");
+            assertProblem(post(SYMBOLS, symbolBody("DENIED"), token), 403, "ACCESS_DENIED");
+            assertProblem(putConfiguration(SYMBOLS + "/9223372036854775807", symbolAmend("0"), token), 403, "ACCESS_DENIED");
+            assertProblem(post(MAP_TYPES, typeCreate("DENIED_TYPE", null), token), 403, "ACCESS_DENIED");
+        }
+        long symbolRole = createMapPlatformRole(bootstrapAdmin, "SYMBOL_ONLY", SYMBOL_PERMISSIONS.subList(0, 2));
+        var symbolGrant = post(platformGrants(curatorId), appointmentBody(symbolRole), bootstrapAdmin);
+        assertConfigured(symbolGrant, 201);
+        Number symbolGrantId = JsonPath.read(symbolGrant.body(), "$.id");
+        String newSymbol = createSymbol(curator, "SEPARATE_SYMBOL");
+        long creatorRole = createMapPlatformRole(bootstrapAdmin, "TYPE_ONLY", List.of("platform-facility-type.create"));
+        assertConfigured(post(platformGrants(ordinaryId), appointmentBody(creatorRole), bootstrapAdmin), 201);
+        var type = post(MAP_TYPES, typeCreate("INDEPENDENT_TYPE", newSymbol), ordinary);
+        assertConfigured(type, 201);
+        String typeId = JsonPath.read(type.body(), "$.typeId");
+        assertProblem(get(SYMBOLS, ordinary), 403, "ACCESS_DENIED");
+        assertProblem(putConfiguration(MAP_TYPES + "/" + typeId + "/symbol", symbolAssignment(null, "0"), ordinary), 403, "ACCESS_DENIED");
+        assertProblem(post(MAP_TYPES, typeCreate("NO_TYPE_PERMISSION", null), curator), 403, "ACCESS_DENIED");
+        assertConfigured(post(platformGrants(curatorId) + "/" + symbolGrantId + "/revoke",
+                "{\"reason\":\"Synthetic revocation\"}", bootstrapAdmin), 204);
+        assertProblem(get(SYMBOLS, curator), 403, "ACCESS_DENIED");
+        for (String id : List.of(newSymbol, "9223372036854775807")) {
+            assertProblem(putConfiguration(SYMBOLS + "/" + id, symbolAmend("0"), curator), 403, "ACCESS_DENIED");
+        }
     }
 
     @Test
@@ -2365,6 +2532,43 @@ class IdentityAuthorizationIT {
         assertThat(jdbc.queryForMap("SELECT F_06, F_07, F_08, F_09, A_01 FROM T_30_02_01 WHERE F_00=?", typeId)).isEqualTo(beforeType);
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM T_20_02_01", Long.class)).isEqualTo(auditCount);
         assertProblem(putConfiguration(assignmentPath, terminalAssignment(production, false, false, null, "0"), curator), 409, "CONFIGURATION_CONFLICT");
+        long symbolRole = createMapPlatformRole(setup.token(), "SYMBOL_RACE", SYMBOL_PERMISSIONS);
+        assertConfigured(post(platformGrants(curatorId), appointmentBody(symbolRole), setup.token()), 201);
+        assertConfigured(post(platformGrants(otherId), appointmentBody(symbolRole), setup.token()), 201);
+        String symbolId = createSymbol(curator, "RACE_SYMBOL");
+        String symbolPath = MAP_TYPES + "/" + typeId + "/symbol";
+        var assignFuture = client.sendAsync(configurationRequest("PUT", symbolPath, symbolAssignment(symbolId, "1"), curator),
+                HttpResponse.BodyHandlers.ofString());
+        var retireFuture = client.sendAsync(postRequest(SYMBOLS + "/" + symbolId + "/retire", version("0"), concurrentToken),
+                HttpResponse.BodyHandlers.ofString());
+        var assignReply = assignFuture.get(25, java.util.concurrent.TimeUnit.SECONDS);
+        var retireReply = retireFuture.get(25, java.util.concurrent.TimeUnit.SECONDS);
+        assertThat(List.of(assignReply.statusCode(), retireReply.statusCode())).containsExactlyInAnyOrder(200, 409);
+        if (assignReply.statusCode() == 200) {
+            assertProblem(retireReply, 409, "CONFIGURATION_CONFLICT");
+            assertConfigured(putConfiguration(symbolPath, symbolAssignment(null, "2"), curator), 200);
+            assertConfigured(post(SYMBOLS + "/" + symbolId + "/retire", version("0"), curator), 200);
+        } else {
+            assertProblem(assignReply, 409, "CONFIGURATION_CONFLICT");
+        }
+        String retiredVersion = jdbc.queryForObject("SELECT A_01 FROM T_30_02_01 WHERE F_00=?", Long.class, typeId).toString();
+        assertProblem(putConfiguration(symbolPath, symbolAssignment(symbolId, retiredVersion), curator), 409, "CONFIGURATION_CONFLICT");
+        String active = createSymbol(curator, "ROLLBACK_SYMBOL");
+        long before = jdbc.queryForObject("SELECT COUNT(*) FROM T_30_02_15", Long.class);
+        jdbc.execute("CREATE TRIGGER hyflo_test_symbol_audit_failure BEFORE INSERT ON T_20_02_02 FOR EACH ROW "
+                + "SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='synthetic symbol audit failure'");
+        try {
+            assertProblem(post(SYMBOLS, symbolBody("ROLLBACK_CREATE"), curator), 503, "IDENTITY_UNAVAILABLE");
+            assertProblem(putConfiguration(SYMBOLS + "/" + active, symbolAmend("0"), curator), 503, "IDENTITY_UNAVAILABLE");
+            assertProblem(putConfiguration(symbolPath, symbolAssignment(active, retiredVersion), curator), 503, "IDENTITY_UNAVAILABLE");
+        } finally {
+            jdbc.execute("DROP TRIGGER hyflo_test_symbol_audit_failure");
+        }
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM T_30_02_15", Long.class)).isEqualTo(before);
+        assertThat(jdbc.queryForObject("SELECT A_01 FROM T_30_02_15 WHERE F_00=?", Long.class, Long.parseLong(active))).isZero();
+        assertThat(jdbc.queryForObject("SELECT F_10 FROM T_30_02_01 WHERE F_00=?", Long.class, typeId)).isNull();
+        assertConfigured(putConfiguration(symbolPath, symbolAssignment(active, retiredVersion), curator), 200);
+        assertProblem(post(SYMBOLS + "/" + active + "/retire", version("0"), concurrentToken), 409, "CONFIGURATION_CONFLICT");
     }
 
     @Test
@@ -2497,8 +2701,11 @@ class IdentityAuthorizationIT {
             assertNetworkDenied(get(workspace + "/pipelines/" + hidden + "/geometry", restrictedAccess));
             assertNetworkDenied(get(workspace + "/pipelines/" + hidden + "/schematic", restrictedAccess));
         }
+        var graphicalRef = syntheticSymbol(network.station());
+        var childRef = syntheticSymbol(compositionIds.child());
         var detail = get(facility + "?language=fr", access);
         assertWorkspaceRead(detail);
+        assertThat(JsonPath.<Map<String,Object>>read(detail.body(), "$.information.graphicalSymbolRef")).isEqualTo(graphicalRef);
         assertThat(JsonPath.<String>read(detail.body(), "$.information.assetStatus.code")).isEqualTo("R06_CURRENT");
         assertThat(JsonPath.<List<String>>read(detail.body(), "$.information.productCodes")).isEmpty();
         var schematic = get(pipe + "/schematic", restrictedAccess);
@@ -2516,6 +2723,7 @@ class IdentityAuthorizationIT {
         String afterInstallation = JsonPath.read(contents.body(), "$.equipment.nextAfterId");
         var childTail = get(composition + "?afterFacilityId=" + afterFacility, access);
         assertWorkspaceRead(childTail);
+        assertThat(JsonPath.<Map<String,Object>>read(childTail.body(), "$.children.items[0].graphicalSymbolRef")).isEqualTo(childRef);
         assertThat(JsonPath.<List<String>>read(childTail.body(), "$.children.items[*].assetId"))
                 .containsExactly("facility:" + compositionIds.child());
         assertThat(JsonPath.<String>read(childTail.body(), "$.equipment.nextAfterId")).isEqualTo(afterInstallation);
@@ -4250,7 +4458,10 @@ class IdentityAuthorizationIT {
         assertConfigured(post(alarmGrants(manager) + "/" + temporary + "/revoke" + query, "", admin), 204);
         assertProblem(get(FACILITIES + query, write), 403, "ACCESS_DENIED");
         String station = FACILITIES + "/" + network.station();
+        var graphicalRef = syntheticSymbol(network.station());
         String detail = get(station + query, read).body();
+        assertThat(JsonPath.<Map<String,Object>>read(detail, "$.facilityType.graphicalSymbolRef")).isEqualTo(graphicalRef);
+        assertThat(JsonPath.<Object>read(detail, "$.assetStatus.graphicalSymbolRef")).isNull();
         String type = JsonPath.read(detail, "$.facilityType.id");
         String status = JsonPath.read(detail, "$.assetStatus.id");
         String old = JsonPath.read(detail, "$.locationId");
@@ -4389,7 +4600,7 @@ class IdentityAuthorizationIT {
             var expected = fixture.facilityClassifications().get(item.get("assetId"));
             assertThat(expected).isNotNull();
             assertThat(item).containsOnlyKeys("assetId", "code", "label", "location", "facilityTypeCode", "productCodes",
-                        "facilityTypeLabel", "facilityCategory", "station", "markerKind")
+                        "facilityTypeLabel", "facilityCategory", "station", "markerKind", "graphicalSymbolRef")
                     .containsEntry("code", expected.code()).containsEntry("label", expected.label())
                     .containsEntry("facilityTypeCode", expected.typeCode())
                     .containsEntry("productCodes", expected.productCodes());
@@ -4467,6 +4678,7 @@ class IdentityAuthorizationIT {
         var network = createNetworkFixture(companies, adminId, observerId);
         var routes = createRouteFixture(companies.first(), network);
         var f = createSchematicFixture(companies.first(), network, routes.foreignOwned());
+        var graphicalRef = syntheticSymbol(network.station());
         String admin = login("authz-admin");
         String observer = login("authz-user");
         String endpoint = "/v1/network/schematic";
@@ -4493,6 +4705,8 @@ class IdentityAuthorizationIT {
         var system = get(selected, admin);
         assertSchematic(system, "pipeline-system:" + network.selected());
         assertNetworkRevision(system, network);
+        assertThat(JsonPath.<Map<String,Object>>read(system.body(), "$.facilities[0].graphicalSymbolRef")).isEqualTo(graphicalRef);
+        assertThat(JsonPath.<Object>read(system.body(), "$.facilities[1].graphicalSymbolRef")).isNull();
         assertThat(JsonPath.<Object>read(system.body(), "$.pipeline")).isNull();
         assertThat(JsonPath.<List<String>>read(system.body(), "$.nodes[*].nodeId"))
                 .containsExactlyElementsOf(f.nodes().stream().map(String::valueOf).toList());
@@ -4940,7 +5154,7 @@ class IdentityAuthorizationIT {
         assertThat(pipelineItems.stream().map(item -> item.get("systemScopeId")).distinct().toList())
                 .containsExactlyInAnyOrder("pipeline-system:" + network.selected(), "pipeline-system:" + extra.sibling());
         var shared = assetItems.stream().filter(item -> item.get("assetId").equals("facility:" + network.station())).findFirst().orElseThrow();
-        assertThat(shared).containsOnlyKeys("assetId", "code", "label", "facilityTypeCode", "location", "systemScopeIds")
+        assertThat(shared).containsOnlyKeys("assetId", "code", "label", "facilityTypeCode", "location", "systemScopeIds", "graphicalSymbolRef")
                 .containsEntry("systemScopeIds", List.of("pipeline-system:" + network.selected(),
                         "pipeline-system:" + extra.sibling(), "pipeline-system:" + extra.lateSystem()));
         var detail = get(asset + company, admin);

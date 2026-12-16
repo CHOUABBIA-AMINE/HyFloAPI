@@ -7,7 +7,7 @@
  *
  * @Name        : FacilityClassificationRequest
  * @CreatedOn   : 12-10-2026
- * @UpdatedOn   : 12-15-2026
+ * @UpdatedOn   : 12-16-2026
  *
  * @Type        : Class
  * @Layer       : Request DTO
@@ -28,6 +28,15 @@ public final class FacilityClassificationRequest {
     public record CreateCategory(@JsonProperty(required = true) String code,
             @Schema(nullable = true) String nameAr, @Schema(nullable = true) String nameFr,
             @Schema(nullable = true) String nameEn) {}
+
+    @Schema(name = "FacilityTypeCreateRequest")
+    public record CreateType(@JsonProperty(required = true) String code,
+            @Schema(nullable = true) String nameAr, @Schema(nullable = true) String nameFr,
+            @Schema(nullable = true) String nameEn, @Schema(nullable = true) String symbolId) {}
+
+    @Schema(name = "FacilityTypeSymbolAssignment")
+    public record SymbolAssignment(@JsonProperty(required = true) @Schema(nullable = true, types = {"string", "null"},
+            requiredMode = Schema.RequiredMode.REQUIRED) String symbolId, @JsonProperty(required = true) String expectedVersion) {}
 
     @Schema(name = "FacilityClassificationAssignment")
     public record Assignment(@JsonProperty(required = true) @Schema(nullable = true) String categoryId,

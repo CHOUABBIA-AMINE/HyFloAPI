@@ -7,7 +7,7 @@
  *
  * @Name        : FacilityRepository
  * @CreatedOn   : 11-28-2026
- * @UpdatedOn   : 12-15-2026
+ * @UpdatedOn   : 12-16-2026
  *
  * @Type        : Interface
  * @Layer       : Repository
@@ -113,7 +113,7 @@ public interface FacilityRepository extends Repository<Facility, Long> {
     Optional<Facility> findCurrentWorkspaceFacility(long id, Set<Long> owners, LocalDate date);
 
     @Query("""
-            select f from Facility f join fetch f.facilityType join fetch f.assetStatus
+            select f from Facility f join fetch f.facilityType t left join fetch t.graphicalSymbol join fetch f.assetStatus
             where f.parentFacility.id = :id and f.ownerOrganizationUnitId in :owners and f.id > :afterId
               and (f.retirementDate is null or f.retirementDate > :date)
               and (f.decommissioningDate is null or f.decommissioningDate > :date)
@@ -124,6 +124,7 @@ public interface FacilityRepository extends Repository<Facility, Long> {
             Pageable page);
 
     Facility save(Facility facility);
+    @Query("select f from Facility f join fetch f.facilityType t left join fetch t.graphicalSymbol left join fetch t.facilityCategory join fetch f.assetStatus where f.id = :id")
     Optional<Facility> findById(long id);
     boolean existsByParentFacilityIdAndOwnerOrganizationUnitIdNotIn(long parentId, Set<Long> owners);
 
@@ -132,7 +133,8 @@ public interface FacilityRepository extends Repository<Facility, Long> {
     Optional<Facility> lockFacility(long id);
 
     @Query("""
-            select f from Facility f where f.ownerOrganizationUnitId in :owners and f.id > :afterId
+            select f from Facility f join fetch f.facilityType t left join fetch t.graphicalSymbol left join fetch t.facilityCategory join fetch f.assetStatus
+            where f.ownerOrganizationUnitId in :owners and f.id > :afterId
             and (lower(f.code) like :prefix escape '!' or lower(f.name) like :prefix escape '!')
             order by f.id
             """)

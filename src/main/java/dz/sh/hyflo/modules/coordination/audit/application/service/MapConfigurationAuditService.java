@@ -7,7 +7,7 @@
  *
  * @Name        : MapConfigurationAuditService
  * @CreatedOn   : 12-10-2026
- * @UpdatedOn   : 12-10-2026
+ * @UpdatedOn   : 12-16-2026
  *
  * @Type        : Class
  * @Layer       : Application Service
@@ -83,6 +83,12 @@ public class MapConfigurationAuditService {
     }
 
     public enum Operation {
+        SYMBOL_CREATED("assets", "GraphicalSymbol", "graphical-symbol.create"),
+        SYMBOL_AMENDED("assets", "GraphicalSymbol", "graphical-symbol.amend"),
+        SYMBOL_RETIRED("assets", "GraphicalSymbol", "graphical-symbol.retire"),
+        TYPE_CREATED("assets", "FacilityType", "facility-type.create"),
+        TYPE_SYMBOL_ASSIGNED("assets", "FacilityType", "facility-type.symbol-assign"),
+        TYPE_SYMBOL_CLEARED("assets", "FacilityType", "facility-type.symbol-clear"),
         CATEGORY_CREATED("assets", "FacilityCategory", "facility-category.create"),
         TYPE_CLASSIFIED("assets", "FacilityType", "facility-type.classify"),
         TYPE_UNCLASSIFIED("assets", "FacilityType", "facility-type.unclassify"),

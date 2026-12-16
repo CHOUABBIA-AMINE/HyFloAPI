@@ -16,6 +16,8 @@ import dz.sh.hyflo.modules.engineering.topology.domain.model.TopologyConnection;
 import dz.sh.hyflo.modules.engineering.topology.domain.model.PipelineSupplier;
 import dz.sh.hyflo.modules.engineering.topology.domain.model.PipelineSystemFacility;
 import dz.sh.hyflo.modules.engineering.topology.domain.model.TopologyRevision;
+import dz.sh.hyflo.modules.engineering.assets.domain.model.GraphicalSymbol;
+import dz.sh.hyflo.modules.engineering.assets.application.service.SvgSymbolValidator;
 import dz.sh.hyflo.modules.engineering.assets.domain.model.FacilityType;
 import dz.sh.hyflo.modules.engineering.assets.domain.model.FacilityCategory;
 import dz.sh.hyflo.modules.engineering.assets.domain.model.EquipmentType;
@@ -113,6 +115,7 @@ class EngineeringPersistenceIT {
         Map.entry(FacilityProduct.class, "T_30_02_12"),
         Map.entry(FacilityParty.class, "T_30_02_13"),
         Map.entry(FacilityCategory.class, "T_30_02_14"),
+        Map.entry(GraphicalSymbol.class, "T_30_02_15"),
         Map.entry(PartyType.class, "T_30_03_01"),
         Map.entry(PartyStatus.class, "T_30_03_02"),
         Map.entry(PartyRole.class, "T_30_03_03"),
@@ -341,7 +344,10 @@ class EngineeringPersistenceIT {
                 SELECT CONCAT(CONSTRAINT_NAME, ':', COLUMN_NAME, ':', REFERENCED_TABLE_NAME, ':', REFERENCED_COLUMN_NAME)
                 FROM information_schema.KEY_COLUMN_USAGE WHERE TABLE_SCHEMA = DATABASE()
                 AND BINARY TABLE_NAME = BINARY 'T_30_02_01' AND REFERENCED_TABLE_NAME IS NOT NULL
-                """, String.class)).containsExactly("T_30_02_01_FK_01:F_08:T_30_02_14:F_00");
+                """, String.class)).containsExactlyInAnyOrder("T_30_02_01_FK_01:F_08:T_30_02_14:F_00", "T_30_02_01_FK_02:F_10:T_30_02_15:F_00");
+        assertThat(database.queryForObject("SELECT IS_NULLABLE FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND BINARY TABLE_NAME=BINARY 'T_30_02_01' AND COLUMN_NAME='F_10'", String.class)).isEqualTo("YES");
+        assertThat(database.queryForObject("SELECT DATA_TYPE FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND BINARY TABLE_NAME=BINARY 'T_30_02_15' AND COLUMN_NAME='F_05'", String.class)).isEqualTo("text");
+        assertThat(database.queryForObject("SELECT DELETE_RULE FROM information_schema.REFERENTIAL_CONSTRAINTS WHERE CONSTRAINT_SCHEMA=DATABASE() AND CONSTRAINT_NAME='T_30_02_01_FK_02'", String.class)).isIn("RESTRICT", "NO ACTION");
         assertThat(database.queryForObject("""
                 SELECT IS_NULLABLE FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE()
                 AND BINARY TABLE_NAME = BINARY 'T_30_02_01' AND COLUMN_NAME = 'A_01'
@@ -351,6 +357,7 @@ class EngineeringPersistenceIT {
     private static org.hibernate.SessionFactory facilityTypeSchema(MySQLContainer mysql, String mode) {
         return new org.hibernate.cfg.Configuration()
                 .addAnnotatedClass(FacilityCategory.class)
+                .addAnnotatedClass(GraphicalSymbol.class)
                 .addAnnotatedClass(FacilityType.class)
                 .setProperty("hibernate.connection.url", mysql.getJdbcUrl())
                 .setProperty("hibernate.connection.username", mysql.getUsername())
@@ -375,6 +382,9 @@ class EngineeringPersistenceIT {
             try (var ignored = facilityTypeSchema(isolated, "create-only")) {
                 // Construct the exact pre-R05.01 table shape in this independent schema only.
             }
+            database.execute("ALTER TABLE T_30_02_01 DROP FOREIGN KEY T_30_02_01_FK_02");
+            database.execute("ALTER TABLE T_30_02_01 DROP COLUMN F_10");
+            database.execute("DROP TABLE T_30_02_15");
             database.execute("ALTER TABLE T_30_02_01 DROP COLUMN F_09");
             assertThat(database.queryForList("""
                     SELECT COLUMN_NAME FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE()
@@ -391,6 +401,7 @@ class EngineeringPersistenceIT {
                 assertTerminalColumn(database);
                 var old = session.find(FacilityType.class, 21L);
                 assertThat(old.isTerminal()).isFalse();
+                assertThat(old.getGraphicalSymbol()).isNull();
                 assertThat(old.isStation()).isTrue();
                 assertThat(old.getMarkerKind()).isEqualTo("compressor");
                 assertThat(old.getVersion()).isEqualTo(3L);
@@ -406,6 +417,23 @@ class EngineeringPersistenceIT {
                 var tx = session.beginTransaction();
                 old.classify(old.getFacilityCategory(), true, true, "compressor");
                 tx.commit();
+            }
+            // Recreate the immediate pre-P1-04E.02 shape with a recorded terminal.
+            database.execute("ALTER TABLE T_30_02_01 DROP FOREIGN KEY T_30_02_01_FK_02");
+            database.execute("ALTER TABLE T_30_02_01 DROP COLUMN F_10");
+            database.execute("DROP TABLE T_30_02_15");
+            try (var updated = facilityTypeSchema(isolated, "update")) {
+                assertTerminalColumn(database);
+                assertThat(database.queryForObject("SELECT COUNT(*) FROM T_30_02_01 WHERE F_10 IS NULL", Long.class)).isEqualTo(2L);
+                assertThatThrownBy(() -> database.update("UPDATE T_30_02_01 SET F_10=9999 WHERE F_00=21"))
+                        .isInstanceOf(DataIntegrityViolationException.class);
+                database.update("INSERT INTO T_30_02_15 (F_00,F_01,F_04,F_05,F_06,A_01) VALUES (31,'SYNTHETIC','Symbol','<svg/>',TRUE,0)");
+                assertThatThrownBy(() -> database.update("INSERT INTO T_30_02_15 (F_01,F_04,F_05,F_06,A_01) VALUES ('SYNTHETIC','Duplicate','<svg/>',TRUE,0)"))
+                        .isInstanceOf(DataIntegrityViolationException.class);
+                database.update("UPDATE T_30_02_01 SET F_10=31 WHERE F_00=21");
+                assertThatThrownBy(() -> database.update("DELETE FROM T_30_02_15 WHERE F_00=31"))
+                        .isInstanceOf(DataIntegrityViolationException.class);
+                database.update("UPDATE T_30_02_01 SET F_10=NULL WHERE F_00=21");
             }
             try (var verified = facilityTypeSchema(isolated, "validate");
                     var session = verified.openSession()) {
@@ -466,6 +494,9 @@ class EngineeringPersistenceIT {
         var facilityType = new FacilityType("SYNTHETIC_FACILITYTYPE", null, null, "Synthetic FacilityType", true);
         assertThat(facilityType.isTerminal()).isFalse();
         var category = persist(new FacilityCategory("SYNTHETIC_CATEGORY", null, null, "Synthetic category"));
+        String svg = SvgSymbolValidator.canonicalize("<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'><circle r='4'/></svg>");
+        var symbol = persist(new GraphicalSymbol("SYNTHETIC_SYMBOL", "رمز", "Symbole", "Symbol", svg));
+        facilityType.assignGraphicalSymbol(symbol);
         facilityType.classify(category, false, true, "other");
         entityManager.persist(facilityType);
         var defaultType = persist(new FacilityType("SYNTHETIC_DEFAULT_TYPE", null, null, "Default facility type", true));
@@ -616,6 +647,15 @@ class EngineeringPersistenceIT {
         assertThat(entityManager.find(TopologyRevision.class, topologyRevisionId)).isNotNull();
         var reloadedType = entityManager.find(FacilityType.class, facilityTypeId);
         assertThat(reloadedType.isTerminal()).isTrue();
+        assertThat(reloadedType.getGraphicalSymbol().getId()).isEqualTo(symbol.getId());
+        var reloadedSymbol = entityManager.find(GraphicalSymbol.class, symbol.getId());
+        assertThat(reloadedSymbol.getNameAr()).isEqualTo("رمز");
+        assertThat(reloadedSymbol.getSvgContent()).isEqualTo(svg);
+        assertThat(reloadedSymbol.getVersion()).isZero();
+        reloadedSymbol.amend("رمز", "Symbole modifié", "Symbol", svg);
+        entityManager.flush();
+        assertThat(reloadedSymbol.getVersion()).isOne();
+        assertThat(entityManager.find(FacilityType.class, defaultTypeId).getGraphicalSymbol()).isNull();
         assertThat(reloadedType.getFacilityCategory().getId()).isEqualTo(category.getId());
         assertThat(entityManager.find(FacilityType.class, defaultTypeId).isTerminal()).isFalse();
         // A separate disposable MySQL database exercises the actual Hibernate additive update,

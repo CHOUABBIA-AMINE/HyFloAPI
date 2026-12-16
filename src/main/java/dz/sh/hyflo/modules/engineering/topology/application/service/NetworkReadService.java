@@ -7,7 +7,7 @@
  *
  * @Name        : NetworkReadService
  * @CreatedOn   : 12-06-2026
- * @UpdatedOn   : 12-15-2026
+ * @UpdatedOn   : 12-16-2026
  *
  * @Type        : Class
  * @Layer       : Application Service
@@ -62,6 +62,7 @@ import dz.sh.hyflo.modules.foundation.reference.application.service.LocationServ
 import dz.sh.hyflo.modules.foundation.reference.application.service.LocationService.LocationCoordinates;
 import dz.sh.hyflo.modules.foundation.reference.application.service.GeographicMapPointService;
 import dz.sh.hyflo.modules.engineering.assets.application.service.FacilityClassificationService.Classification;
+import dz.sh.hyflo.modules.engineering.assets.application.service.FacilityClassificationService.SymbolRef;
 import dz.sh.hyflo.modules.foundation.reference.application.service.ProductService;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.security.access.AccessDeniedException;
@@ -125,7 +126,7 @@ public class NetworkReadService {
         var read = authorize(principal, scopeId);
         var rows = graphRows(read, null);
         var visible = currentFacilityItems(graphFacilityIds(rows), read);
-        return buildGraph(context(read, scopeId), rows, visible.keySet());
+        return buildGraph(context(read, scopeId), rows, visible);
     }
 
     public Schematic schematic(CurrentIdentity principal, String scopeId, String pipelineId) {
@@ -152,7 +153,7 @@ public class NetworkReadService {
             addId(candidateIds, pipeline.getArrivalId());
         }
         var visible = currentFacilityItems(candidateIds, read);
-        var graph = buildGraph(context(read, scopeId), rows, visible.keySet());
+        var graph = buildGraph(context(read, scopeId), rows, visible);
         var nodes = graph.nodes().stream().sorted(Comparator.comparingLong(Node::id)).toList();
         var referenced = new TreeSet<Long>();
         for (var node : nodes) {
@@ -198,22 +199,27 @@ public class NetworkReadService {
         return candidateIds;
     }
 
-    private static Graph buildGraph(Context context, List<GraphConnection> rows, Set<Long> visible) {
+    private static Graph buildGraph(Context context, List<GraphConnection> rows, Map<Long, FacilityItem> visible) {
         var nodes = new LinkedHashMap<Long, Node>();
         var edges = new ArrayList<Connection>();
         for (var row : rows) {
-            if (!canShow(row.getFromFacilityId(), visible) || !canShow(row.getToFacilityId(), visible)) {
+            if (!canShow(row.getFromFacilityId(), visible.keySet()) || !canShow(row.getToFacilityId(), visible.keySet())) {
                 continue;
             }
             nodes.putIfAbsent(row.getFromNodeId(), new Node(row.getFromNodeId(), row.getFromNodeCode(),
-                    row.getFromNodeLabel(), row.getFromFacilityId()));
+                    row.getFromNodeLabel(), row.getFromFacilityId(), symbolRef(visible, row.getFromFacilityId())));
             nodes.putIfAbsent(row.getToNodeId(), new Node(row.getToNodeId(), row.getToNodeCode(),
-                    row.getToNodeLabel(), row.getToFacilityId()));
+                    row.getToNodeLabel(), row.getToFacilityId(), symbolRef(visible, row.getToFacilityId())));
             edges.add(new Connection(row.getConnectionId(), row.getCode(), row.getFromNodeId(),
                     row.getToNodeId(), row.getConnectionTypeCode(), row.getFlowDirectionCode(), row.getPipelineId(),
                     row.getSegmentId()));
         }
         return new Graph(context, List.copyOf(nodes.values()), List.copyOf(edges));
+    }
+
+    private static SymbolRef symbolRef(Map<Long, FacilityItem> visible, Long id) {
+        var facility = id == null ? null : visible.get(id);
+        return facility == null ? null : facility.graphicalSymbolRef();
     }
 
     private static void addEndpoint(List<EndpointAttachment> attachments, Set<Long> referenced,
@@ -837,7 +843,7 @@ public class NetworkReadService {
     private record ScopeRead(long systemId, Set<Long> owners, LocalDate date, Instant now) {}
     public record Context(String scopeId, LocalDate asOfDate, Revision latestPublishedRevision) {}
     public record Revision(long id, int number, Instant publishedAt) {}
-    public record Node(long id, String code, String label, Long facilityId) {}
+    public record Node(long id, String code, String label, Long facilityId, SymbolRef graphicalSymbolRef) {}
     public record Connection(long id, String code, long fromNodeId, long toNodeId,
             String connectionTypeCode, String flowDirectionCode, Long pipelineId, Long segmentId) {}
     public record Graph(Context context, List<Node> nodes, List<Connection> connections) {}

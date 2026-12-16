@@ -7,7 +7,7 @@
  *
  * @Name        : FacilityClassificationController
  * @CreatedOn   : 12-10-2026
- * @UpdatedOn   : 12-15-2026
+ * @UpdatedOn   : 12-16-2026
  *
  * @Type        : Class
  * @Layer       : REST Controller
@@ -20,6 +20,9 @@
 package dz.sh.hyflo.modules.engineering.assets.api.controller;
 
 import dz.sh.hyflo.modules.engineering.assets.api.request.FacilityClassificationRequest.Assignment;
+import dz.sh.hyflo.modules.engineering.assets.api.request.FacilityClassificationRequest.CreateType;
+import dz.sh.hyflo.modules.engineering.assets.api.request.FacilityClassificationRequest.SymbolAssignment;
+import dz.sh.hyflo.modules.engineering.assets.application.service.GraphicalSymbolService;
 import dz.sh.hyflo.modules.engineering.assets.api.request.FacilityClassificationRequest.CreateCategory;
 import dz.sh.hyflo.modules.engineering.assets.api.response.FacilityClassificationResponse;
 import dz.sh.hyflo.modules.engineering.assets.application.service.FacilityClassificationService;
@@ -59,9 +62,11 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/v1/platform/facility-classification")
 public class FacilityClassificationController {
     private final FacilityClassificationService classification;
+    private final GraphicalSymbolService symbols;
 
-    public FacilityClassificationController(FacilityClassificationService classification) {
+    public FacilityClassificationController(FacilityClassificationService classification, GraphicalSymbolService symbols) {
         this.classification = classification;
+        this.symbols = symbols;
     }
 
     @GetMapping("/categories")
@@ -85,6 +90,21 @@ public class FacilityClassificationController {
         return respond(HttpStatus.OK, () -> FacilityClassificationResponse.types(classification.types(principal, afterId)));
     }
 
+    @PostMapping("/types")
+    @ApiResponse(responseCode = "201", content = @Content(schema = @Schema(implementation = FacilityClassificationResponse.Type.class)))
+    public ResponseEntity<?> createType(@AuthenticationPrincipal CurrentIdentity principal, @RequestBody CreateType request) {
+        return respond(HttpStatus.CREATED, () -> FacilityClassificationResponse.type(symbols.createType(principal,
+                request.code(), request.nameAr(), request.nameFr(), request.nameEn(), request.symbolId())));
+    }
+
+    @PutMapping("/types/{typeId}/symbol")
+    @ApiResponse(responseCode = "200", content = @Content(schema = @Schema(implementation = FacilityClassificationResponse.Type.class)))
+    public ResponseEntity<?> assignSymbol(@AuthenticationPrincipal CurrentIdentity principal,
+            @PathVariable("typeId") String typeId, @RequestBody SymbolAssignment request) {
+        return respond(HttpStatus.OK, () -> FacilityClassificationResponse.type(symbols.assign(principal,
+                typeId, request.symbolId(), request.expectedVersion())));
+    }
+
     @PutMapping("/types/{typeId}/assignment")
     @ApiResponse(responseCode = "204")
     public ResponseEntity<?> assign(@AuthenticationPrincipal CurrentIdentity principal,
@@ -100,7 +120,7 @@ public class FacilityClassificationController {
         return problem(HttpStatus.BAD_REQUEST);
     }
 
-    private static ResponseEntity<?> respond(HttpStatus status, Supplier<?> operation) {
+    static ResponseEntity<?> respond(HttpStatus status, Supplier<?> operation) {
         try {
             return ResponseEntity.status(status).cacheControl(CacheControl.noStore()).body(operation.get());
         } catch (AuthenticationException denied) {
@@ -121,12 +141,13 @@ public class FacilityClassificationController {
     private static boolean duplicate(Throwable exception) {
         for (Throwable cause = exception; cause != null; cause = cause.getCause()) {
             if (cause instanceof ConstraintViolationException violation && violation.getConstraintName() != null
-                    && violation.getConstraintName().toUpperCase(Locale.ROOT).endsWith("T_30_02_14_UK_01")) return true;
+                    && java.util.Set.of("T_30_02_14_UK_01", "T_30_02_15_UK_01", "T_30_02_01_UK_01").stream()
+                            .anyMatch(name -> violation.getConstraintName().toUpperCase(Locale.ROOT).endsWith(name))) return true;
         }
         return false;
     }
 
-    private static ResponseEntity<?> problem(HttpStatus status) {
+    static ResponseEntity<?> problem(HttpStatus status) {
         var reply = ResponseEntity.status(status).cacheControl(CacheControl.noStore()).contentType(MediaType.APPLICATION_PROBLEM_JSON);
         if (status == HttpStatus.UNAUTHORIZED) reply.header("WWW-Authenticate", "Bearer");
         var problem = AuthenticationProblems.problem(status, UUID.randomUUID().toString());

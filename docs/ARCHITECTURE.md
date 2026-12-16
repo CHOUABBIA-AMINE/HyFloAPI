@@ -411,7 +411,7 @@ TopologyNode identifies a graph point and may link to a Facility for site attrib
 
 | Table | Entity | Ordered fields after F_00 | Unique keys |
 |---|---|---|---|
-| T_30_02_01 | FacilityType | code, nameAr?, nameFr?, nameEn?, active, station, markerKind?, facilityCategory?, terminal | code |
+| T_30_02_01 | FacilityType | code, nameAr?, nameFr?, nameEn?, active, station, markerKind?, facilityCategory?, terminal, graphicalSymbol? | code |
 | T_30_02_02 | EquipmentType | code, nameAr?, nameFr?, nameEn?, active | code |
 | T_30_02_03 | AssetStatus | code, nameAr?, nameFr?, nameEn?, active | code |
 | T_30_02_04 | Facility | code, name, nominalCapacity?, installationDate?, commissioningDate?, decommissioningDate?, retirementDate?, locationId?, ownerOrganizationUnitId, managerOrganizationUnitId?, supplierPartyId?, facilityType, assetStatus, parentFacility?, version (technical A_01) | code |
@@ -425,6 +425,7 @@ TopologyNode identifies a graph point and may link to a Facility for site attrib
 | T_30_02_12 | FacilityProduct | productId, facility | facility+productId |
 | T_30_02_13 | FacilityParty | partyId, partyRoleId, facility | facility+partyId+partyRoleId |
 | T_30_02_14 | FacilityCategory | code, nameAr?, nameFr?, nameEn?, active | code |
+| T_30_02_15 | GraphicalSymbol | code, nameAr?, nameFr?, nameEn?, svgContent, active, version (A_01) | code |
 
 Facility.nominalCapacity is optional nominal volumetric throughput in m³/h (`CUBIC_METRE_PER_HOUR`). Facility keeps a required owner and can identify a managing organization unit independently. The revised node, connection and Facility mappings require a fresh development schema.
 
@@ -734,3 +735,7 @@ Attribute values use half-open UTC intervals at microsecond precision. A success
 ### R05.01 facility type terminal designation
 
 FacilityType alone receives the owner-approved field-order exception: after its existing nullable facilityCategory association F_08 (T_30_02_01_FK_01 to T_30_02_14.F_00), declare terminal F_09, a non-null Boolean with database default false; A_01 remains last and non-null. All other physical identifiers and existing constraints retain their meanings. Hibernate dev update is additive; existing records and legacy inserts that omit F_09 default false, not an inferred terminal classification. Fresh-schema and disposable pre-change update proof are separate acceptance obligations. No general field-order change, seed business assignment, migration or deployment is authorized.
+
+### P1-04E.02 facility graphical symbols
+
+Assets owns GraphicalSymbol T_30_02_15 with immutable normalized code F_01 (UK_01), localized names F_02–F_04, canonical SVG TEXT F_05, active F_06 and optimistic version A_01. FacilityType appends nullable F_10 (FK_02 to T_30_02_15.F_00); existing F_08 category, F_09 terminal and A_01 retained. The bounded standard-library SVG validator rejects unsafe markup and reconstructs canonical geometry. A symbol can be shared by multiple types; retirement is blocked by any reference, even inactive types. Admin capabilities are separate from the existing map-curator grant; no default assignment. Existing admitted projections carry only nullable symbol ID/version; generic authorized catalog read carries canonical geometry without type counts. Writes use live authority, symbol-before-type locks, version checks and digest audit in the transaction. No seed, migration, production deployment or WEB change. Fresh/disposable MySQL, runtime HTTP/OpenAPI and full CI acceptance pending.

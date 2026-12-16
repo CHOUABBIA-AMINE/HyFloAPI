@@ -7,7 +7,7 @@
  *
  * @Name        : NetworkReadResponse
  * @CreatedOn   : 12-06-2026
- * @UpdatedOn   : 12-15-2026
+ * @UpdatedOn   : 12-16-2026
  *
  * @Type        : Class
  * @Layer       : API Response
@@ -25,6 +25,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
 
+import dz.sh.hyflo.modules.engineering.assets.application.service.FacilityClassificationService.SymbolRef;
 import dz.sh.hyflo.modules.engineering.assets.application.service.FacilityNetworkReadService.CatalogLabel;
 import dz.sh.hyflo.modules.engineering.assets.application.service.FacilityNetworkReadService.FacilityItem;
 import dz.sh.hyflo.modules.engineering.topology.application.service.NetworkReadService;
@@ -40,11 +41,18 @@ public final class NetworkReadResponse {
     private NetworkReadResponse() {}
 
     public record Revision(String revisionId, int revisionNumber, Instant publishedAt) {}
-    public record Node(String nodeId, String code, String label, String assetId) {}
+    public record GraphicalSymbolReference(@Schema(requiredMode = REQUIRED) String symbolId, @Schema(requiredMode = REQUIRED) String version) {}
+
+    private static GraphicalSymbolReference symbol(SymbolRef ref) {
+        return ref == null ? null : new GraphicalSymbolReference(ref.symbolId(), ref.version());
+    }
+
+    public record Node(String nodeId, String code, String label, String assetId, @JsonInclude(JsonInclude.Include.ALWAYS) @Schema(requiredMode = REQUIRED, nullable = true) GraphicalSymbolReference graphicalSymbolRef) {}
     public record Connection(String connectionId, String code, String fromNodeId, String toNodeId,
             String connectionTypeCode, String flowDirectionCode) {}
     public record AssetLocation(double latitudeDeg, double longitudeDeg) {}
-    public record Asset(String assetId, String code, String label, String facilityTypeCode, AssetLocation location) {}
+    public record Asset(String assetId, String code, String label, String facilityTypeCode, AssetLocation location,
+            @JsonInclude(JsonInclude.Include.ALWAYS) @Schema(requiredMode = REQUIRED, nullable = true) GraphicalSymbolReference graphicalSymbolRef) {}
     public record Graph(String scopeId, LocalDate asOfDate, Revision latestPublishedRevision, String source,
             List<Node> nodes, List<Connection> connections) {}
     public record SchematicConnection(String connectionId, String code, String fromNodeId, String toNodeId,
@@ -53,7 +61,8 @@ public final class NetworkReadResponse {
     public record EndpointAttachment(String pipelineId, String pipelineCode, String pipelineLabel,
             String assetId, String role) {}
     public record SchematicFacility(String assetId, String code, String label, String facilityTypeCode,
-            @Schema(requiredMode = REQUIRED, allowableValues = {"compressor", "pump", "station", "terminal", "other"}) String markerKind) {}
+            @Schema(requiredMode = REQUIRED, allowableValues = {"compressor", "pump", "station", "terminal", "other"}) String markerKind,
+            @JsonInclude(JsonInclude.Include.ALWAYS) @Schema(requiredMode = REQUIRED, nullable = true) GraphicalSymbolReference graphicalSymbolRef) {}
     public record Schematic(String scopeId, LocalDate asOfDate, Revision latestPublishedRevision, String source,
             PipelineItem pipeline, List<Node> nodes, List<SchematicConnection> connections,
             List<EndpointAttachment> endpointAttachments, List<SchematicFacility> facilities) {}
@@ -105,7 +114,8 @@ public final class NetworkReadResponse {
             String label, AssetLocation location, String facilityTypeCode, List<String> productCodes,
             @Schema(requiredMode = REQUIRED) String facilityTypeLabel,
             @Schema(requiredMode = REQUIRED, nullable = true) FacilityCategoryLabel facilityCategory,
-            @Schema(requiredMode = REQUIRED) boolean station, @Schema(requiredMode = REQUIRED) String markerKind) {}
+            @Schema(requiredMode = REQUIRED) boolean station, @Schema(requiredMode = REQUIRED) String markerKind,
+            @JsonInclude(JsonInclude.Include.ALWAYS) @Schema(requiredMode = REQUIRED, nullable = true) GraphicalSymbolReference graphicalSymbolRef) {}
     public record SharedMapFacilityPage(@ArraySchema(maxItems = 50, arraySchema = @Schema(requiredMode = REQUIRED))
             List<SharedMapFacility> items, @Schema(nullable = true) String nextAfterId) {}
     public record MapPlaceLocation(@Schema(requiredMode = REQUIRED) double latitudeDeg,
@@ -147,7 +157,7 @@ public final class NetworkReadResponse {
                     location == null ? null : new AssetLocation(location.latitudeDeg(), location.longitudeDeg()),
                     item.facility().facilityTypeCode(), item.productCodes(), classification.typeLabel(),
                     category == null ? null : new FacilityCategoryLabel(category.code(), category.label()),
-                    classification.station(), classification.markerKind());
+                    classification.station(), classification.markerKind(), symbol(item.facility().graphicalSymbolRef()));
         }).toList(), result.nextAfterId() == null ? null : Long.toString(result.nextAfterId()));
     }
 
@@ -164,7 +174,8 @@ public final class NetworkReadResponse {
             @Schema(requiredMode = REQUIRED) List<SegmentDetail> segmentDetails) {}
 
     public record SegmentFacilityReference(@Schema(requiredMode = REQUIRED) String assetId,
-            @Schema(requiredMode = REQUIRED) String code, @Schema(requiredMode = REQUIRED) String label) {}
+            @Schema(requiredMode = REQUIRED) String code, @Schema(requiredMode = REQUIRED) String label,
+            @JsonInclude(JsonInclude.Include.ALWAYS) @Schema(requiredMode = REQUIRED, nullable = true) GraphicalSymbolReference graphicalSymbolRef) {}
 
     @JsonInclude(JsonInclude.Include.ALWAYS)
     @Schema(name = "WorkspaceSegmentDetail")
@@ -220,14 +231,16 @@ public final class NetworkReadResponse {
             @Schema(requiredMode = REQUIRED, nullable = true) BigDecimal nominalCapacity,
             @Schema(requiredMode = REQUIRED) String capacityUnitCode,
             @Schema(requiredMode = REQUIRED, nullable = true) LocalDate installationDate,
-            @Schema(requiredMode = REQUIRED, nullable = true) LocalDate commissioningDate) {}
+            @Schema(requiredMode = REQUIRED, nullable = true) LocalDate commissioningDate,
+            @JsonInclude(JsonInclude.Include.ALWAYS) @Schema(requiredMode = REQUIRED, nullable = true) GraphicalSymbolReference graphicalSymbolRef) {}
 
     public record ChildFacility(
             @Schema(requiredMode = REQUIRED) String assetId,
             @Schema(requiredMode = REQUIRED) String code,
             @Schema(requiredMode = REQUIRED) String label,
             @Schema(requiredMode = REQUIRED) CatalogValue facilityType,
-            @Schema(requiredMode = REQUIRED) CatalogValue assetStatus) {}
+            @Schema(requiredMode = REQUIRED) CatalogValue assetStatus,
+            @JsonInclude(JsonInclude.Include.ALWAYS) @Schema(requiredMode = REQUIRED, nullable = true) GraphicalSymbolReference graphicalSymbolRef) {}
 
     public record InstalledEquipment(
             @Schema(requiredMode = REQUIRED) String installationId,
@@ -280,7 +293,7 @@ public final class NetworkReadResponse {
     }
 
     private static SegmentFacilityReference segmentFacility(FacilityItem facility) {
-        return facility == null ? null : new SegmentFacilityReference(assetId(facility.id()), facility.code(), facility.label());
+        return facility == null ? null : new SegmentFacilityReference(assetId(facility.id()), facility.code(), facility.label(), symbol(facility.graphicalSymbolRef()));
     }
 
     public static WorkspaceAssetDetail workspaceAsset(NetworkReadService.WorkspaceAssetDetail result) {
@@ -290,7 +303,7 @@ public final class NetworkReadResponse {
         var body = new FacilityInformation(classification.typeLabel(),
                 category == null ? null : new CatalogValue(category.code(), category.label()), classification.station(),
                 classification.markerKind(), catalog(info.assetStatus()), result.productCodes(), info.nominalCapacity(),
-                "CUBIC_METRE_PER_HOUR", info.installationDate(), info.commissioningDate());
+                "CUBIC_METRE_PER_HOUR", info.installationDate(), info.commissioningDate(), symbol(classification.graphicalSymbolRef()));
         return new WorkspaceAssetDetail(result.asOfDate(), companyAsset(result.asset()), contexts(result.systemContexts()), body);
     }
 
@@ -299,7 +312,7 @@ public final class NetworkReadResponse {
         var equipment = result.composition().equipment();
         return new WorkspaceComposition(result.assetId(), result.asOfDate(),
                 new ChildFacilityPage(children.items().stream().map(child -> new ChildFacility(child.assetId(),
-                        child.code(), child.label(), catalog(child.facilityType()), catalog(child.assetStatus()))).toList(),
+                        child.code(), child.label(), catalog(child.facilityType()), catalog(child.assetStatus()), symbol(child.graphicalSymbolRef()))).toList(),
                         children.nextAfterId()),
                 new InstalledEquipmentPage(equipment.items().stream().map(item -> new InstalledEquipment(
                         item.installationId(), item.equipmentId(), item.code(), item.label(), catalog(item.equipmentType()),
@@ -319,7 +332,8 @@ public final class NetworkReadResponse {
     public record CompanyAsset(@Schema(requiredMode = REQUIRED) String assetId,
             @Schema(requiredMode = REQUIRED) String code, @Schema(requiredMode = REQUIRED) String label,
             @Schema(requiredMode = REQUIRED) String facilityTypeCode, @Schema(nullable = true) AssetLocation location,
-            @Schema(requiredMode = REQUIRED) List<String> systemScopeIds) {}
+            @Schema(requiredMode = REQUIRED) List<String> systemScopeIds,
+            @JsonInclude(JsonInclude.Include.ALWAYS) @Schema(requiredMode = REQUIRED, nullable = true) GraphicalSymbolReference graphicalSymbolRef) {}
     public record CompanyPipelinePage(String scopeId, LocalDate asOfDate, Revision latestPublishedRevision,
             List<CompanyPipelineItem> items, String nextAfterId, List<SystemContext> systemContexts) {}
     public record CompanyAssetPage(String scopeId, LocalDate asOfDate, Revision latestPublishedRevision,
@@ -359,7 +373,7 @@ public final class NetworkReadResponse {
     private static CompanyAsset companyAsset(NetworkReadService.CompanyAssetItem item) {
         var base = asset(item.asset());
         return new CompanyAsset(base.assetId(), base.code(), base.label(), base.facilityTypeCode(), base.location(),
-                item.systemIds().stream().map(NetworkReadResponse::systemScopeId).toList());
+                item.systemIds().stream().map(NetworkReadResponse::systemScopeId).toList(), base.graphicalSymbolRef());
     }
 
     private static List<SystemContext> contexts(List<NetworkReadService.SystemContext> contexts) {
@@ -395,13 +409,13 @@ public final class NetworkReadResponse {
                 result.facilities().stream().map(symbol -> {
                     var facility = symbol.facility();
                     return new SchematicFacility(assetId(facility.id()), facility.code(), facility.label(),
-                            facility.facilityTypeCode(), symbol.markerKind());
+                            facility.facilityTypeCode(), symbol.markerKind(), symbol(facility.graphicalSymbolRef()));
                 }).toList());
     }
 
     private static Node node(NetworkReadService.Node node) {
         return new Node(Long.toString(node.id()), node.code(), node.label(),
-                node.facilityId() == null ? null : assetId(node.facilityId()));
+                node.facilityId() == null ? null : assetId(node.facilityId()), symbol(node.graphicalSymbolRef()));
     }
 
     public static AssetPage page(NetworkReadService.AssetPage result) {
@@ -454,7 +468,7 @@ public final class NetworkReadResponse {
         var facility = item.facility();
         var location = item.location();
         return new Asset(assetId(facility.id()), facility.code(), facility.label(), facility.facilityTypeCode(),
-                location == null ? null : new AssetLocation(location.latitudeDeg(), location.longitudeDeg()));
+                location == null ? null : new AssetLocation(location.latitudeDeg(), location.longitudeDeg()), symbol(facility.graphicalSymbolRef()));
     }
 
     private static String assetId(long id) {

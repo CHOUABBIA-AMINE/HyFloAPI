@@ -7,7 +7,7 @@
  *
  * @Name        : FacilityManagementMapper
  * @CreatedOn   : 12-12-2026
- * @UpdatedOn   : 12-12-2026
+ * @UpdatedOn   : 12-16-2026
  *
  * @Type        : Class
  * @Layer       : Mapper
@@ -21,6 +21,7 @@ package dz.sh.hyflo.modules.engineering.assets.api.mapper;
 
 import dz.sh.hyflo.modules.engineering.assets.api.request.FacilityManagementRequests.*;
 import dz.sh.hyflo.modules.engineering.assets.api.response.FacilityManagementResponses.*;
+import dz.sh.hyflo.modules.engineering.assets.api.response.GraphicalSymbolResponse;
 import dz.sh.hyflo.modules.engineering.assets.application.service.FacilityManagementService.*;
 import dz.sh.hyflo.modules.foundation.reference.application.service.LocationService.FacilityPoint;
 import java.math.BigDecimal;
@@ -69,7 +70,7 @@ public final class FacilityManagementMapper {
 
     private static LookupEntry lookup(Ref r) {
         return new LookupEntry(key(r), r.code(), r.label(), r.active(), text(r.countryId()), text(r.categoryId()),
-                r.categoryCode(), r.categoryLabel(), r.station(), r.markerKind());
+                r.categoryCode(), r.categoryLabel(), r.station(), r.markerKind(), GraphicalSymbolResponse.reference(r.graphicalSymbolRef()));
     }
 
     public static FacilityPage facilities(Page<Summary> page) {

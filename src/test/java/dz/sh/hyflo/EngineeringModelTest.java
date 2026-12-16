@@ -16,6 +16,8 @@ import dz.sh.hyflo.modules.engineering.topology.domain.model.TopologyConnection;
 import dz.sh.hyflo.modules.engineering.topology.domain.model.PipelineSupplier;
 import dz.sh.hyflo.modules.engineering.topology.domain.model.PipelineSystemFacility;
 import dz.sh.hyflo.modules.engineering.topology.domain.model.TopologyRevision;
+import dz.sh.hyflo.modules.engineering.assets.domain.model.GraphicalSymbol;
+import dz.sh.hyflo.modules.engineering.assets.application.service.SvgSymbolValidator;
 import dz.sh.hyflo.modules.engineering.assets.domain.model.FacilityType;
 import dz.sh.hyflo.modules.engineering.assets.domain.model.EquipmentType;
 import dz.sh.hyflo.modules.engineering.assets.domain.model.AssetStatus;
@@ -50,6 +52,48 @@ class EngineeringModelTest {
 
     @Test
     void enforcesRegisteredEngineeringInvariants() {
+        String root = "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'>";
+        String svg = SvgSymbolValidator.canonicalize(root + "<path d='M0 0L64 64' stroke='#000'/></svg>");
+        assertThat(svg).isEqualTo("<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 64 64\"><path d=\"M 0 0 L 64 64\" stroke=\"currentColor\"/></svg>");
+        assertThat(SvgSymbolValidator.canonicalize(svg)).isEqualTo(svg);
+        for (String shape : java.util.List.of("<g><circle r='1e1'/></g>", "<rect width='8' height='4'/>",
+                "<ellipse rx='2' ry='4'/>", "<line x1='0' y1='0' x2='64' y2='64'/>",
+                "<polyline points='0,0 2,3'/>", "<polygon points='0,0 2,3 4,5'/>",
+                "<path d='M0 0 2 3 h1 v2 C1 2 3 4 5 6 s1 2 3 4 Q1 2 3 4 t1 2 A2 3 0 0 1 5 6 z'/>")) {
+            String canonical = SvgSymbolValidator.canonicalize(root + shape + "</svg>");
+            assertThat(SvgSymbolValidator.canonicalize(canonical)).isEqualTo(canonical);
+        }
+        for (String invalid : java.util.List.of("<script/>", "<foreignObject/>", "<use href='https://example.invalid/x'/>",
+                "<path d='M0 0' onload='x'/>", "<circle r='-1'/>", "<circle r='4097'/>",
+                "<circle r='NaN'/>", "<circle r='1' style='fill:red'/>", "<circle r='1' fill='url(x)'/>",
+                "<path d='L0 0'/>", "<path d='M0'/>", "<path d='M0 0 A2 2 0 2 0 1 1'/>",
+                "<polyline points='0,0 1'/>", "<polyline points='0-1 2,3'/>", "<rect width='1'/>",
+                "<!-- hidden -->", "<?instruction data?>", "<![CDATA[text]]>", "text",
+                "<g>".repeat(8) + "</g>".repeat(8), "<circle r='1'/>".repeat(128),
+                "<path d='M0 0 " + "L1 1 ".repeat(700) + "'/>")) {
+            assertThatIllegalArgumentException().isThrownBy(() -> SvgSymbolValidator.canonicalize(root + invalid + "</svg>"));
+        }
+        assertThatIllegalArgumentException().isThrownBy(() -> SvgSymbolValidator.canonicalize(
+                "<!DOCTYPE svg [<!ENTITY x SYSTEM 'file:///not-accessed'>]>" + root + "&x;</svg>"));
+        assertThatIllegalArgumentException().isThrownBy(() -> SvgSymbolValidator.canonicalize(root + " ".repeat(16384) + "</svg>"));
+        assertThatIllegalArgumentException().isThrownBy(() -> SvgSymbolValidator.canonicalize(root.replace("64 64", "32 32") + "</svg>"));
+        String maxElements = SvgSymbolValidator.canonicalize(root + "<circle r='1'/>".repeat(127) + "</svg>");
+        assertThat(SvgSymbolValidator.canonicalize(maxElements)).isEqualTo(maxElements);
+        var symbol = new GraphicalSymbol(" synthetic-symbol ", null, "Symbole", null, svg);
+        assertThat(symbol.getCode()).isEqualTo("SYNTHETIC-SYMBOL");
+        assertThat(symbol.getVersion()).isZero();
+        var symbolType = new FacilityType("SYMBOL_TYPE", null, null, "Symbol type", true);
+        assertThat(symbolType.getGraphicalSymbol()).isNull();
+        symbolType.assignGraphicalSymbol(symbol);
+        assertThat(symbolType.getGraphicalSymbol()).isSameAs(symbol);
+        symbolType.assignGraphicalSymbol(null);
+        symbol.retire();
+        assertThatIllegalArgumentException().isThrownBy(() -> symbolType.assignGraphicalSymbol(symbol));
+        symbolType.retire();
+        assertThatIllegalArgumentException().isThrownBy(() -> symbolType.assignGraphicalSymbol(null));
+        assertThatIllegalArgumentException().isThrownBy(() -> new GraphicalSymbol("invalid code", null, null, "Name", svg));
+        assertThatIllegalArgumentException().isThrownBy(() -> new GraphicalSymbol("VALID", null, null, null, svg));
+
         var product = new Product("SYNTHETIC_PRODUCT", null, null, "Synthetic Product", d("800"), d("0.01"), d("60"), d("0.01"), true, true, d("288.15"), d("1.01325"));
         var alloy = new Alloy("SYNTHETIC_ALLOY", null, null, "Synthetic Alloy", null, null, null, true);
         var pipelineSystemType = new PipelineSystemType("SYNTHETIC_PIPELINESYSTEMTYPE", null, null, "Synthetic PipelineSystemType", true);

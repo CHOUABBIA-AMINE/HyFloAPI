@@ -7,7 +7,7 @@
  *
  * @Name        : FacilityManagementResponses
  * @CreatedOn   : 12-12-2026
- * @UpdatedOn   : 12-12-2026
+ * @UpdatedOn   : 12-16-2026
  *
  * @Type        : Class
  * @Layer       : Response
@@ -27,7 +27,10 @@ public final class FacilityManagementResponses {
 
     public record CommandResult(String facilityId, String version, String associationId) {}
     public record LookupEntry(String id, String code, String label, Boolean active, String countryId, String categoryId,
-            String categoryCode, String categoryLabel, Boolean station, String markerKind) {}
+            String categoryCode, String categoryLabel, Boolean station, String markerKind,
+            @io.swagger.v3.oas.annotations.media.Schema(nullable = true, requiredMode = io.swagger.v3.oas.annotations.media.Schema.RequiredMode.REQUIRED)
+            @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.ALWAYS)
+            GraphicalSymbolResponse.SymbolRef graphicalSymbolRef) {}
     public record LocationDetail(String locationId, String nameAr, String nameFr, String nameEn, Double latitudeDeg,
             Double longitudeDeg, Double elevationM, String localityId) {}
     public record FacilitySummary(String facilityId, String code, String name, String version, LookupEntry facilityType,

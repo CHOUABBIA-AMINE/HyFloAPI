@@ -7,7 +7,7 @@
  *
  * @Name        : FacilityClassificationService
  * @CreatedOn   : 12-10-2026
- * @UpdatedOn   : 12-15-2026
+ * @UpdatedOn   : 12-16-2026
  *
  * @Type        : Class
  * @Layer       : Application Service
@@ -114,14 +114,14 @@ public class FacilityClassificationService {
             var category = type.getFacilityCategory();
             String label = label(language, type.getNameEn(), type.getNameFr(), type.getNameAr(), type.getCode());
             if (category == null || !category.isActive() || !type.isActive()) {
-                result.put(type.getCode(), Classification.unclassified(label));
+                result.put(type.getCode(), Classification.unclassified(label, activeSymbolRef(type)));
                 continue;
             }
             String categoryLabel = label(language, category.getNameEn(), category.getNameFr(), category.getNameAr(), category.getCode());
             boolean station = type.isStation() && "TRANSPORT".equals(category.getCode());
             String marker = type.getMarkerKind();
             if (marker == null || !Set.of("compressor", "pump", "station", "terminal", "other").contains(marker)) marker = "other";
-            result.put(type.getCode(), new Classification(label, new CategoryLabel(category.getCode(), categoryLabel), station, marker));
+            result.put(type.getCode(), new Classification(label, new CategoryLabel(category.getCode(), categoryLabel), station, marker, activeSymbolRef(type)));
         }
         return result;
     }
@@ -169,21 +169,47 @@ public class FacilityClassificationService {
                 category.getNameFr(), category.getNameEn(), category.isActive());
     }
 
-    private static TypeRow typeRow(FacilityType type) {
+    static TypeRow typeRow(FacilityType type) {
         var category = type.getFacilityCategory();
         return new TypeRow(type.getId().toString(), type.getCode(), type.getNameAr(), type.getNameFr(), type.getNameEn(),
                 type.isActive(), category == null ? null : category.getId().toString(),
-                type.isStation(), type.isTerminal(), type.getMarkerKind(), Long.toString(type.getVersion()));
+                type.isStation(), type.isTerminal(), type.getMarkerKind(), Long.toString(type.getVersion()), recordedSymbolRef(type));
     }
 
     public record Page<T>(List<T> items, String nextAfterId) {}
     public record CategoryRow(String categoryId, String code, String nameAr, String nameFr, String nameEn, boolean active) {}
     public record TypeRow(String typeId, String code, String nameAr, String nameFr, String nameEn, boolean active,
-            String categoryId, boolean station, boolean terminal, String markerKind, String version) {}
+            String categoryId, boolean station, boolean terminal, String markerKind, String version, SymbolRef graphicalSymbolRef) {}
     public record CategoryLabel(String code, String label) {}
-    public record Classification(String typeLabel, CategoryLabel category, boolean station, String markerKind) {
+    public record SymbolRef(String symbolId, String version) {}
+
+    static SymbolRef activeSymbolRef(FacilityType type) {
+        var symbol = type.getGraphicalSymbol();
+        return type.isActive() && symbol != null && symbol.isActive() ? recordedSymbolRef(type) : null;
+    }
+
+    private static SymbolRef recordedSymbolRef(FacilityType type) {
+        var symbol = type.getGraphicalSymbol();
+        return symbol == null ? null : new SymbolRef(symbol.getId().toString(), Long.toString(symbol.getVersion()));
+    }
+
+    Map<String, SymbolRef> symbolRefs(Set<String> codes) {
+        if (codes.size() > PAGE_SIZE) throw new IllegalArgumentException("Too many facility types");
+        if (codes.isEmpty()) return Map.of();
+        var refs = new HashMap<String, SymbolRef>();
+        for (var ref : types.findActiveSymbolReferences(codes)) {
+            refs.put(ref.getTypeCode(), new SymbolRef(ref.getSymbolId().toString(), Long.toString(ref.getSymbolVersion())));
+        }
+        return refs;
+    }
+
+    public record Classification(String typeLabel, CategoryLabel category, boolean station, String markerKind,
+            SymbolRef graphicalSymbolRef) {
         public static Classification unclassified(String label) {
-            return new Classification(label, null, false, "other");
+            return unclassified(label, null);
+        }
+        static Classification unclassified(String label, SymbolRef ref) {
+            return new Classification(label, null, false, "other", ref);
         }
     }
 }

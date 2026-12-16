@@ -7,7 +7,7 @@
  *
  * @Name        : IdentitySecurityConfiguration
  * @CreatedOn   : 11-25-2026
- * @UpdatedOn   : 12-15-2026
+ * @UpdatedOn   : 12-16-2026
  *
  * @Type        : Class
  * @Layer       : Configuration
@@ -78,12 +78,18 @@ public class IdentitySecurityConfiguration {
                                 "/v1/auth/sessions/{sessionId}/revoke", "/v1/me/profile/email").authenticated()
                         .requestMatchers(HttpMethod.GET, "/v1/platform/facility-classification/categories",
                                 "/v1/platform/facility-classification/types", "/v1/platform/map-places",
-                                "/v1/network/map/places").authenticated()
+                                "/v1/network/map/places", "/v1/graphical-symbols",
+                                "/v1/platform/facility-classification/symbols").authenticated()
                         .requestMatchers(HttpMethod.POST, "/v1/platform/facility-classification/categories",
                                 "/v1/platform/map-places", "/v1/platform/map-places/{pointId}/publish",
-                                "/v1/platform/map-places/{pointId}/withdraw").authenticated()
+                                "/v1/platform/map-places/{pointId}/withdraw",
+                                "/v1/platform/facility-classification/symbols",
+                                "/v1/platform/facility-classification/symbols/{symbolId}/retire",
+                                "/v1/platform/facility-classification/types").authenticated()
                         .requestMatchers(HttpMethod.PUT, "/v1/platform/facility-classification/types/{typeId}/assignment",
-                                "/v1/platform/map-places/{pointId}").authenticated()
+                                "/v1/platform/map-places/{pointId}",
+                                "/v1/platform/facility-classification/symbols/{symbolId}",
+                                "/v1/platform/facility-classification/types/{typeId}/symbol").authenticated()
                         .requestMatchers(HttpMethod.GET, "/v1/organization/units", "/v1/organization/units/{unitId}",
                                 "/v1/organization/employees", "/v1/organization/employees/{employeeId}",
                                 "/v1/organization/employees/{employeeId}/personal-details",

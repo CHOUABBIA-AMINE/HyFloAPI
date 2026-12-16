@@ -139,7 +139,8 @@ class IdentityBootstrapIT {
                     "platform-security-history.read", "platform-user.suspend", "platform-user.reactivate",
                     "platform-user.disable", "platform-credential.reset", "platform-login-session.revoke",
                     "platform-facility-classification.read", "platform-facility-classification.configure",
-                    "platform-map-place.read", "platform-map-place.configure")).toList();
+                    "platform-map-place.read", "platform-map-place.configure",
+                    "platform-graphical-symbol.read", "platform-graphical-symbol.configure", "platform-facility-type.create")).toList();
 
     @SuppressWarnings("resource")
     @Container
@@ -699,14 +700,16 @@ class IdentityBootstrapIT {
         assertSafe(initial, 200);
         String manifestId = JsonPath.read(initial.body(), "$.manifestId");
         String digest = JsonPath.read(initial.body(), "$.manifestDigest");
-        assertThat(manifestId).isEqualTo("hyflo-identity-capabilities-v19");
-        assertThat(EXPECTED_SUPPORTED_PERMISSIONS).hasSize(67);
+        assertThat(manifestId).isEqualTo("hyflo-identity-capabilities-v20");
+        assertThat(EXPECTED_SUPPORTED_PERMISSIONS).hasSize(70);
         assertThat(jdbc.queryForList("""
                 SELECT p.F_01 FROM T_10_01_09 p LEFT JOIN T_10_01_14 link ON link.F_02 = p.F_00
-                WHERE (p.F_01 LIKE 'platform-facility-classification.%' OR p.F_01 LIKE 'platform-map-place.%')
+                WHERE (p.F_01 LIKE 'platform-facility-classification.%' OR p.F_01 LIKE 'platform-map-place.%'
+                    OR p.F_01 LIKE 'platform-graphical-symbol.%' OR p.F_01='platform-facility-type.create')
                   AND link.F_00 IS NULL
                 """, String.class)).containsExactlyInAnyOrder("platform-facility-classification.read",
-                "platform-facility-classification.configure", "platform-map-place.read", "platform-map-place.configure");
+                "platform-facility-classification.configure", "platform-map-place.read", "platform-map-place.configure",
+                "platform-graphical-symbol.read", "platform-graphical-symbol.configure", "platform-facility-type.create");
         assertThat(digest).matches("[0-9a-f]{64}");
         assertInserted(initial, List.of(), List.of(), List.of());
         var repeat = send(port, endpoint, requestBody, access);
