@@ -22,6 +22,7 @@ package dz.sh.hyflo.modules.engineering.topology.infrastructure.persistence.repo
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Set;
 
 import dz.sh.hyflo.modules.engineering.topology.domain.model.PipelineSegment;
 import org.springframework.data.domain.Pageable;
@@ -46,6 +47,25 @@ public interface PipelineSegmentRepository extends Repository<PipelineSegment, L
     interface FocusEndpoints {
         Long getDepartureId();
         Long getArrivalId();
+    }
+
+    @Query("""
+            select distinct sys.id as systemId, s.departureFacilityId as departureId, s.arrivalFacilityId as arrivalId
+            from PipelineSegment s join s.pipeline p join p.pipelineSystem sys
+            where sys.id in :systemIds and sys.ownerOrganizationUnitId in :owners
+              and (sys.retirementDate is null or sys.retirementDate > :date)
+              and p.ownerOrganizationUnitId in :owners
+              and (p.retirementDate is null or p.retirementDate > :date)
+              and (p.decommissioningDate is null or p.decommissioningDate > :date)
+              and (s.retirementDate is null or s.retirementDate > :date)
+              and (s.decommissioningDate is null or s.decommissioningDate > :date)
+              and (s.departureFacilityId is not null or s.arrivalFacilityId is not null)
+            """)
+    List<SystemSegmentEndpoints> findCurrentSystemEndpoints(@Param("systemIds") List<Long> systemIds,
+            @Param("owners") Set<Long> owners, @Param("date") LocalDate date);
+
+    interface SystemSegmentEndpoints extends FocusEndpoints {
+        Long getSystemId();
     }
 
     String ROUTE_FILTER = """

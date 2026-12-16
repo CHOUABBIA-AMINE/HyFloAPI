@@ -676,6 +676,10 @@ public class NetworkReadService {
                 addMembership(membership, pipeline.getDepartureId(), pipeline.getSystemId());
                 addMembership(membership, pipeline.getArrivalId(), pipeline.getSystemId());
             }
+            for (var endpoint : segments.findCurrentSystemEndpoints(ids, read.owners(), read.date())) {
+                addMembership(membership, endpoint.getDepartureId(), endpoint.getSystemId());
+                addMembership(membership, endpoint.getArrivalId(), endpoint.getSystemId());
+            }
             for (var connection : connections.findSystemFacilityEndpoints(ids, read.owners(), read.date())) {
                 addMembership(membership, connection.getFromFacilityId(), connection.getSystemId());
                 addMembership(membership, connection.getToFacilityId(), connection.getSystemId());
@@ -767,6 +771,10 @@ public class NetworkReadService {
         for (var pipeline : pipelines.findCurrentInventory(read.systemId(), read.owners(), read.date())) {
             addId(ids, pipeline.getDepartureId());
             addId(ids, pipeline.getArrivalId());
+        }
+        for (var endpoint : segments.findCurrentSystemEndpoints(List.of(read.systemId()), read.owners(), read.date())) {
+            addId(ids, endpoint.getDepartureId());
+            addId(ids, endpoint.getArrivalId());
         }
         for (var endpoints : connections.findFacilityEndpoints(read.systemId(), read.owners(), read.date())) {
             addId(ids, endpoints.getFromFacilityId());

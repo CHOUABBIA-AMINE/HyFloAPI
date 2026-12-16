@@ -121,7 +121,7 @@ public class FacilityClassificationService {
             boolean station = type.isStation() && "TRANSPORT".equals(category.getCode());
             String marker = type.getMarkerKind();
             if (marker == null || !Set.of("compressor", "pump", "station", "terminal", "other").contains(marker)) marker = "other";
-            result.put(type.getCode(), new Classification(label, new CategoryLabel(category.getCode(), categoryLabel), station, marker, activeSymbolRef(type)));
+            result.put(type.getCode(), new Classification(label, new CategoryLabel(category.getCode(), categoryLabel), station, type.isTerminal(), marker, activeSymbolRef(type)));
         }
         return result;
     }
@@ -203,13 +203,13 @@ public class FacilityClassificationService {
         return refs;
     }
 
-    public record Classification(String typeLabel, CategoryLabel category, boolean station, String markerKind,
+    public record Classification(String typeLabel, CategoryLabel category, boolean station, boolean terminal, String markerKind,
             SymbolRef graphicalSymbolRef) {
         public static Classification unclassified(String label) {
             return unclassified(label, null);
         }
         static Classification unclassified(String label, SymbolRef ref) {
-            return new Classification(label, null, false, "other", ref);
+            return new Classification(label, null, false, false, "other", ref);
         }
     }
 }

@@ -114,7 +114,8 @@ public final class NetworkReadResponse {
             String label, AssetLocation location, String facilityTypeCode, List<String> productCodes,
             @Schema(requiredMode = REQUIRED) String facilityTypeLabel,
             @Schema(requiredMode = REQUIRED, nullable = true) FacilityCategoryLabel facilityCategory,
-            @Schema(requiredMode = REQUIRED) boolean station, @Schema(requiredMode = REQUIRED) String markerKind,
+            @Schema(requiredMode = REQUIRED) boolean station, @Schema(requiredMode = REQUIRED) boolean terminal,
+            @Schema(requiredMode = REQUIRED) String markerKind,
             @JsonInclude(JsonInclude.Include.ALWAYS) @Schema(requiredMode = REQUIRED, nullable = true) GraphicalSymbolReference graphicalSymbolRef) {}
     public record SharedMapFacilityPage(@ArraySchema(maxItems = 50, arraySchema = @Schema(requiredMode = REQUIRED))
             List<SharedMapFacility> items, @Schema(nullable = true) String nextAfterId) {}
@@ -157,7 +158,7 @@ public final class NetworkReadResponse {
                     location == null ? null : new AssetLocation(location.latitudeDeg(), location.longitudeDeg()),
                     item.facility().facilityTypeCode(), item.productCodes(), classification.typeLabel(),
                     category == null ? null : new FacilityCategoryLabel(category.code(), category.label()),
-                    classification.station(), classification.markerKind(), symbol(item.facility().graphicalSymbolRef()));
+                    classification.station(), classification.terminal(), classification.markerKind(), symbol(item.facility().graphicalSymbolRef()));
         }).toList(), result.nextAfterId() == null ? null : Long.toString(result.nextAfterId()));
     }
 
