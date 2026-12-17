@@ -42,6 +42,23 @@ public interface LocationRepository extends Repository<Location, Long> {
         Double getLongitudeDeg();
     }
 
+    // Resolve only recorded locality links in the eligible Reference hierarchy.
+    @Query("""
+            select l.id as id, town.nameEn as nameEn, town.nameFr as nameFr, town.nameAr as nameAr
+            from Location l join l.locality town
+            join town.district d join d.state s join s.country c
+            where l.id in :ids and town.active = true and d.active = true
+              and s.active = true and c.active = true
+            """)
+    List<LocalityLabelRow> findLocalityLabels(@Param("ids") Set<Long> ids);
+
+    interface LocalityLabelRow {
+        Long getId();
+        String getNameEn();
+        String getNameFr();
+        String getNameAr();
+    }
+
     Location save(Location location);
     java.util.Optional<Location> findById(long id);
 

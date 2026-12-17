@@ -1771,8 +1771,25 @@ class IdentityAuthorizationIT {
         var roughnessSchema = JsonPath.<Map<String, Object>>read(document, root + "WorkspaceSegmentDetail.properties.roughnessMm");
         assertThat(hasSchemaType(roughnessSchema, "string")).isTrue();
         assertThat(JsonPath.<List<String>>read(document, root + "SegmentFacilityReference.required"))
-                .containsExactlyInAnyOrder("assetId", "code", "label", "graphicalSymbolRef");
+                .containsExactlyInAnyOrder("assetId", "code", "label", "graphicalSymbolRef", "localityLabel");
         assertNullableSchema(JsonPath.read(document, root + "SegmentFacilityReference.properties.graphicalSymbolRef"));
+        var localitySchema = JsonPath.<Map<String, Object>>read(document, root + "SegmentFacilityReference.properties.localityLabel");
+        assertNullableSchema(localitySchema);
+        assertThat(hasSchemaType(localitySchema, "string")).isTrue();
+        for (String endpoint : List.of("departureFacility", "arrivalFacility")) {
+            var endpointSchema = JsonPath.<Map<String, Object>>read(document, root + "WorkspaceSegmentDetail.properties." + endpoint);
+            assertThat(schemaReferences(endpointSchema)).containsExactly("#/components/schemas/SegmentFacilityReference");
+        }
+        var informationSchema = JsonPath.<Map<String, Object>>read(document, root + "WorkspaceRouteGeometry.properties.information");
+        assertThat(schemaReferences(informationSchema)).containsExactly("#/components/schemas/PipelineInformation");
+        assertThat(JsonPath.<List<String>>read(document, root + "PipelineInformation.required"))
+                .contains("decommissioningDate", "retirementDate");
+        for (String date : List.of("decommissioningDate", "retirementDate")) {
+            var dateSchema = JsonPath.<Map<String, Object>>read(document, root + "PipelineInformation.properties." + date);
+            assertNullableSchema(dateSchema);
+            assertThat(hasSchemaType(dateSchema, "string")).isTrue();
+            assertThat(dateSchema.get("format")).isEqualTo("date");
+        }
         assertThat(JsonPath.<List<String>>read(document, root + "SchematicConnection.required")).contains("segmentId");
         var attribution = JsonPath.<Map<String, Object>>read(document, root + "SchematicConnection.properties.segmentId");
         assertThat(hasSchemaType(attribution, "string")).isTrue();
@@ -1798,6 +1815,19 @@ class IdentityAuthorizationIT {
         if (components.containsKey("Connection")) {
             assertThat(JsonPath.<Map<String, Object>>read(document, root + "Connection.properties")).doesNotContainKey("segmentId");
         }
+    }
+
+    private static java.util.Set<String> schemaReferences(Map<?, ?> schema) {
+        var references = new java.util.HashSet<String>();
+        if (schema.get("$ref") instanceof String ref) references.add(ref);
+        for (String union : List.of("allOf", "anyOf", "oneOf")) {
+            if (schema.get(union) instanceof List<?> alternatives) {
+                for (Object alternative : alternatives) {
+                    if (alternative instanceof Map<?, ?> member) references.addAll(schemaReferences(member));
+                }
+            }
+        }
+        return references;
     }
 
     private static void assertNullableSchema(Map<String, Object> schema) {
@@ -2708,22 +2738,28 @@ class IdentityAuthorizationIT {
                 "segmentId", "lengthKm", "startChainageKm", "endChainageKm", "outsideDiameterMm", "wallThicknessMm",
                 "roughnessMm", "operationalStatus", "terrainType", "installationDate", "commissioningDate",
                 "departureFacility", "arrivalFacility"));
+        var stationReference = new HashMap<String, Object>(Map.of("assetId", "facility:" + network.station(),
+                "code", "R06_STATION", "label", "R06_STATION", "graphicalSymbolRef", graphicalRef));
+        stationReference.put("localityLabel", null);
+        var siblingReference = new HashMap<String, Object>(Map.of("assetId", "facility:" + network.siblingFacility(),
+                "code", "R06_SIBLING_STATION", "label", "R06_SIBLING_STATION", "graphicalSymbolRef", graphicalRef));
+        siblingReference.put("localityLabel", null);
+        assertThat(JsonPath.<Map<String, Object>>read(geometry.body(), "$.information"))
+                .containsEntry("decommissioningDate", null).containsEntry("retirementDate", null);
         assertThat(details.getFirst()).containsEntry("lengthKm", "2.123456")
                 .containsEntry("startChainageKm", "0.000000").containsEntry("endChainageKm", "2.000000")
                 .containsEntry("outsideDiameterMm", "1234567890123.123456").containsEntry("wallThicknessMm", "10.123456")
                 .containsEntry("roughnessMm", "0.000000").containsEntry("terrainType", "SYNTHETIC_TERRAIN")
                 .containsEntry("installationDate", "2020-01-02").containsEntry("commissioningDate", "2021-02-03")
                 .containsEntry("operationalStatus", Map.of("code", "A1_SEGMENT_STATUS", "label", "En service"))
-                .containsEntry("departureFacility", Map.of("assetId", "facility:" + network.station(),
-                        "code", "R06_STATION", "label", "R06_STATION", "graphicalSymbolRef", graphicalRef)).containsEntry("arrivalFacility", null);
+                .containsEntry("departureFacility", stationReference).containsEntry("arrivalFacility", null);
         assertThat(details.get(1)).containsEntry("roughnessMm", null).containsEntry("terrainType", null)
                 .containsEntry("installationDate", null).containsEntry("commissioningDate", null)
                 .containsEntry("departureFacility", null).containsEntry("arrivalFacility", null)
                 .containsEntry("startChainageKm", "1.500000").containsEntry("endChainageKm", "4.000000")
                 .containsEntry("operationalStatus", Map.of("code", "R06_OPERATIONAL", "label", "Operational"));
         assertThat(details.get(2)).containsEntry("startChainageKm", "5.000000")
-                .containsEntry("departureFacility", Map.of("assetId", "facility:" + network.siblingFacility(),
-                        "code", "R06_SIBLING_STATION", "label", "R06_SIBLING_STATION", "graphicalSymbolRef", graphicalRef))
+                .containsEntry("departureFacility", siblingReference)
                 .containsEntry("arrivalFacility", null);
         assertDecimal(geometry.body(), "$.segments[1].startChainageKm", "1.5");
         assertThat(JsonPath.<List<Object>>read(geometry.body(), "$.segments[1].points")).isEmpty();
@@ -2840,6 +2876,161 @@ class IdentityAuthorizationIT {
         assertThat(JsonPath.<List<String>>read(openApi.body(), schema + ".required"))
                 .containsExactlyInAnyOrder("subjectTypeCode", "subjectId", "items", "nextAfterId");
         assertThat(JsonPath.<String>read(openApi.body(), schema + ".properties.subjectId.type")).isEqualTo("string");
+        verifyW4BLocalities(companies, network, routes, restrictedAccess, mapAccess);
+    }
+
+    private record W4BLocalityFixture(long pipelineId, List<Long> facilities, List<Long> segmentIds) {}
+
+    private void verifyW4BLocalities(Companies companies, NetworkFixture network, RouteFixture routes,
+            String restricted, String mapOnly) throws Exception {
+        // Isolate the additional rows after all existing composition, graph and alarm assertions.
+        LocalDate installed = LocalDate.of(2020, 1, 2);
+        LocalDate commissioned = LocalDate.of(2021, 2, 3);
+        LocalDate decommissioned = LocalDate.now(ZoneOffset.UTC).plusYears(2);
+        LocalDate retired = decommissioned.plusYears(1);
+        var fixture = new TransactionTemplate(transactions).execute(tx -> {
+            var reference = entityManager.find(Pipeline.class, routes.pipelineIds().getFirst());
+            var pipeline = routePipeline("W4B_LOCALITY_PIPE", reference.getPipelineSystem(), companies.first(),
+                    reference, null, null, BigDecimal.valueOf(100));
+            pipeline.recordLifecycle(installed, commissioned, decommissioned, retired);
+            pipeline.reviseTechnical("DN500", null, null, null, BigDecimal.valueOf(100),
+                    new BigDecimal("72.125"), BigDecimal.ZERO, new BigDecimal("65.25"), null,
+                    new BigDecimal("1234.5"), new BigDecimal("1000.25"));
+
+            var country = new Country("QWA", null, null, "W4B country");
+            var inactiveCountry = new Country("QWB", null, null, "W4B inactive country");
+            var state = new State("W4B_STATE", null, null, "W4B state", country);
+            var inactiveState = new State("W4B_INACTIVE_STATE", null, null, "W4B inactive state", country);
+            var countryState = new State("W4B_COUNTRY_STATE", null, null, "W4B country state", inactiveCountry);
+            var district = new District("W4B_DISTRICT", null, null, "W4B district", state);
+            var inactiveDistrict = new District("W4B_INACTIVE_DISTRICT", null, null, "W4B inactive district", state);
+            var stateDistrict = new District("W4B_STATE_DISTRICT", null, null, "W4B state district", inactiveState);
+            var countryDistrict = new District("W4B_COUNTRY_DISTRICT", null, null, "W4B country district", countryState);
+            for (Object row : List.of(country, inactiveCountry, state, inactiveState, countryState,
+                    district, inactiveDistrict, stateDistrict, countryDistrict)) entityManager.persist(row);
+            var shared = new Locality("W4B_TOWN_0", "مدينة صفر", "Ville zéro", "Town zero", district);
+            entityManager.persist(shared);
+            var station = entityManager.find(Facility.class, network.station());
+            var type = station.getFacilityType();
+            var status = station.getAssetStatus();
+            var ids = new ArrayList<Long>();
+            Long sharedLocation = null;
+            // 51 distinct eligible locations; the first two share one locality, not a location.
+            for (int i = 0; i < 51; i++) {
+                Locality town = shared;
+                if (i >= 2) {
+                    town = new Locality("W4B_TOWN_" + i, i >= 4 ? "مدينة " + i : null,
+                            i == 2 ? null : "Ville " + i, i == 3 ? null : "Town " + i, district);
+                    entityManager.persist(town);
+                }
+                var point = new Location(null, null, "W4B point " + i, 35.0, 4.0, null, town);
+                entityManager.persist(point);
+                if (i == 0) sharedLocation = point.getId();
+                ids.add(networkFacility("W4B_FAC_" + i, type, status, companies.first(), point.getId()).getId());
+            }
+            // Different facilities may share one recorded location ID.
+            ids.add(networkFacility("W4B_SHARED_LOCATION", type, status, companies.first(), sharedLocation).getId());
+            var unlinked = new Location(null, null, "W4B unlinked point", 35.0, 4.0, null, null);
+            entityManager.persist(unlinked);
+            ids.add(networkFacility("W4B_NO_LOCALITY", type, status, companies.first(), unlinked.getId()).getId());
+            ids.add(networkFacility("W4B_NO_LOCATION", type, status, companies.first(), null).getId());
+            ids.add(networkFacility("W4B_MISSING_LOCATION", type, status, companies.first(), Long.MAX_VALUE).getId());
+            var inactiveTown = new Locality("W4B_INACTIVE_TOWN", null, null, "W4B hidden town", district);
+            var districtTown = new Locality("W4B_DISTRICT_TOWN", null, null, "W4B hidden district", inactiveDistrict);
+            var stateTown = new Locality("W4B_STATE_TOWN", null, null, "W4B hidden state", stateDistrict);
+            var countryTown = new Locality("W4B_COUNTRY_TOWN", null, null, "W4B hidden country", countryDistrict);
+            for (var town : List.of(inactiveTown, districtTown, stateTown, countryTown)) {
+                entityManager.persist(town);
+                var point = new Location(null, null, "W4B inactive point", 35.0, 4.0, null, town);
+                entityManager.persist(point);
+                ids.add(networkFacility("W4B_INACTIVE_" + ids.size(), type, status, companies.first(), point.getId()).getId());
+            }
+            inactiveTown.retire();
+            inactiveDistrict.retire();
+            inactiveState.retire();
+            inactiveCountry.retire();
+
+            var secretTown = new Locality("W4B_SECRET_TOWN", null, null, "W4B secret locality", district);
+            entityManager.persist(secretTown);
+            var secretPoint = new Location(null, null, "W4B secret point", 35.0, 4.0, null, secretTown);
+            entityManager.persist(secretPoint);
+            entityManager.find(Facility.class, network.foreignFacility()).assignLocation(secretPoint.getId());
+            entityManager.find(Facility.class, network.retiredFacility()).assignLocation(secretPoint.getId());
+            var segmentIds = new ArrayList<Long>();
+            for (int i = 0; i < ids.size(); i++) {
+                var segment = routeSegment("W4B_SEG_" + i, pipeline, i, i + 1, null, null);
+                segment.changeEndpoints(ids.get(i), ids.getFirst());
+                segmentIds.add(segment.getId());
+            }
+            // Reuse an admitted endpoint as departure and put all withheld IDs in arrival.
+            for (long hidden : List.of(network.foreignFacility(), network.retiredFacility(), Long.MAX_VALUE)) {
+                int i = segmentIds.size();
+                var segment = routeSegment("W4B_HIDDEN_" + i, pipeline, i, i + 1, null, null);
+                segment.changeEndpoints(ids.getFirst(), hidden);
+                segmentIds.add(segment.getId());
+            }
+            return new W4BLocalityFixture(pipeline.getId(), List.copyOf(ids), List.copyOf(segmentIds));
+        });
+
+        String path = "/v1/workspace/network/pipelines/" + fixture.pipelineId() + "/geometry";
+        assertNetworkDenied(get(path, mapOnly));
+        assertProblem(get(path, null), 401, "AUTHENTICATION_REQUIRED");
+        for (String language : List.of("en", "fr", "ar")) {
+            var response = get(path + "?language=" + language, restricted);
+            assertWorkspaceRead(response);
+            assertThat(JsonPath.<Map<String, Object>>read(response.body(), "$.information"))
+                    .containsEntry("installationDate", installed.toString())
+                    .containsEntry("commissioningDate", commissioned.toString())
+                    .containsEntry("decommissioningDate", decommissioned.toString())
+                    .containsEntry("retirementDate", retired.toString())
+                    .containsEntry("operatingMinPressureBarAbsolute", null)
+                    .containsEntry("capacityUnitCode", "CUBIC_METRE_PER_HOUR");
+            assertDecimal(response.body(), "$.information.designMaxPressureBarAbsolute", "72.125");
+            assertDecimal(response.body(), "$.information.designMinPressureBarAbsolute", "0");
+            assertDecimal(response.body(), "$.information.operatingMaxPressureBarAbsolute", "65.25");
+            assertDecimal(response.body(), "$.information.designCapacity", "1234.5");
+            assertDecimal(response.body(), "$.information.operatingCapacity", "1000.25");
+            var expectedIds = fixture.segmentIds().stream().map(String::valueOf).toList();
+            assertThat(JsonPath.<List<String>>read(response.body(), "$.segments[*].segmentId")).containsExactlyElementsOf(expectedIds);
+            assertThat(JsonPath.<List<String>>read(response.body(), "$.segmentDetails[*].segmentId")).containsExactlyElementsOf(expectedIds);
+            var details = JsonPath.<List<Map<String, Object>>>read(response.body(), "$.segmentDetails");
+            assertThat(details).hasSize(expectedIds.size());
+            String firstLabel = w4bLocalityLabel(0, language);
+            for (int i = 0; i < details.size(); i++) {
+                var row = details.get(i);
+                assertThat(row).containsEntry("startChainageKm", i + ".000000")
+                        .containsEntry("endChainageKm", (i + 1) + ".000000");
+                if (i < fixture.facilities().size()) {
+                    assertW4BEndpoint(row.get("departureFacility"), fixture.facilities().get(i),
+                            w4bLocalityLabel(i, language));
+                    assertW4BEndpoint(row.get("arrivalFacility"), fixture.facilities().getFirst(), firstLabel);
+                } else {
+                    assertW4BEndpoint(row.get("departureFacility"), fixture.facilities().getFirst(), firstLabel);
+                    assertThat(row).containsEntry("arrivalFacility", null);
+                }
+            }
+            assertThat(response.body()).doesNotContain("W4B secret", "W4B hidden", "W4B point", "W4B unlinked point",
+                    "R06_FOREIGN_STATION", "R06_RETIRED_STATION", "9223372036854775807", "locationId", "localityId");
+        }
+    }
+
+    private static String w4bLocalityLabel(int index, String language) {
+        if (index == 0 || index == 1 || index == 51) {
+            return switch (language) { case "fr" -> "Ville zéro"; case "ar" -> "مدينة صفر"; default -> "Town zero"; };
+        }
+        if (index == 2) return "Town 2"; // Requested FR/AR missing: EN fallback.
+        if (index == 3) return "Ville 3"; // EN and AR missing: FR fallback.
+        if (index >= 52) return null;
+        return switch (language) { case "fr" -> "Ville " + index; case "ar" -> "مدينة " + index; default -> "Town " + index; };
+    }
+
+    private static void assertW4BEndpoint(Object endpoint, long id, String label) {
+        assertThat(endpoint).isInstanceOf(Map.class);
+        @SuppressWarnings("unchecked")
+        var fields = (Map<String, Object>) endpoint;
+        assertThat(fields).containsOnlyKeys("assetId", "code", "label", "graphicalSymbolRef", "localityLabel");
+        assertThat(fields.get("assetId")).isEqualTo("facility:" + id);
+        assertThat(fields.get("localityLabel")).isEqualTo(label);
     }
 
     @Test

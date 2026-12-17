@@ -176,7 +176,9 @@ public final class NetworkReadResponse {
 
     public record SegmentFacilityReference(@Schema(requiredMode = REQUIRED) String assetId,
             @Schema(requiredMode = REQUIRED) String code, @Schema(requiredMode = REQUIRED) String label,
-            @JsonInclude(JsonInclude.Include.ALWAYS) @Schema(requiredMode = REQUIRED, nullable = true) GraphicalSymbolReference graphicalSymbolRef) {}
+            @JsonInclude(JsonInclude.Include.ALWAYS) @Schema(requiredMode = REQUIRED, nullable = true) GraphicalSymbolReference graphicalSymbolRef,
+            @JsonInclude(JsonInclude.Include.ALWAYS) @Schema(requiredMode = REQUIRED, nullable = true,
+                    description = "Localized name of the endpoint's recorded eligible locality") String localityLabel) {}
 
     @JsonInclude(JsonInclude.Include.ALWAYS)
     @Schema(name = "WorkspaceSegmentDetail")
@@ -220,7 +222,9 @@ public final class NetworkReadResponse {
             @Schema(requiredMode = REQUIRED, nullable = true) BigDecimal operatingCapacity,
             @Schema(requiredMode = REQUIRED) String capacityUnitCode,
             @Schema(requiredMode = REQUIRED, nullable = true) LocalDate installationDate,
-            @Schema(requiredMode = REQUIRED, nullable = true) LocalDate commissioningDate) {}
+            @Schema(requiredMode = REQUIRED, nullable = true) LocalDate commissioningDate,
+            @JsonInclude(JsonInclude.Include.ALWAYS) @Schema(requiredMode = REQUIRED, nullable = true, type = "string", format = "date") LocalDate decommissioningDate,
+            @JsonInclude(JsonInclude.Include.ALWAYS) @Schema(requiredMode = REQUIRED, nullable = true, type = "string", format = "date") LocalDate retirementDate) {}
 
     public record FacilityInformation(
             @Schema(requiredMode = REQUIRED) String facilityTypeLabel,
@@ -278,7 +282,8 @@ public final class NetworkReadResponse {
                 info.nominalRoughness(), info.nominalConstructionMaterial(), info.designMaxPressureBarAbsolute(),
                 info.designMinPressureBarAbsolute(), info.operatingMaxPressureBarAbsolute(),
                 info.operatingMinPressureBarAbsolute(), info.designCapacity(), info.operatingCapacity(),
-                "CUBIC_METRE_PER_HOUR", info.installationDate(), info.commissioningDate());
+                "CUBIC_METRE_PER_HOUR", info.installationDate(), info.commissioningDate(),
+                info.decommissioningDate(), info.retirementDate());
         return new WorkspaceRouteGeometry(result.asOfDate(), companyPipeline(result.pipeline()), "CURRENT_RECORDS",
                 null, null, routeSegments(result.segments()), contexts(result.systemContexts()), body,
                 result.segmentDetails().stream().map(NetworkReadResponse::segmentDetail).toList());
@@ -293,8 +298,11 @@ public final class NetworkReadResponse {
                 detail.commissioningDate(), segmentFacility(detail.departureFacility()), segmentFacility(detail.arrivalFacility()));
     }
 
-    private static SegmentFacilityReference segmentFacility(FacilityItem facility) {
-        return facility == null ? null : new SegmentFacilityReference(assetId(facility.id()), facility.code(), facility.label(), symbol(facility.graphicalSymbolRef()));
+    private static SegmentFacilityReference segmentFacility(NetworkReadService.SegmentFacility endpoint) {
+        if (endpoint == null) return null;
+        var facility = endpoint.facility();
+        return new SegmentFacilityReference(assetId(facility.id()), facility.code(), facility.label(),
+                symbol(facility.graphicalSymbolRef()), endpoint.localityLabel());
     }
 
     public static WorkspaceAssetDetail workspaceAsset(NetworkReadService.WorkspaceAssetDetail result) {

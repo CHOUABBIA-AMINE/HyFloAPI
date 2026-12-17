@@ -463,7 +463,8 @@ public class NetworkReadService {
                 item.getLengthKm(), item.getNominalDiameter(), item.getNominalThickness(), item.getNominalRoughness(),
                 item.getNominalConstructionMaterial(), item.getDesignMaxPressureBarAbsolute(), item.getDesignMinPressureBarAbsolute(),
                 item.getOperatingMaxPressureBarAbsolute(), item.getOperatingMinPressureBarAbsolute(),
-                item.getDesignCapacity(), item.getOperatingCapacity(), item.getInstallationDate(), item.getCommissioningDate());
+                item.getDesignCapacity(), item.getOperatingCapacity(), item.getInstallationDate(), item.getCommissioningDate(),
+                item.getDecommissioningDate(), item.getRetirementDate());
         long system = item.getPipelineSystem().getId();
         var rows = segments.findCurrentWorkspaceSegments(read.id(), read.date(), PageRequest.of(0, ROUTE_SEGMENT_LIMIT + 1));
         var route = routeSegments(rows);
@@ -477,14 +478,27 @@ public class NetworkReadService {
             candidateIds.retainAll(facilityMembership(scope));
         }
         var visible = currentFacilityItems(candidateIds, scope);
+        var locationIds = visible.values().stream().map(FacilityItem::locationId)
+                .filter(id -> id != null && id > 0).distinct().sorted().toList();
+        var localityLabels = new HashMap<Long, String>();
+        for (int start = 0; start < locationIds.size(); start += LocationService.LOCATION_BATCH_LIMIT) {
+            var batch = locationIds.subList(start, Math.min(start + LocationService.LOCATION_BATCH_LIMIT, locationIds.size()));
+            localityLabels.putAll(locations.recordedLocalityLabels(Set.copyOf(batch), locale));
+        }
         var details = rows.stream().map(row -> new SegmentDetail(row.getId(), row.getLengthKm(),
                 row.getStartChainageKm(), row.getEndChainageKm(), row.getOutsideDiameterMm(), row.getWallThicknessMm(),
                 row.getRoughnessMm(), CatalogLabel.localized(row.getStatusCode(), row.getStatusNameEn(),
                         row.getStatusNameFr(), row.getStatusNameAr(), locale),
                 row.getTerrainType(), row.getInstallationDate(), row.getCommissioningDate(),
-                visible.get(row.getDepartureFacilityId()), visible.get(row.getArrivalFacilityId()))).toList();
+                segmentFacility(visible.get(row.getDepartureFacilityId()), localityLabels),
+                segmentFacility(visible.get(row.getArrivalFacilityId()), localityLabels))).toList();
         return new WorkspaceRouteGeometry(read.date(), new CompanyPipelineItem(item.getId(), item.getCode(), item.getName(), system),
                 route, workspaceContexts(read), information, details);
+    }
+
+    private static SegmentFacility segmentFacility(FacilityItem facility, Map<Long, String> localityLabels) {
+        return facility == null ? null : new SegmentFacility(facility,
+                facility.locationId() == null ? null : localityLabels.get(facility.locationId()));
     }
 
     public Schematic workspaceSchematic(CurrentIdentity principal, String pipelineId) {
@@ -587,11 +601,13 @@ public class NetworkReadService {
             BigDecimal lengthKm, String nominalDiameter, String nominalThickness, String nominalRoughness,
             String nominalConstructionMaterial, BigDecimal designMaxPressureBarAbsolute, BigDecimal designMinPressureBarAbsolute,
             BigDecimal operatingMaxPressureBarAbsolute, BigDecimal operatingMinPressureBarAbsolute,
-            BigDecimal designCapacity, BigDecimal operatingCapacity, LocalDate installationDate, LocalDate commissioningDate) {}
+            BigDecimal designCapacity, BigDecimal operatingCapacity, LocalDate installationDate, LocalDate commissioningDate,
+            LocalDate decommissioningDate, LocalDate retirementDate) {}
+    public record SegmentFacility(FacilityItem facility, String localityLabel) {}
     public record SegmentDetail(long segmentId, BigDecimal lengthKm, BigDecimal startChainageKm,
             BigDecimal endChainageKm, BigDecimal outsideDiameterMm, BigDecimal wallThicknessMm, BigDecimal roughnessMm,
             CatalogLabel operationalStatus, String terrainType, LocalDate installationDate, LocalDate commissioningDate,
-            FacilityItem departureFacility, FacilityItem arrivalFacility) {}
+            SegmentFacility departureFacility, SegmentFacility arrivalFacility) {}
     public record WorkspaceRouteGeometry(LocalDate asOfDate, CompanyPipelineItem pipeline,
             List<RouteSegment> segments, List<SystemContext> systemContexts, PipelineInformation information,
             List<SegmentDetail> segmentDetails) {}

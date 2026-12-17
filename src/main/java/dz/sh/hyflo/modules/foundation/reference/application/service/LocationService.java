@@ -33,7 +33,7 @@ import org.springframework.stereotype.Service;
 @Service
 public class LocationService {
 
-    private static final int COORDINATE_BATCH_LIMIT = 50;
+    public static final int LOCATION_BATCH_LIMIT = 50;
 
     private final LocationRepository locationRepository;
 
@@ -45,7 +45,7 @@ public class LocationService {
     }
 
     public Map<Long, LocationCoordinates> recordedCoordinates(Set<Long> ids) {
-        if (ids.size() > COORDINATE_BATCH_LIMIT || ids.stream().anyMatch(id -> id == null || id <= 0)) {
+        if (ids.size() > LOCATION_BATCH_LIMIT || ids.stream().anyMatch(id -> id == null || id <= 0)) {
             throw new IllegalArgumentException("Invalid location coordinate batch");
         }
         if (ids.isEmpty()) {
@@ -61,6 +61,32 @@ public class LocationService {
             }
         }
         return Map.copyOf(coordinates);
+    }
+
+    /** Internal read for recorded location IDs already admitted by the owning resource service. */
+    @Transactional(readOnly = true, propagation = Propagation.MANDATORY)
+    public Map<Long, String> recordedLocalityLabels(Set<Long> ids, String language) {
+        if (ids.size() > LOCATION_BATCH_LIMIT || ids.stream().anyMatch(id -> id == null || id <= 0)
+                || language == null || !Set.of("en", "fr", "ar").contains(language)) {
+            throw new IllegalArgumentException("Invalid locality label batch");
+        }
+        if (ids.isEmpty()) return Map.of();
+
+        var labels = new HashMap<Long, String>();
+        for (var row : locationRepository.findLocalityLabels(ids)) {
+            String requested = switch (language) {
+                case "fr" -> row.getNameFr();
+                case "ar" -> row.getNameAr();
+                default -> row.getNameEn();
+            };
+            for (String name : new String[] {requested, row.getNameEn(), row.getNameFr(), row.getNameAr()}) {
+                if (name != null && !name.isBlank()) {
+                    labels.put(row.getId(), name);
+                    break;
+                }
+            }
+        }
+        return Map.copyOf(labels);
     }
 
     private static boolean validDegrees(Double value, int limit) {
