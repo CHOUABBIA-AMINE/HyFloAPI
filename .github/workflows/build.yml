@@ -117,7 +117,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [A, B, C]
+        shard: [A, B, C, D, E, F, G]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -210,7 +210,7 @@ jobs:
           tar -C target -xzf "$(find candidate -name compiled-inputs.tar.gz -print -quit)"
           python3 .github/ci/verify.py reports "$GITHUB_SHA" integration-evidence | tee -a "$GITHUB_STEP_SUMMARY"
           mv target/jacoco.exec target/ci-coverage/unit.exec
-          for shard in A B C; do
+          for shard in A B C D E F G; do
             evidence="integration-evidence/integration-$GITHUB_SHA-$shard"
             test -s "$evidence/jacoco.exec"
             cp "$evidence/jacoco.exec" "target/ci-coverage/$shard.exec"

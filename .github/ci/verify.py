@@ -12,8 +12,7 @@ import xml.etree.ElementTree as ET
 
 
 SHARD_MANIFEST = Path(".github/ci/integration-shards.json")
-BOOTSTRAP = "IdentityBootstrapIT"
-SHARDS = ("A", "B", "C")
+SHARDS = ("A", "B", "C", "D", "E", "F", "G")
 SHA = re.compile(r"[0-9a-f]{40}")
 TEST_METHOD = re.compile(r"^[ \t]*@Test[ \t]*\n(?:[ \t]*@[^\n]+\n)*[ \t]*(?:public\s+)?void\s+(\w+)\s*\(", re.MULTILINE)
 LINK = re.compile(
@@ -138,7 +137,7 @@ def discover_integration_cases():
 def plan():
     manifest = json.loads(SHARD_MANIFEST.read_text(encoding="utf-8"))
     tests = discover_integration_cases()
-    require(set(manifest["shards"]) == set(SHARDS), "Expected three named integration shards")
+    require(set(manifest["shards"]) == set(SHARDS), "Expected seven named integration shards")
     actual = {name: sorted(methods) for name, (_, methods) in tests.items()}
     expected = {name: sorted(methods) for name, methods in manifest["cases"].items()}
     require(expected == actual, "Integration source inventory differs from the manifest; review selectors and cases")
@@ -148,17 +147,24 @@ def plan():
     cases = {}
     for key in SHARDS:
         shard = manifest["shards"][key]
+        require(set(shard) == {"classes", "methods"}, f"Shard {key}: invalid selector fields")
         classes = shard["classes"]
-        methods = shard["bootstrapMethods"]
-        require(methods and BOOTSTRAP not in classes, f"Shard {key}: use method selectors for {BOOTSTRAP}")
+        method_groups = shard["methods"]
+        require(isinstance(classes, list) and isinstance(method_groups, dict), f"Shard {key}: invalid selector shape")
         require(all(name in tests for name in classes), f"Shard {key}: unknown integration class")
-        require(set(methods) <= set(actual[BOOTSTRAP]), f"Shard {key}: unknown bootstrap method")
-        bootstrap_class = tests[BOOTSTRAP][0]
+        require(not set(classes) & set(method_groups), f"Shard {key}: class and method selectors overlap")
         identities = Counter((tests[name][0], method) for name in classes for method in actual[name])
-        identities.update((bootstrap_class, method) for method in methods)
+        parts = list(classes)
+        for name, methods in method_groups.items():
+            require(name in tests, f"Shard {key}: unknown method-selector class {name}")
+            require(isinstance(methods, list) and methods, f"Shard {key}: empty or invalid method group for {name}")
+            require(set(methods) <= set(actual[name]), f"Shard {key}: unknown method for {name}")
+            identities.update((tests[name][0], method) for method in methods)
+            parts.append(f"{name}#{'+'.join(methods)}")
+        require(identities, f"Shard {key}: empty integration shard")
         assigned.update(identities)
         cases[key] = identities
-        selectors[key] = ",".join([*classes, f"{BOOTSTRAP}#{'+'.join(methods)}"])
+        selectors[key] = ",".join(parts)
     all_cases = Counter((qualified, method) for qualified, methods in tests.values() for method in methods)
     require(assigned == all_cases,
             f"Invalid integration partition. Missing: {all_cases - assigned}. Excess: {assigned - all_cases}")

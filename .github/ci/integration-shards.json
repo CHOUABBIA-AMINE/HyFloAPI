@@ -2,53 +2,116 @@
   "shards": {
     "A": {
       "classes": [
-        "HyFloApiIT",
-        "EngineeringPersistenceIT",
-        "HistoricalSafetyRiskEvidenceIT"
+        "RoadmapSeedIT"
       ],
-      "bootstrapMethods": [
-        "safelyChangesAssignedPlatformRolesWithProspectiveContinuity",
-        "consultsAuthorizedSecurityHistoryWithoutDisclosingOtherScopes",
-        "consultsOwnProfileAndChangesOnlyContactEmailWithLiveEvidence",
-        "managesPlatformRolesInUserManagementWithContinuity",
-        "createsRuntimeRoleDefinitionsAndEnforcesIndependentLiveAuthority",
-        "protectedSuspensionSerializesWithPlatformGrantRevocation",
-        "initializesExactlyOnceWithCompanyScopeAndAtomicRollback"
-      ]
+      "methods": {
+        "IdentityAuthorizationIT": [
+          "evaluatesCompanyPermissionsAndRevocationsWithTheSameLiveJwt",
+          "listsOnlyLiveAuthorizedOperatingScopesWithoutCountDisclosure",
+          "discoversIndependentCompanyCapabilitiesAndEnforcesExactSystemGrants",
+          "countsAuthorizedCompanyOverviewInventoryFromDistinctOwnerRecords",
+          "countsAuthorizedOverviewInventoryFromOwnerRecords",
+          "readsAuthorizedCompanyNetworkWithDistinctSystemMembership",
+          "readsScopedNetworkGraphAndFacilityDetails"
+        ]
+      }
     },
     "B": {
       "classes": [
-        "IdentityAuthenticationIT",
-        "EvidenceAdmissionIT",
-        "OperationPersistenceIT",
-        "IntelligencePersistenceIT"
+        "SafetyPersistenceIT",
+        "IdentityAuthenticationIT"
       ],
-      "bootstrapMethods": [
-        "reconcilesOnlySupportedDefinitionsThroughAuthorizedHttp",
-        "protectedLifecycleRejectsInvalidContinuityCandidatesAndBoundedReset",
-        "initializesFreshCompanyThroughHttpAndCannotReopen",
-        "configuresRolePermissionsWithLiveAuthorityAndPreservesDelegation",
-        "managesRoleLifecycleWithLiveAuthorityAndAtomicEvidence",
-        "protectedSuspensionSerializesWithPlatformRoleRetirement"
-      ]
+      "methods": {
+        "IdentityAuthorizationIT": [
+          "readsRecordedCompanyMapWithoutGrantingDetailAccess",
+          "configuresFacilityClassificationAndReadsConnectedMapFacilities",
+          "publishesCuratedGeographicPointsThroughDedicatedLocations",
+          "checksLiveMapConfigurationAuthorityBeforeLookup",
+          "serializesMapConfigurationAndRollsBackWhenAuditFails",
+          "readsScopedConnectedFacilitySchematics",
+          "readsScopedPipelineGeometryAndElevation"
+        ]
+      }
     },
     "C": {
       "classes": [
-        "IdentityAuthorizationIT",
-        "CoordinationPersistenceIT",
-        "SafetyPersistenceIT",
-        "MySqlMetadataCaseIT",
-        "RoadmapSeedIT"
+        "HistoricalSafetyRiskEvidenceIT",
+        "MySqlMetadataCaseIT"
       ],
-      "bootstrapMethods": [
-        "protectedLifecycleRechecksSessionExpiryAfterBlockingTargetLock",
-        "assignsGroupRolesAndResolvesLiveInheritedAuthority",
-        "managesProtectedPlatformAccountsWithContinuityAndBoundedReset",
-        "managesGroupsAndMembershipsThroughHttp",
-        "protectedLifecyclePermitsIndependentOperatorsAndRejectsStaleBearer",
-        "protectedResetSerializesWithOldPasswordLoginAndRefresh",
-        "loginReadsCurrentCredentialAfterEarlierProviderRead"
-      ]
+      "methods": {
+        "IdentityAuthorizationIT": [
+          "readsAuthorizedAssetPagesAndRecordedAlarms",
+          "serializesFirstCompanyAlarmReaderAppointmentAndRollsBackAuditFailure",
+          "managesAuthorizedOrganizationAndSharedPositions",
+          "serializesOrganizationAppointmentsAndRollsBackFailedChanges",
+          "managesAuthorizedExternalCounterparties",
+          "serializesPartyAppointmentsAndRoleIntervalsAndRollsBackFailedChanges"
+        ]
+      }
+    },
+    "D": {
+      "classes": [
+        "CoordinationPersistenceIT"
+      ],
+      "methods": {
+        "IdentityAuthorizationIT": [
+          "managesAuthorizedCoreFacilitiesAndRecordedMapReadback",
+          "serializesFacilityAppointmentsHierarchyAndRollsBackFailedChanges",
+          "managesAuthorizedCoreNetworkAndRecordedGeometryReadback",
+          "serializesNetworkAppointmentsRevisionGuardsAndRollsBackFailedChanges",
+          "managesAuthorizedCoreEquipmentAndRecordedCompositionReadback",
+          "serializesEquipmentAppointmentsPlacementsAndRollsBackFailedChanges"
+        ]
+      }
+    },
+    "E": {
+      "classes": [
+        "HyFloApiIT"
+      ],
+      "methods": {
+        "IdentityBootstrapIT": [
+          "initializesExactlyOnceWithCompanyScopeAndAtomicRollback",
+          "initializesFreshCompanyThroughHttpAndCannotReopen",
+          "createsRuntimeRoleDefinitionsAndEnforcesIndependentLiveAuthority",
+          "reconcilesOnlySupportedDefinitionsThroughAuthorizedHttp",
+          "configuresRolePermissionsWithLiveAuthorityAndPreservesDelegation",
+          "managesRoleLifecycleWithLiveAuthorityAndAtomicEvidence",
+          "managesPlatformRolesInUserManagementWithContinuity"
+        ]
+      }
+    },
+    "F": {
+      "classes": [
+        "EngineeringPersistenceIT",
+        "IntelligencePersistenceIT"
+      ],
+      "methods": {
+        "IdentityBootstrapIT": [
+          "safelyChangesAssignedPlatformRolesWithProspectiveContinuity",
+          "managesProtectedPlatformAccountsWithContinuityAndBoundedReset",
+          "protectedLifecycleRejectsInvalidContinuityCandidatesAndBoundedReset",
+          "protectedLifecyclePermitsIndependentOperatorsAndRejectsStaleBearer",
+          "protectedSuspensionSerializesWithPlatformGrantRevocation",
+          "protectedSuspensionSerializesWithPlatformRoleRetirement",
+          "protectedResetSerializesWithOldPasswordLoginAndRefresh"
+        ]
+      }
+    },
+    "G": {
+      "classes": [
+        "EvidenceAdmissionIT",
+        "OperationPersistenceIT"
+      ],
+      "methods": {
+        "IdentityBootstrapIT": [
+          "loginReadsCurrentCredentialAfterEarlierProviderRead",
+          "protectedLifecycleRechecksSessionExpiryAfterBlockingTargetLock",
+          "managesGroupsAndMembershipsThroughHttp",
+          "assignsGroupRolesAndResolvesLiveInheritedAuthority",
+          "consultsOwnProfileAndChangesOnlyContactEmailWithLiveEvidence",
+          "consultsAuthorizedSecurityHistoryWithoutDisclosingOtherScopes"
+        ]
+      }
     }
   },
   "cases": {
