@@ -43,6 +43,8 @@ import java.util.stream.Stream;
 
 import dz.sh.hyflo.modules.engineering.assets.application.service.FacilityNetworkReadService;
 import dz.sh.hyflo.modules.engineering.assets.application.service.FacilityNetworkReadService.FacilityItem;
+import dz.sh.hyflo.modules.engineering.topology.domain.model.TopologyReachPlacement;
+import dz.sh.hyflo.modules.engineering.topology.infrastructure.persistence.repository.TopologyReachPlacementRepository;
 import dz.sh.hyflo.modules.engineering.topology.infrastructure.persistence.repository.CoordinateRepository;
 import dz.sh.hyflo.modules.engineering.topology.infrastructure.persistence.repository.PipelineRepository;
 import dz.sh.hyflo.modules.engineering.topology.infrastructure.persistence.repository.PipelineRepository.PipelineSummary;
@@ -98,13 +100,16 @@ public class NetworkReadService {
     private final AuthenticationService authentication;
     private final GeographicMapPointService mapPoints;
     private final OverviewInventoryService inventory;
+    private final TopologyReachPlacementRepository placements;
 
     public NetworkReadService(OperatingScopeQueryService scopes, PipelineSystemRepository systems,
             OrganizationUnitScopeService organization, TopologyConnectionRepository connections,
             TopologyRevisionRepository revisions, PipelineSystemFacilityRepository systemFacilities,
             PipelineRepository pipelines, PipelineSegmentRepository segments, CoordinateRepository coordinates,
             FacilityNetworkReadService facilities, LocationService locations, ProductService products,
-            AuthenticationService authentication, GeographicMapPointService mapPoints, OverviewInventoryService inventory) {
+            AuthenticationService authentication, GeographicMapPointService mapPoints, OverviewInventoryService inventory,
+            TopologyReachPlacementRepository placements) {
+        this.placements = placements;
         this.scopes = scopes;
         this.systems = systems;
         this.organization = organization;
@@ -499,6 +504,86 @@ public class NetworkReadService {
     private static SegmentFacility segmentFacility(FacilityItem facility, Map<Long, String> localityLabels) {
         return facility == null ? null : new SegmentFacility(facility,
                 facility.locationId() == null ? null : localityLabels.get(facility.locationId()));
+    }
+
+    public record ReachPlacement(long pipelineId, long connectionId, long segmentId,
+            long fromNodeId, long toNodeId, BigDecimal startKm, BigDecimal endKm,
+            Long parentConnectionId, BigDecimal parentTieKm, BigDecimal entryKm, BigDecimal exitKm,
+            boolean cumulative, int orientation, long sourceVersion, Instant recordedAt) {}
+
+    public record WorkspacePlacements(Context context, long companyId, long pipelineId, List<ReachPlacement> placements) {}
+
+    public WorkspacePlacements workspacePlacements(CurrentIdentity principal, String pipelineId) {
+        var match = findWorkspacePipeline(principal, pipelineId);
+        var read = match.admission();
+        long system = match.pipeline().getPipelineSystem().getId();
+        var scope = new ScopeRead(system, read.owners(), read.date(), read.now());
+        // A parent can belong to another eligible pipeline in the same admitted system.
+        var rows = graphRows(scope, null);
+        var graph = buildGraph(context(scope, "pipeline-system:" + system), rows,
+                currentFacilityItems(graphFacilityIds(rows), scope));
+        var eligible = graph.connections().stream()
+                .filter(edge -> edge.segmentId() != null && edge.pipelineId() != null)
+                .collect(Collectors.toMap(Connection::id, edge -> edge));
+        var active = new HashMap<Long, TopologyReachPlacement>();
+        if (!eligible.isEmpty()) {
+            var bindings = placements.current(read.companyId(), system, read.owners(), eligible.keySet());
+            var ids = bindings.stream().map(b -> b.getTopologyConnection().getPipelineSegment().getId()).distinct().toList();
+            var surveys = placementSurveys(ids);
+            for (var binding : bindings) {
+                var connection = binding.getTopologyConnection();
+                var edge = eligible.get(connection.getId());
+                if (edge != null && edge.segmentId().equals(connection.getPipelineSegment().getId())
+                        && edge.pipelineId().equals(connection.getPipelineSegment().getPipeline().getId())
+                        && edge.fromNodeId() == connection.getFromTopologyNode().getId()
+                        && edge.toNodeId() == connection.getToTopologyNode().getId()
+                        && binding.matches(read.companyId(), surveys.getOrDefault(edge.segmentId(), List.of()))) {
+                    active.put(binding.getId(), binding);
+                }
+            }
+        }
+        var result = new TreeMap<Long, ReachPlacement>();
+        for (var binding : active.values()) {
+            if (binding.getTopologyConnection().getPipelineSegment().getPipeline().getId() != read.id()) continue;
+            appendCompleteChain(binding, active, result);
+        }
+        return new WorkspacePlacements(graph.context(), read.companyId(), read.id(), List.copyOf(result.values()));
+    }
+
+    private Map<Long, List<TopologyReachPlacement.Sample>> placementSurveys(List<Long> ids) {
+        if (ids.isEmpty()) return Map.of();
+        if (ids.size() > ROUTE_SEGMENT_LIMIT) throw new IllegalStateException("Placement segment limit exceeded");
+        var points = coordinates.findRoutePoints(ids, PageRequest.of(0, ROUTE_POINT_LIMIT + 1));
+        if (points.size() > ROUTE_POINT_LIMIT) throw new IllegalStateException("Placement point limit exceeded");
+        var surveys = new HashMap<Long, List<TopologyReachPlacement.Sample>>();
+        for (var point : points) {
+            surveys.computeIfAbsent(point.getSegmentId(), ignored -> new ArrayList<>())
+                    .add(new TopologyReachPlacement.Sample(point.getPointSequence(), point.getLatitudeDeg(),
+                            point.getLongitudeDeg(), point.getChainageKm(), point.getElevationM()));
+        }
+        return surveys;
+    }
+
+    private static void appendCompleteChain(TopologyReachPlacement current, Map<Long, TopologyReachPlacement> active,
+            Map<Long, ReachPlacement> result) {
+        var chain = new HashMap<Long, ReachPlacement>();
+        while (current != null) {
+            var connection = current.getTopologyConnection();
+            if (result.containsKey(connection.getId())) break;
+            var segment = connection.getPipelineSegment();
+            var reference = current.getTopologyReachPlacement();
+            var parent = reference == null ? null : active.get(reference.getId());
+            if (chain.containsKey(connection.getId()) || !current.attachesTo(parent)) return;
+            chain.put(connection.getId(), new ReachPlacement(segment.getPipeline().getId(), connection.getId(),
+                    segment.getId(), connection.getFromTopologyNode().getId(), connection.getToTopologyNode().getId(),
+                    segment.getStartPointKm(), segment.getEndPointKm(),
+                    parent == null ? null : parent.getTopologyConnection().getId(), current.getParentTieKm(),
+                    current.getEntryKm(), current.getExitKm(), current.isCumulative(), current.getOrientation(),
+                    current.getSourceVersion(), current.getRecordedAt()));
+            current = parent;
+        }
+        // Only publish a chain after reaching an explicit root or an already verified ancestor.
+        result.putAll(chain);
     }
 
     public Schematic workspaceSchematic(CurrentIdentity principal, String pipelineId) {

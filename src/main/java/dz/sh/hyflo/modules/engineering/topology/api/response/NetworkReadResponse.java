@@ -403,6 +403,34 @@ public final class NetworkReadResponse {
                         edge.flowDirectionCode())).toList());
     }
 
+    public record WorkspacePlacements(String companyId, String systemScopeId, String pipelineId, LocalDate asOfDate,
+            Revision publishedRevision, @Schema(requiredMode = REQUIRED) List<ReachPlacement> placements) {}
+
+    @JsonInclude(JsonInclude.Include.ALWAYS)
+    public record ReachPlacement(String pipelineId, String connectionId, String segmentId, String fromNodeId,
+            String toNodeId, String startChainageKm, String endChainageKm, boolean root,
+            @Schema(nullable = true) String parentConnectionId, @Schema(nullable = true) String junctionNodeId,
+            @Schema(nullable = true) String parentTieKm, String entryKm, String exitKm,
+            @Schema(allowableValues = {"LOCAL", "CUMULATIVE"}) String chainageBasis,
+            @Schema(description = "Signed orientation relative to parent or root axis") int orientation,
+            String sourceVersion, Instant recordedAt) {}
+
+    public static WorkspacePlacements placements(NetworkReadService.WorkspacePlacements result) {
+        var context = result.context();
+        return new WorkspacePlacements(Long.toString(result.companyId()), context.scopeId(),
+                Long.toString(result.pipelineId()), context.asOfDate(), revision(context),
+                result.placements().stream().map(row -> {
+                    boolean root = row.parentConnectionId() == null;
+                    return new ReachPlacement(Long.toString(row.pipelineId()), Long.toString(row.connectionId()),
+                            Long.toString(row.segmentId()), Long.toString(row.fromNodeId()), Long.toString(row.toNodeId()),
+                            row.startKm().toPlainString(), row.endKm().toPlainString(), root,
+                            root ? null : row.parentConnectionId().toString(), root ? null : Long.toString(row.fromNodeId()),
+                            root ? null : row.parentTieKm().toPlainString(), row.entryKm().toPlainString(),
+                            row.exitKm().toPlainString(), row.cumulative() ? "CUMULATIVE" : "LOCAL",
+                            row.orientation(), Long.toString(row.sourceVersion()), row.recordedAt());
+                }).toList());
+    }
+
     public static Schematic schematic(NetworkReadService.Schematic result) {
         var context = result.context();
         return new Schematic(context.scopeId(), context.asOfDate(), revision(context), "CURRENT_RECORDS",

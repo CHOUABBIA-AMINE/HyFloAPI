@@ -168,6 +168,13 @@ public class NetworkReadController {
         return respond(() -> NetworkReadResponse.workspaceAsset(network.workspaceAsset(principal, assetId, language)));
     }
 
+    @GetMapping("/v1/workspace/network/pipelines/{pipelineId}/placements")
+    @ApiResponse(responseCode = "200", content = @Content(schema = @Schema(implementation = NetworkReadResponse.WorkspacePlacements.class)))
+    public ResponseEntity<?> workspacePlacements(@AuthenticationPrincipal CurrentIdentity principal,
+            @PathVariable("pipelineId") String pipelineId) {
+        return respond(() -> NetworkReadResponse.placements(network.workspacePlacements(principal, pipelineId)));
+    }
+
     @GetMapping("/v1/workspace/network/pipelines/{pipelineId}/schematic")
     @ApiResponse(responseCode = "200", content = @Content(schema = @Schema(implementation = NetworkReadResponse.Schematic.class)))
     public ResponseEntity<?> workspaceSchematic(@AuthenticationPrincipal CurrentIdentity principal,

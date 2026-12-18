@@ -13,6 +13,7 @@ import dz.sh.hyflo.modules.engineering.topology.domain.model.PipelineSegment;
 import dz.sh.hyflo.modules.engineering.topology.domain.model.Coordinate;
 import dz.sh.hyflo.modules.engineering.topology.domain.model.TopologyNode;
 import dz.sh.hyflo.modules.engineering.topology.domain.model.TopologyConnection;
+import dz.sh.hyflo.modules.engineering.topology.domain.model.TopologyReachPlacement;
 import dz.sh.hyflo.modules.engineering.topology.domain.model.PipelineSupplier;
 import dz.sh.hyflo.modules.engineering.topology.domain.model.PipelineSystemFacility;
 import dz.sh.hyflo.modules.engineering.topology.domain.model.TopologyRevision;
@@ -101,6 +102,7 @@ class EngineeringPersistenceIT {
         Map.entry(PipelineSupplier.class, "T_30_01_12"),
         Map.entry(PipelineSystemFacility.class, "T_30_01_13"),
         Map.entry(TopologyRevision.class, "T_30_01_14"),
+        Map.entry(TopologyReachPlacement.class, "T_30_01_15"),
         Map.entry(FacilityType.class, "T_30_02_01"),
         Map.entry(EquipmentType.class, "T_30_02_02"),
         Map.entry(AssetStatus.class, "T_30_02_03"),
@@ -797,6 +799,28 @@ class EngineeringPersistenceIT {
         assertThat(gasEdges.get(0).getPipelineSegment().getEndPointKm())
                 .isEqualByComparingTo(gasEdges.get(1).getPipelineSegment().getStartPointKm());
         assertThat(gasEdges.get(1).getPipelineSegment().getEndPointKm()).isEqualByComparingTo(d("0.2"));
+        var root = persist(new TopologyReachPlacement(1, gasEdges.getFirst(), 1, d("0.000001"),
+                d("0.1"), false, 1, null, null, NOW, List.of()));
+        var child = persist(new TopologyReachPlacement(1, gasEdges.getLast(), 1, d("0.2"),
+                d("0.100001"), true, -1, root, d("0.1"), NOW, List.of()));
+        entityManager.flush();
+        entityManager.detach(child);
+        var saved = entityManager.find(TopologyReachPlacement.class, child.getId());
+        assertThat(saved.getExitKm()).isEqualByComparingTo("0.100001");
+        assertThat(saved.getOrientation()).isEqualTo(-1);
+        assertThat(saved.attachesTo(root)).isTrue();
+        assertThat(saved.matches(2, List.of())).isFalse();
+        assertThat(saved.matches(1, List.of(new TopologyReachPlacement.Sample(1, d("36"), d("2"), null, null)))).isFalse();
+        assertThatThrownBy(() -> jdbc.update("""
+                INSERT INTO T_30_01_15 (F_01,F_02,F_03,F_04,F_05,F_06,F_07,F_08,F_09,F_10,F_11)
+                SELECT F_01,F_02,F_03,F_04,F_05,F_06,F_07,F_08,F_09,F_10,F_11 FROM T_30_01_15 WHERE F_00=?
+                """, root.getId())).isInstanceOf(org.springframework.dao.DuplicateKeyException.class);
+        assertThatThrownBy(() -> new TopologyReachPlacement(1, gasEdges.getLast(), 2, d("0.2"),
+                d("0.1"), true, 1, root, d("0.05"), NOW, List.of())).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> new TopologyReachPlacement(1, gasEdges.getFirst(), 2, d("0"),
+                d("0.100001"), false, 1, null, null, NOW, List.of())).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> new TopologyReachPlacement(1, gasEdges.getFirst(), 2, d("0"),
+                d("0.0000001"), false, 1, null, null, NOW, List.of())).isInstanceOf(ArithmeticException.class);
         var firstSegment = gasEdges.get(0).getPipelineSegment();
         var secondSegment = gasEdges.get(1).getPipelineSegment();
         assertThat(firstSegment.getPipeline().getId()).isEqualTo(secondSegment.getPipeline().getId());
@@ -818,6 +842,20 @@ class EngineeringPersistenceIT {
         assertThat(liquidEdges).hasSize(3);
         assertThat(liquidEdges.stream().filter(edge -> edge.getFromTopologyNode().getCode().equals("REV05_LIQUID_J")))
                 .hasSize(2);
+        var fork = persist(new TopologyReachPlacement(1, liquidEdges.getFirst(), 1, d("0"),
+                d("0.1"), false, 1, null, null, NOW, List.of()));
+        var east = persist(new TopologyReachPlacement(1, liquidEdges.get(1), 1, d("0"),
+                d("0.1"), false, 1, fork, d("0.1"), NOW, List.of()));
+        var west = persist(new TopologyReachPlacement(1, liquidEdges.getLast(), 1, d("0"),
+                d("0.1"), false, -1, east, d("0"), NOW, List.of()));
+        assertThat(west.attachesTo(east)).isTrue();
+        assertThat(west.attachesTo(fork)).isFalse();
+        assertThatThrownBy(() -> new TopologyReachPlacement(1, liquidEdges.getLast(), 2,
+                d("0"), d("0.1"), false, 1, root, d("0.1"), NOW, List.of())).isInstanceOf(IllegalArgumentException.class);
+        var upstream = liquidEdges.getFirst();
+        upstream.correctConnection(upstream.getToTopologyNode(), upstream.getFromTopologyNode(),
+                upstream.getPipelineSegment(), upstream.getConnectionType(), upstream.getFlowDirection());
+        assertThat(fork.matches(1, List.of())).isFalse();
     }
 
     private record EdgeSpec(String from, String to) { }

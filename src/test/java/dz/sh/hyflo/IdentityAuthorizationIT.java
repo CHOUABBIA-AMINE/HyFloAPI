@@ -104,6 +104,7 @@ import dz.sh.hyflo.modules.engineering.topology.domain.model.PipelineSystemType;
 import dz.sh.hyflo.modules.engineering.topology.domain.model.PipelineSystemFacility;
 import dz.sh.hyflo.modules.engineering.topology.domain.model.PipelineType;
 import dz.sh.hyflo.modules.engineering.topology.domain.model.TopologyConnection;
+import dz.sh.hyflo.modules.engineering.topology.domain.model.TopologyReachPlacement;
 import dz.sh.hyflo.modules.engineering.topology.domain.model.TopologyNode;
 import dz.sh.hyflo.modules.engineering.topology.domain.model.TopologyRevision;
 import dz.sh.hyflo.modules.foundation.identity.application.service.CapabilityManifest;
@@ -1715,6 +1716,7 @@ class IdentityAuthorizationIT {
                 "/v1/workspace/network/pipelines/{pipelineId}/geometry", "WorkspaceRouteGeometry",
                 "/v1/workspace/network/assets/{assetId}", "WorkspaceAssetDetail",
                 "/v1/workspace/network/pipelines/{pipelineId}/schematic", "Schematic",
+                "/v1/workspace/network/pipelines/{pipelineId}/placements", "WorkspacePlacements",
                 "/v1/workspace/network/assets/{assetId}/composition", "WorkspaceComposition",
                 "/v1/workspace/network/pipelines/{pipelineId}/alarms", "AssetAlarmPage",
                 "/v1/workspace/network/assets/{assetId}/alarms", "AssetAlarmPage");
@@ -1728,7 +1730,7 @@ class IdentityAuthorizationIT {
                     .containsExactlyInAnyOrderElementsOf(switch (entry.getValue()) {
                         case "WorkspaceRouteGeometry" -> List.of("pipelineId", "language");
                         case "WorkspaceAssetDetail" -> List.of("assetId", "language");
-                        case "Schematic" -> List.of("pipelineId");
+                        case "Schematic", "WorkspacePlacements" -> List.of("pipelineId");
                         case "WorkspaceComposition" -> List.of("assetId", "language", "afterFacilityId", "afterInstallationId");
                         case "AssetAlarmPage" -> List.of(entry.getKey().contains("{pipelineId}") ? "pipelineId" : "assetId",
                                 "language", "afterId");
@@ -2781,9 +2783,12 @@ class IdentityAuthorizationIT {
         assertThat(JsonPath.<List<Object>>read(emptyGeometry.body(), "$.segments")).isEmpty();
         assertThat(JsonPath.<List<Object>>read(emptyGeometry.body(), "$.segmentDetails")).isEmpty();
         assertProblem(get(pipe + "/geometry", null), 401, "AUTHENTICATION_REQUIRED");
+        assertProblem(get(pipe + "/placements", null), 401, "AUTHENTICATION_REQUIRED");
+        assertNetworkDenied(get(pipe + "/placements", mapAccess));
         assertNetworkDenied(get(pipe + "/geometry", mapAccess));
         assertNetworkDenied(get(pipe + "/schematic", mapAccess));
         for (long hidden : List.of(routes.sibling(), routes.foreignOwned(), routes.retired(), routes.decommissioned(), Long.MAX_VALUE)) {
+            assertNetworkDenied(get(workspace + "/pipelines/" + hidden + "/placements", restrictedAccess));
             assertNetworkDenied(get(workspace + "/pipelines/" + hidden + "/geometry", restrictedAccess));
             assertNetworkDenied(get(workspace + "/pipelines/" + hidden + "/schematic", restrictedAccess));
         }
@@ -5048,6 +5053,65 @@ class IdentityAuthorizationIT {
         String branchSegment = JsonPath.read(branchResult.body(), "$.connections[0].segmentId");
         assertThat(JsonPath.<List<String>>read(branchResult.body(), "$.connections[*].segmentId"))
                 .containsExactly(branchSegment, branchSegment);
+        String placementPath = "/v1/workspace/network/pipelines/" + f.branch() + "/placements";
+        assertNetworkDenied(get(placementPath, observer));
+        assertProblem(post(placementPath, "{}", admin), 403, "ACCESS_DENIED");
+        var unmeasured = get(placementPath, admin);
+        assertWorkspaceRead(unmeasured);
+        assertThat(JsonPath.<List<Object>>read(unmeasured.body(), "$.placements")).isEmpty();
+        long rootId = Long.parseLong(JsonPath.<String>read(mainResult.body(), "$.connections[0].connectionId"));
+        long splitId = Long.parseLong(JsonPath.<String>read(mainResult.body(), "$.connections[1].connectionId"));
+        long childId = Long.parseLong(JsonPath.<String>read(branchResult.body(), "$.connections[0].connectionId"));
+        long islandId = Long.parseLong(JsonPath.<String>read(branchResult.body(), "$.connections[1].connectionId"));
+        var txTemplate = new TransactionTemplate(transactions);
+        for (int version : List.of(1, 2)) {
+            var tie = new BigDecimal(version == 1 ? "0.300001" : "0.700002");
+            long placementId = txTemplate.execute(tx -> {
+                var root = new TopologyReachPlacement(companies.first(), entityManager.find(TopologyConnection.class, rootId),
+                        version, BigDecimal.ZERO, tie, false, 1, null, null, Instant.now(), List.of());
+                entityManager.persist(root);
+                return root.getId();
+            });
+            // A superseded parent makes the old child unusable even on the same day.
+            var superseded = get(placementPath, admin);
+            assertWorkspaceRead(superseded);
+            assertThat(JsonPath.<List<Object>>read(superseded.body(), "$.placements")).isEmpty();
+            txTemplate.executeWithoutResult(tx -> {
+                var root = entityManager.find(TopologyReachPlacement.class, placementId);
+                var island = entityManager.find(TopologyConnection.class, islandId);
+                assertThatThrownBy(() -> new TopologyReachPlacement(companies.first(), island, version,
+                        BigDecimal.ZERO, BigDecimal.ONE, false, 1, root, tie, Instant.now(), List.of()))
+                        .isInstanceOf(IllegalArgumentException.class);
+                var split = new TopologyReachPlacement(companies.first(), entityManager.find(TopologyConnection.class, splitId),
+                        version, tie, BigDecimal.ONE, true, 1, root, tie, Instant.now(), List.of());
+                entityManager.persist(split);
+                entityManager.persist(new TopologyReachPlacement(companies.first(),
+                        entityManager.find(TopologyConnection.class, childId), version, BigDecimal.ONE,
+                        BigDecimal.ZERO, false, -1, split, tie, Instant.now(), List.of()));
+            });
+            var response = get(placementPath, admin);
+            assertWorkspaceRead(response);
+            assertThat(get(placementPath, admin).body()).isEqualTo(response.body());
+            var bindings = JsonPath.<List<Map<String, Object>>>read(response.body(), "$.placements");
+            assertThat(bindings).hasSize(3);
+            assertThat(bindings.getFirst()).containsEntry("root", true).containsEntry("connectionId", Long.toString(rootId));
+            assertThat(bindings.get(1)).containsEntry("chainageBasis", "CUMULATIVE");
+            assertThat(bindings.getLast()).containsEntry("connectionId", Long.toString(childId))
+                    .containsEntry("parentConnectionId", Long.toString(splitId)).containsEntry("parentTieKm", tie.toPlainString())
+                    .containsEntry("entryKm", "1.000000").containsEntry("exitKm", "0.000000")
+                    .containsEntry("orientation", -1).containsEntry("sourceVersion", Integer.toString(version))
+                    .containsEntry("junctionNodeId", Long.toString(network.to())).containsEntry("chainageBasis", "LOCAL");
+        }
+        // Simulate inconsistent external data: no partial ancestry may escape.
+        long latestChild = jdbc.queryForObject("SELECT F_00 FROM T_30_01_15 WHERE F_10=? AND F_01=2", Long.class, childId);
+        jdbc.update("UPDATE T_30_01_15 SET F_11=?, F_04=1 WHERE F_10=? AND F_01=2", latestChild, splitId);
+        assertThat(JsonPath.<List<Object>>read(get(placementPath, admin).body(), "$.placements")).isEmpty();
+        long latestRoot = jdbc.queryForObject("SELECT F_00 FROM T_30_01_15 WHERE F_10=? AND F_01=2", Long.class, rootId);
+        jdbc.update("UPDATE T_30_01_15 SET F_11=?, F_04=0.700002 WHERE F_10=? AND F_01=2", latestRoot, splitId);
+        jdbc.update("UPDATE T_30_01_15 SET F_09=? WHERE F_00=?", companies.second(), latestRoot);
+        assertThat(JsonPath.<List<Object>>read(get(placementPath, admin).body(), "$.placements")).isEmpty();
+        jdbc.update("UPDATE T_30_01_15 SET F_09=? WHERE F_00=?", companies.first(), latestRoot);
+        assertThat(JsonPath.<List<Object>>read(get(placementPath, admin).body(), "$.placements")).hasSize(3);
         // A recorded edge survives segment retirement; only its new attribution is withheld.
         new TransactionTemplate(transactions).executeWithoutResult(tx -> {
             var retired = entityManager.find(PipelineSegment.class, Long.parseLong(branchSegment));
@@ -5066,6 +5130,9 @@ class IdentityAuthorizationIT {
                 .isEqualTo(JsonPath.<List<Map<String, Object>>>read(stale.body(), "$.connections"));
         var staleGeometry = get("/v1/workspace/network/pipelines/" + f.branch() + "/geometry", admin);
         assertWorkspaceRead(staleGeometry);
+        var retiredPlacements = get(placementPath, admin);
+        assertWorkspaceRead(retiredPlacements);
+        assertThat(JsonPath.<List<Object>>read(retiredPlacements.body(), "$.placements")).isEmpty();
         assertThat(JsonPath.<List<Object>>read(staleGeometry.body(), "$.segmentDetails")).isEmpty();
         // Exercise the independent decommissioning predicate as well.
         new TransactionTemplate(transactions).executeWithoutResult(tx -> {
@@ -5113,10 +5180,13 @@ class IdentityAuthorizationIT {
         // Parallel edges must retain their independent recorded identity and attribution.
         new TransactionTemplate(transactions).executeWithoutResult(tx -> {
             var segment = entityManager.find(PipelineSegment.class, Long.parseLong(mainSegment));
-            entityManager.persist(new TopologyConnection("A1_PARALLEL", segment.getPipeline().getPipelineSystem(),
+            var parallelEdge = new TopologyConnection("A1_PARALLEL", segment.getPipeline().getPipelineSystem(),
                     entityManager.find(TopologyNode.class, network.from()), entityManager.find(TopologyNode.class, network.to()),
                     segment, entityManager.find(ConnectionType.class, network.connectionType()),
-                    entityManager.find(FlowDirection.class, network.flowDirection())));
+                    entityManager.find(FlowDirection.class, network.flowDirection()));
+            entityManager.persist(parallelEdge);
+            entityManager.persist(new TopologyReachPlacement(companies.first(), parallelEdge, 1,
+                    BigDecimal.ZERO, BigDecimal.ONE, false, 1, null, null, Instant.now(), List.of()));
             var category = new FacilityCategory("TRANSPORT", null, null, "Transport");
             entityManager.persist(category);
             entityManager.find(Facility.class, network.station()).getFacilityType().classify(category, true, "pump");
@@ -5130,7 +5200,21 @@ class IdentityAuthorizationIT {
         assertThat(JsonPath.<List<String>>read(parallel.body(), "$.connections[*].connectionId")).doesNotHaveDuplicates();
         assertThat(JsonPath.<String>read(parallel.body(), "$.facilities[0].markerKind")).isEqualTo("pump");
 
+        String mainPlacements = "/v1/workspace/network/pipelines/" + f.main() + "/placements";
+        var measured = get(mainPlacements, admin);
+        assertWorkspaceRead(measured);
+        assertThat(JsonPath.<List<String>>read(measured.body(), "$.placements[*].connectionId"))
+                .containsExactlyInAnyOrderElementsOf(JsonPath.<List<String>>read(parallel.body(), "$.connections[*].connectionId"));
+        // Adding a survey point with unknown PK and elevation invalidates every prior binding on this segment.
+        txTemplate.executeWithoutResult(tx -> entityManager.persist(
+                new dz.sh.hyflo.modules.engineering.topology.domain.model.Coordinate(1, BigDecimal.valueOf(35),
+                        BigDecimal.valueOf(2), null, null, entityManager.find(PipelineSegment.class, Long.parseLong(mainSegment)))));
+        var staleSurvey = get(mainPlacements, admin);
+        assertWorkspaceRead(staleSurvey);
+        assertThat(JsonPath.<List<Object>>read(staleSurvey.body(), "$.placements")).isEmpty();
+
         addSchematicOverflow(companies.first(), network, routes.foreignOwned());
+        assertSchematicOverflow(get(placementPath, admin));
         assertSchematicOverflow(get(selected, admin));
         assertSchematic(get(main, admin), "pipeline-system:" + network.selected());
         jdbc.update("DELETE FROM T_30_01_11 WHERE F_02=? AND F_01 LIKE 'R0754_LIMIT_EDGE_%'", network.selected());
@@ -5139,6 +5223,7 @@ class IdentityAuthorizationIT {
 
         jdbc.update("UPDATE T_10_01_15 SET F_03=?, F_11=? WHERE F_00=?",
                 Timestamp.from(Instant.now().minusMillis(100)), adminId, network.networkGrant());
+        assertNetworkDenied(get(placementPath, admin));
         assertNetworkDenied(get(main, admin));
         assertNetworkDenied(get(selected, admin));
     }

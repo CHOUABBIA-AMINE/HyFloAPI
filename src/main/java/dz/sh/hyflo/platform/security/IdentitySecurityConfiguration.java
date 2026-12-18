@@ -122,6 +122,7 @@ public class IdentitySecurityConfiguration {
                                 "/v1/workspace/network/contexts", "/v1/workspace/overview/inventory",
                                 "/v1/workspace/network/assets/{assetId}", "/v1/workspace/network/pipelines/{pipelineId}/geometry",
                                 "/v1/workspace/network/pipelines/{pipelineId}/schematic",
+                                "/v1/workspace/network/pipelines/{pipelineId}/placements",
                                 "/v1/workspace/network/assets/{assetId}/composition",
                                 "/v1/workspace/network/pipelines/{pipelineId}/alarms",
                                 "/v1/workspace/network/assets/{assetId}/alarms",
