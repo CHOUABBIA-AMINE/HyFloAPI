@@ -6860,3 +6860,12 @@ Registration and the separately selectable preflight each permit only append-onl
 ### W4D-A — Protected placement read implemented — 2026-12-18
 
 **IN PROGRESS.** [Implementation and validation](API_Roadmap_Details.md#w4d-a--protected-measured-placements-implementation--2026-12-18) records the amended scope and local checks. W4D-A requires successful exact-SHA executable CI before W4D-B can proceed.
+
+
+### W4D-A — Protected measured branch placements API development acceptance — 2026-12-18
+
+**COMPLETED for bounded synthetic API software development (EP-03, SD-05).** Contextual owner Next selects this acceptance/handoff only. Exact executable [`5c74fe77b737474f98b80fb7db65235de855c01e`](https://github.com/CHOUABBIA-AMINE/HyFloAPI/commit/5c74fe77b737474f98b80fb7db65235de855c01e) (parent `2bc594b15b94a7a9232af98fcbbbb0ce9309945f`, tree `ea8783587b22ce8484821829181ef06fed5c8c46`) passed [HyFloAPI Build #406](https://github.com/CHOUABBIA-AMINE/HyFloAPI/actions/runs/50402209923). [HyFloWEB Build #315](https://github.com/CHOUABBIA-AMINE/HyFloWEB/actions/runs/50351654033) passed on documentation HEAD `379116a67abc07edc4bee5e39c9581a84ec22596` (parent `af65c3047d4d21b215b87b9569fc5fcba15619b6`, tree `b37d5a6270db853d327597849907b5f5d0f0d0b2`). Prepublication shared roadmap blob `7f57ed2cddb63d33be5d287413ba8710b749f236` matches.
+
+[Detailed verification and contract handoff](API_Roadmap_Details.md#w4d-a--protected-measured-branch-placements-api-development-acceptance--2026-12-18). Hosted executable verification: 48 unit tests, all seven MySQL shards totaling 93 cases, aggregate passed. No actual engineering survey/backfill or owner database verified.
+
+**Paired acceptance publication and next gate.** Documentation only, following A1 precedent: API 0 create/3 update/0 delete (docs/API_Roadmap_Details.md, docs/ROADMAP.md, docs/WEB_API_ROADMAP.md); WEB 0 create/2 update/0 delete (docs/WEB_Roadmap_Details.md, docs/WEB_API_ROADMAP.md). Append evidence and synchronize only the W4D-A shared status from Planned to completed. Message `docs(roadmap): record W4D-A API development acceptance` in both repositories with independently guarded non-force existing main. Keep source, tests, workflows and current live WEB pin unchanged. After both documentation CI gates pass, the next selectable stage is W4D-B WEB implementation-envelope registration only; confirm exact contract/pin and allowlist at that time. No implementation or later stage selected.
