@@ -38,9 +38,11 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional(readOnly = true, propagation = Propagation.MANDATORY)
 public class TopologyOperatingScopeService implements ScopeDirectory {
     private final PipelineSystemRepository systems;
+    private final dz.sh.hyflo.modules.foundation.organization.application.service.OrganizationUnitScopeService organization;
 
-    public TopologyOperatingScopeService(PipelineSystemRepository systems) {
+    public TopologyOperatingScopeService(PipelineSystemRepository systems, dz.sh.hyflo.modules.foundation.organization.application.service.OrganizationUnitScopeService organization) {
         this.systems = systems;
+        this.organization = organization;
     }
 
     @Override
@@ -61,6 +63,17 @@ public class TopologyOperatingScopeService implements ScopeDirectory {
     public Optional<SystemScope> findForOwners(Set<Long> ownerIds, LocalDate date, long systemId) {
         if (ownerIds.isEmpty()) return Optional.empty();
         return systems.findOperatingScope(ownerIds, date, systemId).map(TopologyOperatingScopeService::scope);
+    }
+
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void lockTelemetrySystem(long company, long system) {
+        var day = LocalDate.now(java.time.ZoneOffset.UTC);
+        var row = systems.lockForManagement(system).orElseThrow(() -> new org.springframework.security.access.AccessDeniedException("Access denied"));
+        long owner = row.getOwnerOrganizationUnitId();
+        if (!organization.eligibleOperatingOwnerIds(company, day).contains(owner)
+                || !organization.lockFacilityUnit(company, owner, day)
+                || row.getRetirementDate() != null && !row.getRetirementDate().isAfter(day))
+            throw new org.springframework.security.access.AccessDeniedException("Access denied");
     }
 
     private static SystemScope scope(PipelineSystem system) {

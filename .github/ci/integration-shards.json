@@ -60,7 +60,9 @@
           "managesAuthorizedCoreNetworkAndRecordedGeometryReadback",
           "serializesNetworkAppointmentsRevisionGuardsAndRollsBackFailedChanges",
           "managesAuthorizedCoreEquipmentAndRecordedCompositionReadback",
-          "serializesEquipmentAppointmentsPlacementsAndRollsBackFailedChanges"
+          "serializesEquipmentAppointmentsPlacementsAndRollsBackFailedChanges",
+          "capturesAndQualifiesScopedManualTelemetryThroughHttp",
+          "serializesTelemetryAppointmentsAndManualReplayWithAtomicAudit"
         ]
       }
     },
@@ -184,7 +186,9 @@
       "managesAuthorizedCoreNetworkAndRecordedGeometryReadback",
       "serializesNetworkAppointmentsRevisionGuardsAndRollsBackFailedChanges",
       "managesAuthorizedCoreEquipmentAndRecordedCompositionReadback",
-      "serializesEquipmentAppointmentsPlacementsAndRollsBackFailedChanges"
+      "serializesEquipmentAppointmentsPlacementsAndRollsBackFailedChanges",
+      "capturesAndQualifiesScopedManualTelemetryThroughHttp",
+      "serializesTelemetryAppointmentsAndManualReplayWithAtomicAudit"
     ],
     "IdentityBootstrapIT": [
       "initializesExactlyOnceWithCompanyScopeAndAtomicRollback",

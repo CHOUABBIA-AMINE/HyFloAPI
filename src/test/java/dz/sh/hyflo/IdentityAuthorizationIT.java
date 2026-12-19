@@ -8090,4 +8090,388 @@ class IdentityAuthorizationIT {
         assertThat(JsonPath.<String>read(history.body(), "$.items[0].facilityId")).isEqualTo(String.valueOf(network.station()));
         assertThat(jdbc.queryForObject(markers, Long.class)).isOne();
     }
+
+    private record R08Catalog(long manual, long scada, long metric, long unit, long wrongUnit,
+            long accepted, long rejected, long good, long bad) {}
+    private record R08Fixture(long company, long system, long otherSystem, long foreignSystem,
+            String admin, String configure, String capture, String qualify, String read,
+            long captureActor, long qualifyActor, long captureGrant, long readGrant, long qualifyRole,
+            R08Catalog catalog, String source, String point, String binding, Instant from, Instant at) {
+        String url(String suffix) { return "/v1/telemetry/systems/" + system + suffix + "?companyId=" + company; }
+    }
+
+    private long telemetryRole(String admin, String capability) throws Exception {
+        long role = responseId(post("/v1/platform/roles", networkBody(
+                "'code':'R08_%s','displayName':'Synthetic telemetry role','platformRole':false",
+                capability.substring("telemetry.".length()).toUpperCase(java.util.Locale.ROOT)), admin), 201);
+        long permission = jdbc.queryForObject("SELECT F_00 FROM T_10_01_09 WHERE F_01=?", Long.class, capability);
+        assertConfigured(post("/v1/platform/roles/" + role + "/permissions/" + permission + "/associate",
+                "{\"reason\":\"Synthetic telemetry role setup\"}", admin), 204);
+        return role;
+    }
+
+    private static String telemetryAppointment(long user, long company, String capability) {
+        return "/v1/identity/users/" + user + "/role-grants/telemetry-initialize?companyId=" + company
+                + "&capability=" + capability;
+    }
+
+    private R08Fixture telemetryFixture(boolean race) throws Exception {
+        var setup = mapCuratorSetup();
+        long company = setup.companies().first();
+        String admin = setup.token();
+        long config = createAccount(company, "r08-config");
+        long capture = createAccount(company, "r08-capture");
+        long qualify = createAccount(company, "r08-qualify");
+        long reader = createAccount(company, "r08-reader");
+        long otherCapture = race ? createAccount(company, "r08-capture-other") : capture;
+        long foreign = createAccount(setup.companies().second(), "r08-foreign");
+        var systemIds = new TransactionTemplate(transactions).execute(tx -> {
+            var actor = entityManager.find(User.class, setup.administrator());
+            var type = new PipelineSystemType("R08_SYSTEM", null, null, "Synthetic system", true);
+            var status = new OperationalStatus("R08_OPERATING", null, null, "Operating", true);
+            entityManager.persist(type);
+            entityManager.persist(status);
+            var selected = new PipelineSystem("R08_SELECTED", null, null, "Selected", null, null, null, company, type, status);
+            var other = new PipelineSystem("R08_OTHER", null, null, "Other", null, null, null, company, type, status);
+            var outside = new PipelineSystem("R08_FOREIGN", null, null, "Outside", null, null, null,
+                    setup.companies().second(), type, status);
+            for (var row : List.of(selected, other, outside)) entityManager.persist(row);
+            var network = role("R08_NETWORK", permission(CapabilityManifest.NETWORK_READ));
+            entityManager.persist(new RolePermission(network, permission(OperatingScopeQueryService.READ)));
+            var holders = new java.util.HashSet<Long>(List.of(config, capture, qualify, reader, otherCapture, setup.administrator()));
+            for (long user : holders) grant(entityManager.find(User.class, user), network, AuthorizationScope.global(company),
+                    Instant.now().minusSeconds(10), null, actor);
+            return new long[]{selected.getId(), other.getId(), outside.getId()};
+        });
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM T_10_01_14 rp JOIN T_10_01_09 p ON rp.F_02=p.F_00 WHERE p.F_01 LIKE 'telemetry.%'", Long.class)).isZero();
+        long configRole = telemetryRole(admin, "telemetry.configure");
+        long captureRole = telemetryRole(admin, "telemetry.capture");
+        long qualifyRole = telemetryRole(admin, "telemetry.qualify");
+        long readRole = telemetryRole(admin, "telemetry.read");
+        assertConfigured(post(telemetryAppointment(config, company, "telemetry.configure"), appointmentBody(configRole), admin), 201);
+        assertConfigured(post(telemetryAppointment(qualify, company, "telemetry.qualify"), appointmentBody(qualifyRole), admin), 201);
+        long readGrant = responseId(post(telemetryAppointment(reader, company, "telemetry.read"), appointmentBody(readRole), admin), 201);
+        long captureGrant;
+        long captureActor = capture;
+        String captureName = "r08-capture";
+        if (race) {
+            String appointment = telemetryAppointment(capture, company, "telemetry.capture");
+            assertProblem(post(telemetryAppointment(foreign, company, "telemetry.capture"), appointmentBody(captureRole), admin),
+                    403, "ACCESS_DENIED");
+            assertProblem(post(telemetryAppointment(setup.administrator(), company, "telemetry.capture"), appointmentBody(captureRole), admin),
+                    403, "ACCESS_DENIED");
+            assertProblem(post(appointment, appointmentBody(readRole), admin), 409, "ACCOUNT_OPERATION_REJECTED");
+            assertProblem(post(appointment, appointmentBody(captureRole), login("r08-config")), 403, "ACCESS_DENIED");
+            jdbc.execute("CREATE TRIGGER hyflo_test_r08_appointment BEFORE INSERT ON T_20_02_02 FOR EACH ROW "
+                    + "SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='synthetic telemetry appointment audit failure'");
+            try {
+                assertProblem(post(appointment, appointmentBody(captureRole), admin), 503, "IDENTITY_UNAVAILABLE");
+            } finally {
+                jdbc.execute("DROP TRIGGER hyflo_test_r08_appointment");
+            }
+            assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM T_10_01_15 WHERE F_09=?", Long.class, captureRole)).isZero();
+            assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM T_20_02_01 WHERE F_02='telemetry-capture.initialize'", Long.class)).isZero();
+            var a = client.sendAsync(postRequest(appointment, appointmentBody(captureRole), admin), HttpResponse.BodyHandlers.ofString());
+            var b = client.sendAsync(postRequest(telemetryAppointment(otherCapture, company, "telemetry.capture"),
+                    appointmentBody(captureRole), admin), HttpResponse.BodyHandlers.ofString());
+            var left = a.get(25, java.util.concurrent.TimeUnit.SECONDS);
+            var right = b.get(25, java.util.concurrent.TimeUnit.SECONDS);
+            assertThat(List.of(left.statusCode(), right.statusCode())).containsExactlyInAnyOrder(201, 409);
+            if (right.statusCode() == 201) {
+                captureActor = otherCapture;
+                captureName = "r08-capture-other";
+            }
+            captureGrant = JsonPath.<Number>read((left.statusCode() == 201 ? left : right).body(), "$.id").longValue();
+            assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM T_20_02_01 WHERE F_02='telemetry-capture.initialize' AND F_06=?",
+                    Long.class, company)).isOne();
+            assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM T_10_01_15 WHERE F_09=?", Long.class, captureRole)).isOne();
+        } else {
+            captureGrant = responseId(post(telemetryAppointment(capture, company, "telemetry.capture"),
+                    appointmentBody(captureRole), admin), 201);
+        }
+        var catalog = new TransactionTemplate(transactions).execute(tx -> {
+            var pressure = new MeasurementDomain("PRESSURE", null, null, "Pressure");
+            var length = new MeasurementDomain("LENGTH", null, null, "Length");
+            var unit = new MeasurementUnit("BAR", null, null, "Bar", "bar", pressure);
+            var wrong = new MeasurementUnit("METRE", null, null, "Metre", "m", length);
+            var metric = new dz.sh.hyflo.modules.foundation.reference.domain.model.MeasurementMetric("R08_PRESSURE",
+                    null, "Pression", "Pressure", null, null, null, true, pressure);
+            var manual = new dz.sh.hyflo.modules.operation.telemetry.domain.model.ReadingSourceNature("MANUAL", null, null,
+                    "Manual", null, null, null, true);
+            var scada = new dz.sh.hyflo.modules.operation.telemetry.domain.model.ReadingSourceNature("SCADA", null, null,
+                    "SCADA", null, null, null, true);
+            var accepted = new dz.sh.hyflo.modules.operation.telemetry.domain.model.ValidationStatus("ACCEPTED", null, null,
+                    "Accepted", null, null, null, true);
+            var rejected = new dz.sh.hyflo.modules.operation.telemetry.domain.model.ValidationStatus("REJECTED", null, null,
+                    "Rejected", null, null, null, true);
+            var good = new dz.sh.hyflo.modules.operation.telemetry.domain.model.QualityFlag("GOOD", null, null,
+                    "Good", null, null, null, true, "INFO");
+            var bad = new dz.sh.hyflo.modules.operation.telemetry.domain.model.QualityFlag("REJECTED", null, null,
+                    "Rejected", null, null, null, true, "ERROR");
+            for (var row : List.of(pressure, length, unit, wrong, metric, manual, scada, accepted, rejected, good, bad))
+                entityManager.persist(row);
+            return new R08Catalog(manual.getId(), scada.getId(), metric.getId(), unit.getId(), wrong.getId(),
+                    accepted.getId(), rejected.getId(), good.getId(), bad.getId());
+        });
+        String configToken = login("r08-config"), captureToken = login(captureName), qualifyToken = login("r08-qualify"), readToken = login("r08-reader");
+        String root = "/v1/telemetry/systems/" + systemIds[0];
+        String query = "?companyId=" + company;
+        assertProblem(get(root + "/observations" + query, admin), 403, "ACCESS_DENIED");
+        assertConfigured(get(root + "/lookups/source-natures" + query, configToken), 200);
+        assertProblem(post(root + "/sources" + query, networkBody(
+                "'code':'R08_SCADA','nameEn':'Not manual','sourceNatureId':'%s'", catalog.scada()), configToken), 400, "INVALID_REQUEST");
+        var source = post(root + "/sources" + query, networkBody(
+                "'code':'R08_MANUAL','nameEn':'Manual station record','sourceNatureId':'%s'", catalog.manual()), configToken);
+        assertConfigured(source, 201);
+        String sourceId = JsonPath.read(source.body(), "$.id");
+        Instant from = Instant.now().truncatedTo(java.time.temporal.ChronoUnit.SECONDS).minusSeconds(120);
+        Instant at = from.plusSeconds(30);
+        assertProblem(post(root + "/points" + query, networkBody(
+                "'code':'R08_BAD_UNIT','nameEn':'Bad unit','sourceId':'%s','metricId':'%s','unitId':'%s','effectiveFrom':'%s'",
+                sourceId, catalog.metric(), catalog.wrongUnit(), from), configToken), 400, "INVALID_REQUEST");
+        var point = post(root + "/points" + query, networkBody(
+                "'code':'R08_POINT','nameEn':'Discharge pressure','sourceId':'%s','metricId':'%s','unitId':'%s','effectiveFrom':'%s','effectiveTo':'%s'",
+                sourceId, catalog.metric(), catalog.unit(), from, from.plusSeconds(3600)), configToken);
+        assertConfigured(point, 201);
+        String pointId = JsonPath.read(point.body(), "$.pointId");
+        String bindingId = JsonPath.read(point.body(), "$.bindingId");
+        assertThat(JsonPath.<String>read(point.body(), "$.sourceKind")).isEqualTo("MANUAL");
+        assertThat(JsonPath.<String>read(point.body(), "$.metric.id")).isEqualTo(String.valueOf(catalog.metric()));
+        return new R08Fixture(company, systemIds[0], systemIds[1], systemIds[2], admin, configToken, captureToken,
+                qualifyToken, readToken, captureActor, qualify, captureGrant, readGrant, qualifyRole, catalog,
+                sourceId, pointId, bindingId, from, at);
+    }
+    private static String telemetryCapture(R08Fixture f, String key, String value, Instant at) {
+        return """
+                {"pointId":"%s","bindingId":"%s","sourceTimestamp":"%s","numericValue":"%s",
+                 "unitId":"%s","pressureBasis":"ABSOLUTE","notes":"Synthetic record","submissionId":"%s"}
+                """.formatted(f.point(), f.binding(), at, value, f.catalog().unit(), key);
+    }
+    private static String telemetryAssessment(long status, long flag) {
+        return networkBody("'validationStatusId':'%s','qualityFlagId':'%s'", status, flag);
+    }
+    private static String submission() { return java.util.UUID.randomUUID().toString(); }
+    private static String r08Id(HttpResponse<String> response, int status) {
+        assertConfigured(response, status);
+        return JsonPath.read(response.body(), "$.id");
+    }
+
+    @Test
+    void capturesAndQualifiesScopedManualTelemetryThroughHttp() throws Exception {
+        var f = telemetryFixture(false);
+        String endpoint = f.url("/observations");
+        var points = get(f.url("/points"), f.capture());
+        assertConfigured(points, 200);
+        assertThat(JsonPath.<String>read(points.body(), "$.items[0].pointId")).isEqualTo(f.point());
+        assertThat(JsonPath.<List<Object>>read(get(f.url("/lookups/metrics") + "&language=fr", f.configure()).body(), "$.items")).hasSize(1);
+        assertThat(JsonPath.<String>read(get(f.url("/lookups/metrics") + "&language=fr", f.configure()).body(), "$.items[0].label")).isEqualTo("Pression");
+        assertThat(JsonPath.<List<Object>>read(get(f.url("/lookups/units") + "&metricId=" + f.catalog().metric(), f.configure()).body(), "$.items")).hasSize(1);
+        assertProblem(get(endpoint, f.capture()), 403, "ACCESS_DENIED");
+        assertProblem(get(f.url("/lookups/quality-flags"), f.qualify()), 403, "ACCESS_DENIED");
+        long foreignSource = new TransactionTemplate(transactions).execute(tx -> {
+            long owner = entityManager.find(PipelineSystem.class, f.foreignSystem()).getOwnerOrganizationUnitId();
+            var nature = entityManager.find(dz.sh.hyflo.modules.operation.telemetry.domain.model.ReadingSourceNature.class, f.catalog().manual());
+            var source = new dz.sh.hyflo.modules.operation.telemetry.domain.model.DataSource("R08_FOREIGN_SOURCE",
+                    null, null, "Foreign source", null, null, null, true, owner, null, nature);
+            entityManager.persist(source);
+            return source.getId();
+        });
+        assertProblem(post(f.url("/points"), networkBody(
+                "'code':'R08_FOREIGN_POINT','nameEn':'Foreign','sourceId':'%s','metricId':'%s','unitId':'%s','effectiveFrom':'%s'",
+                foreignSource, f.catalog().metric(), f.catalog().unit(), f.from()), f.configure()), 403, "ACCESS_DENIED");
+        String body = telemetryCapture(f, submission(), "63.125", f.at());
+        String key = r08Id(post(endpoint, body, f.capture()), 201);
+        String detail = f.url("/observations/" + key);
+        assertThat(JsonPath.<String>read(get(detail, f.read()).body(), "$.qualificationState")).isEqualTo("PENDING");
+        assertProblem(post(endpoint, body, f.read()), 403, "ACCESS_DENIED");
+        assertProblem(post(endpoint, telemetryCapture(f, submission(), "63.125", f.from().minusSeconds(1)), f.capture()),
+                400, "INVALID_REQUEST");
+        assertProblem(post(endpoint, telemetryCapture(f, submission(), "63.125",
+                Instant.now().truncatedTo(java.time.temporal.ChronoUnit.SECONDS).plusSeconds(60)), f.capture()), 400, "INVALID_REQUEST");
+        assertProblem(post(endpoint, telemetryCapture(f, submission(), "63.125", f.at()).replace("\"ABSOLUTE\"", "\"STANDARD\""), f.capture()),
+                400, "INVALID_REQUEST");
+        assertProblem(post(endpoint, telemetryCapture(f, submission(), "63.125", f.at()).replace("\"unitId\":\"" + f.catalog().unit() + "\"",
+                "\"unitId\":\"" + f.catalog().wrongUnit() + "\""), f.capture()), 400, "INVALID_REQUEST");
+        assertProblem(post(endpoint, telemetryCapture(f, submission(), "63.125", f.at()).replace("\"63.125\"", "63.125"), f.capture()),
+                400, "INVALID_REQUEST");
+        assertProblem(post(endpoint, telemetryCapture(f, submission(), "63.125", f.at()).replace("\"notes\":", "\"trusted\":true,\"notes\":"), f.capture()),
+                400, "INVALID_REQUEST");
+        assertProblem(get("/v1/telemetry/systems/" + f.foreignSystem() + "/observations?companyId=" + f.company(), f.read()), 403, "ACCESS_DENIED");
+        assertProblem(get("/v1/telemetry/systems/" + f.otherSystem() + "/observations/" + key + "?companyId=" + f.company(), f.read()),
+                403, "ACCESS_DENIED");
+        assertProblem(get(f.url("/observations") + "&pointId=" + Long.MAX_VALUE, f.read()), 403, "ACCESS_DENIED");
+        // Grant the capture actor qualification in the isolated fixture to exercise separation of duties, not merely a missing permission.
+        new TransactionTemplate(transactions).executeWithoutResult(tx -> {
+            var capture = entityManager.find(User.class, f.captureActor());
+            var assessor = entityManager.find(User.class, f.qualifyActor());
+            grant(capture, entityManager.find(Role.class, f.qualifyRole()), AuthorizationScope.global(f.company()),
+                    Instant.now().minusSeconds(1), null, assessor);
+            grant(assessor, entityManager.find(UserRoleGrant.class, f.captureGrant()).getRole(), AuthorizationScope.global(f.company()),
+                    Instant.now().minusSeconds(1), null, capture);
+        });
+        assertProblem(post(endpoint, body, f.qualify()), 409, "TELEMETRY_CONFLICT");
+        String assess = f.url("/observations/" + key + "/assessment");
+        String acceptBody = telemetryAssessment(f.catalog().accepted(), f.catalog().good());
+        assertProblem(post(assess, acceptBody, f.capture()), 403, "ACCESS_DENIED");
+        assertProblem(post(assess, telemetryAssessment(f.catalog().accepted(), f.catalog().bad()), f.qualify()), 400, "INVALID_REQUEST");
+        var accepted = post(assess, acceptBody, f.qualify());
+        assertConfigured(accepted, 201);
+        assertThat(JsonPath.<String>read(accepted.body(), "$.qualificationState")).isEqualTo("ACCEPTED");
+        assertThat(JsonPath.<String>read(accepted.body(), "$.numericValue")).isEqualTo("63.125");
+        assertThat(JsonPath.<String>read(accepted.body(), "$.sourceKind")).isEqualTo("MANUAL");
+        assertThat(JsonPath.<String>read(accepted.body(), "$.recordedByActorId")).isEqualTo(String.valueOf(f.captureActor()));
+        assertThat(JsonPath.<String>read(accepted.body(), "$.assessment.assessedByActorId")).isEqualTo(String.valueOf(f.qualifyActor()));
+        String trusted = JsonPath.read(accepted.body(), "$.trustedReadingId");
+        assertThat(trusted).isNotBlank();
+        assertThat(JsonPath.<String>read(get(detail, f.read()).body(), "$.trustedReadingId")).isEqualTo(trusted);
+        assertThat(jdbc.queryForObject("SELECT F_10 FROM T_40_01_13 WHERE F_00=?", Long.class, Long.parseLong(trusted))).isEqualTo(Long.parseLong(key));
+        assertThat(jdbc.queryForObject("SELECT F_02 FROM T_40_01_13 WHERE F_00=?", BigDecimal.class, Long.parseLong(trusted)))
+                .isEqualByComparingTo("63.125");
+        var replay = post(endpoint, body, f.capture());
+        assertConfigured(replay, 200);
+        assertThat(JsonPath.<Object>read(replay.body(), "$.assessment")).isNull();
+        assertProblem(post(assess, telemetryAssessment(f.catalog().rejected(), f.catalog().bad()), f.qualify()), 409, "TELEMETRY_CONFLICT");
+
+        String rejectedKey = r08Id(post(endpoint, telemetryCapture(f, submission(), "62.8", f.at()), f.capture()), 201);
+        var rejected = post(f.url("/observations/" + rejectedKey + "/assessment"),
+                telemetryAssessment(f.catalog().rejected(), f.catalog().bad()), f.qualify());
+        assertConfigured(rejected, 201);
+        assertThat(JsonPath.<String>read(rejected.body(), "$.qualificationState")).isEqualTo("REJECTED");
+        assertThat(JsonPath.<Object>read(rejected.body(), "$.trustedReadingId")).isNull();
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM T_40_01_13 WHERE F_10=?", Long.class, Long.parseLong(rejectedKey))).isZero();
+
+        // Legacy ambiguous interval fixture: reject rather than select one binding by sort order.
+        long overlap = new TransactionTemplate(transactions).execute(tx -> {
+            var b = entityManager.find(dz.sh.hyflo.modules.operation.telemetry.domain.model.TelemetryPointBinding.class, Long.valueOf(f.binding()));
+            var other = new dz.sh.hyflo.modules.operation.telemetry.domain.model.TelemetryPointBinding("PIPELINE_SYSTEM",
+                    f.from().plusSeconds(1), null, f.system(), null, b.getTelemetryPoint(), b.getDataSource());
+            entityManager.persist(other);
+            return other.getId();
+        });
+        try {
+            assertProblem(post(endpoint, telemetryCapture(f, submission(), "1", f.at()), f.capture()), 409, "TELEMETRY_CONFLICT");
+        } finally {
+            jdbc.update("DELETE FROM T_40_01_09 WHERE F_00=?", overlap);
+        }
+        // Bounded list continuation without 50 extra HTTP transactions.
+        new TransactionTemplate(transactions).executeWithoutResult(tx -> {
+            var b = entityManager.find(dz.sh.hyflo.modules.operation.telemetry.domain.model.TelemetryPointBinding.class, Long.valueOf(f.binding()));
+            var metric = entityManager.find(dz.sh.hyflo.modules.foundation.reference.domain.model.MeasurementMetric.class, f.catalog().metric());
+            var unit = entityManager.find(MeasurementUnit.class, f.catalog().unit());
+            var domain = metric.getMeasurementDomain();
+            var ref = new dz.sh.hyflo.modules.foundation.reference.contract.MeasurementReference(
+                    new dz.sh.hyflo.modules.foundation.reference.contract.MeasurementReference.Metric(metric.getId(), domain.getId(), domain.getCode()),
+                    new dz.sh.hyflo.modules.foundation.reference.contract.MeasurementReference.Unit(unit.getId(), domain.getId(), domain.getCode(), unit.getCode()));
+            Instant recorded = Instant.now().truncatedTo(java.time.temporal.ChronoUnit.MICROS);
+            for (int n = 0; n < 50; n++) entityManager.persist(new dz.sh.hyflo.modules.operation.telemetry.domain.model.TelemetryReading(
+                    LocalDate.ofInstant(f.at(), ZoneOffset.UTC), f.at(), recorded, recorded, null, null, null, submission(),
+                    new BigDecimal("63.125"), null, null, "ABSOLUTE", null, null, null, null, null, null,
+                    f.catalog().unit(), null, f.captureActor(), null, b, null, null, null, null, null, ref));
+        });
+        var page = get(endpoint, f.read());
+        assertConfigured(page, 200);
+        assertThat(JsonPath.<List<Object>>read(page.body(), "$.items")).hasSize(50);
+        String cursor = JsonPath.read(page.body(), "$.nextAfterId");
+        assertThat(cursor).isEqualTo(JsonPath.<String>read(page.body(), "$.items[49].id"));
+        var tail = get(endpoint + "&afterId=" + cursor, f.read());
+        assertConfigured(tail, 200);
+        assertThat(JsonPath.<List<Object>>read(tail.body(), "$.items")).hasSize(2);
+        assertThat(JsonPath.<Object>read(tail.body(), "$.nextAfterId")).isNull();
+        new TransactionTemplate(transactions).executeWithoutResult(tx ->
+                entityManager.find(MeasurementUnit.class, f.catalog().unit()).retire());
+        assertProblem(post(endpoint, telemetryCapture(f, submission(), "63.125", f.at()), f.capture()), 400, "INVALID_REQUEST");
+        // Restore only this disposable fixture to isolate the separate metric-retirement check.
+        jdbc.update("UPDATE T_10_03_03 SET F_06=true WHERE F_00=?", f.catalog().unit());
+        new TransactionTemplate(transactions).executeWithoutResult(tx ->
+                entityManager.find(dz.sh.hyflo.modules.foundation.reference.domain.model.MeasurementMetric.class, f.catalog().metric()).retire());
+        assertProblem(post(endpoint, telemetryCapture(f, submission(), "63.125", f.at()), f.capture()), 400, "INVALID_REQUEST");
+        assertConfigured(post(endpoint, body, f.capture()), 200);
+        assertConfigured(get(detail, f.read()), 200);
+        long reader = jdbc.queryForObject("SELECT F_08 FROM T_10_01_15 WHERE F_00=?", Long.class, f.readGrant());
+        assertConfigured(post(alarmGrants(reader) + "/" + f.readGrant() + "/revoke?companyId=" + f.company(), "", f.admin()), 204);
+        assertProblem(get(endpoint + "&afterId=" + cursor, f.read()), 403, "ACCESS_DENIED");
+        var api = get("/api-docs", f.admin());
+        assertThat(api.statusCode()).isEqualTo(200);
+        Map<String,Object> paths = JsonPath.read(api.body(), "$.paths");
+        String prefix = "/v1/telemetry/systems/{pipelineSystemId}";
+        assertThat(paths).containsKeys(prefix + "/sources", prefix + "/points", prefix + "/lookups/{catalog}",
+                prefix + "/observations", prefix + "/observations/{readingId}", prefix + "/observations/{readingId}/assessment",
+                "/v1/identity/users/{userId}/role-grants/telemetry-initialize");
+        assertThat(paths.get(prefix + "/observations").toString()).contains("get=", "post=");
+    }
+
+    @Test
+    void serializesTelemetryAppointmentsAndManualReplayWithAtomicAudit() throws Exception {
+        var f = telemetryFixture(true);
+        String endpoint = f.url("/observations");
+        String body = telemetryCapture(f, submission(), "63.125", f.at());
+        // Inject audit failure after a raw insert; the whole transaction must roll back.
+        jdbc.execute("CREATE TRIGGER hyflo_test_r08_capture BEFORE INSERT ON T_20_02_02 FOR EACH ROW "
+                + "SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='synthetic telemetry operation audit failure'");
+        try {
+            assertProblem(post(endpoint, body, f.capture()), 503, "IDENTITY_UNAVAILABLE");
+        } finally {
+            jdbc.execute("DROP TRIGGER hyflo_test_r08_capture");
+        }
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM T_40_01_11", Long.class)).isZero();
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM T_20_02_01 WHERE F_01='telemetry' AND F_02='observation.capture'", Long.class)).isZero();
+        var a = client.sendAsync(postRequest(endpoint, body, f.capture()), HttpResponse.BodyHandlers.ofString());
+        var b = client.sendAsync(postRequest(endpoint, body, f.capture()), HttpResponse.BodyHandlers.ofString());
+        var left = a.get(25, java.util.concurrent.TimeUnit.SECONDS);
+        var right = b.get(25, java.util.concurrent.TimeUnit.SECONDS);
+        assertThat(List.of(left.statusCode(), right.statusCode())).containsExactlyInAnyOrder(201, 200);
+        String raw = JsonPath.read(left.body(), "$.id");
+        assertThat(JsonPath.<String>read(right.body(), "$.id")).isEqualTo(raw);
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM T_40_01_11", Long.class)).isOne();
+        assertProblem(post(endpoint, body.replace("\"63.125\"", "\"63.126\""), f.capture()), 409, "TELEMETRY_CONFLICT");
+        String different = telemetryCapture(f, submission(), "64", f.at());
+        var c = client.sendAsync(postRequest(endpoint, different, f.capture()), HttpResponse.BodyHandlers.ofString());
+        var d = client.sendAsync(postRequest(endpoint, different.replace("\"64\"", "\"65\""), f.capture()), HttpResponse.BodyHandlers.ofString());
+        assertThat(List.of(c.get(25, java.util.concurrent.TimeUnit.SECONDS).statusCode(),
+                d.get(25, java.util.concurrent.TimeUnit.SECONDS).statusCode())).containsExactlyInAnyOrder(201, 409);
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM T_40_01_11", Long.class)).isEqualTo(2L);
+
+        String assess = f.url("/observations/" + raw + "/assessment");
+        String accepted = telemetryAssessment(f.catalog().accepted(), f.catalog().good());
+        jdbc.execute("CREATE TRIGGER hyflo_test_r08_assessment BEFORE INSERT ON T_20_02_02 FOR EACH ROW "
+                + "SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='synthetic telemetry assessment audit failure'");
+        try {
+            assertProblem(post(assess, accepted, f.qualify()), 503, "IDENTITY_UNAVAILABLE");
+        } finally {
+            jdbc.execute("DROP TRIGGER hyflo_test_r08_assessment");
+        }
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM T_40_01_12", Long.class)).isZero();
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM T_40_01_13", Long.class)).isZero();
+        var e = client.sendAsync(postRequest(assess, accepted, f.qualify()), HttpResponse.BodyHandlers.ofString());
+        var g = client.sendAsync(postRequest(assess, accepted, f.qualify()), HttpResponse.BodyHandlers.ofString());
+        var first = e.get(25, java.util.concurrent.TimeUnit.SECONDS);
+        var second = g.get(25, java.util.concurrent.TimeUnit.SECONDS);
+        assertThat(List.of(first.statusCode(), second.statusCode())).containsExactlyInAnyOrder(201, 200);
+        assertThat(JsonPath.<String>read(first.body(), "$.trustedReadingId")).isEqualTo(JsonPath.<String>read(second.body(), "$.trustedReadingId"));
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM T_40_01_12", Long.class)).isOne();
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM T_40_01_13", Long.class)).isOne();
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM T_20_02_01 WHERE F_01='telemetry' AND F_02='observation.assess'", Long.class)).isOne();
+        assertProblem(post(assess, telemetryAssessment(f.catalog().rejected(), f.catalog().bad()), f.qualify()), 409, "TELEMETRY_CONFLICT");
+
+        // Expire the capture grant while an admitted request waits for its point lock.
+        jdbc.update("UPDATE T_10_01_15 SET F_02=? WHERE F_00=?", Timestamp.from(Instant.now().plusSeconds(5)), f.captureGrant());
+        var waiting = new java.util.concurrent.atomic.AtomicReference<java.util.concurrent.CompletableFuture<HttpResponse<String>>>();
+        new TransactionTemplate(transactions).executeWithoutResult(tx -> {
+            jdbc.queryForObject("SELECT F_00 FROM T_40_01_08 WHERE F_00=? FOR UPDATE", Long.class, Long.valueOf(f.point()));
+            waiting.set(client.sendAsync(postRequest(endpoint, telemetryCapture(f, submission(), "66", f.at()), f.capture()),
+                    HttpResponse.BodyHandlers.ofString()));
+            try {
+                Thread.sleep(1000);
+                assertThat(waiting.get().isDone()).isFalse();
+                Thread.sleep(5000);
+                assertThat(waiting.get().isDone()).isFalse();
+            } catch (InterruptedException ex) {
+                Thread.currentThread().interrupt();
+                throw new AssertionError(ex);
+            }
+        });
+        assertProblem(waiting.get().get(25, java.util.concurrent.TimeUnit.SECONDS), 403, "ACCESS_DENIED");
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM T_40_01_11", Long.class)).isEqualTo(2L);
+        assertProblem(post(endpoint, body, f.capture()), 403, "ACCESS_DENIED");
+    }
 }

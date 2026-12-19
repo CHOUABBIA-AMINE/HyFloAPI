@@ -21,6 +21,14 @@ package dz.sh.hyflo.modules.operation.telemetry.infrastructure.persistence.repos
 
 import dz.sh.hyflo.modules.operation.telemetry.domain.model.ValidationStatus;
 import org.springframework.data.repository.Repository;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.domain.Pageable;
+import jakarta.persistence.LockModeType;
 
 public interface ValidationStatusRepository extends Repository<ValidationStatus, Long> {
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select s from ValidationStatus s where s.id=:id")
+    java.util.Optional<ValidationStatus> lockSelected(long id);
+    java.util.List<ValidationStatus> findByCodeInAndActiveTrueAndIdGreaterThanOrderById(java.util.Collection<String> codes, long after, Pageable page);
 }

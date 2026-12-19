@@ -21,6 +21,12 @@ package dz.sh.hyflo.modules.operation.telemetry.infrastructure.persistence.repos
 
 import dz.sh.hyflo.modules.operation.telemetry.domain.model.TelemetryQualityAssessment;
 import org.springframework.data.repository.Repository;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.domain.Pageable;
+import jakarta.persistence.LockModeType;
 
 public interface TelemetryQualityAssessmentRepository extends Repository<TelemetryQualityAssessment, Long> {
+    TelemetryQualityAssessment save(TelemetryQualityAssessment assessment);
+    java.util.List<TelemetryQualityAssessment> findByTelemetryReadingIdOrderById(long reading, Pageable page);
 }

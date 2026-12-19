@@ -25,4 +25,8 @@ import java.util.Optional;
 
 public interface MeasurementMetricRepository extends Repository<MeasurementMetric, Long> {
     Optional<MeasurementMetric> findById(Long id);
+    @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+    @org.springframework.data.jpa.repository.Query("select m from MeasurementMetric m where m.id = :id")
+    Optional<MeasurementMetric> lockForTelemetry(long id);
+    java.util.List<MeasurementMetric> findByActiveTrueAndMeasurementDomainIsNotNullAndIdGreaterThanOrderById(long after, org.springframework.data.domain.Pageable page);
 }

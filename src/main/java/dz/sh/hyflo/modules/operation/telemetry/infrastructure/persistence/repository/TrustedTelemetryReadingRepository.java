@@ -22,7 +22,13 @@ package dz.sh.hyflo.modules.operation.telemetry.infrastructure.persistence.repos
 import dz.sh.hyflo.modules.operation.telemetry.domain.model.TrustedTelemetryReading;
 import java.util.Optional;
 import org.springframework.data.repository.Repository;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.domain.Pageable;
+import jakarta.persistence.LockModeType;
 
 public interface TrustedTelemetryReadingRepository extends Repository<TrustedTelemetryReading, Long> {
     Optional<TrustedTelemetryReading> findById(Long id);
+    TrustedTelemetryReading save(TrustedTelemetryReading reading);
+    java.util.List<TrustedTelemetryReading> findByTelemetryReadingIdOrderById(long reading, Pageable page);
 }

@@ -29,7 +29,7 @@ import java.util.Objects;
 
 /** Reviewed executable capabilities, not customer role configuration. */
 public final class CapabilityManifest {
-    public static final String ID = "hyflo-identity-capabilities-v20";
+    public static final String ID = "hyflo-identity-capabilities-v21";
     public static final String ORGANIZATION_READ = "organization.read";
     public static final String ORGANIZATION_MANAGE = "organization.manage";
     public static final String FACILITY_READ = "facility.read";
@@ -42,6 +42,10 @@ public final class CapabilityManifest {
     public static final String PARTY_MANAGE = "platform-party.manage";
     public static final String POSITION_READ = "platform-position.read";
     public static final String POSITION_MANAGE = "platform-position.manage";
+    public static final String TELEMETRY_READ = "telemetry.read";
+    public static final String TELEMETRY_CONFIGURE = "telemetry.configure";
+    public static final String TELEMETRY_CAPTURE = "telemetry.capture";
+    public static final String TELEMETRY_QUALIFY = "telemetry.qualify";
     public static final String ALARM_READ = "alarm.read";
     public static final String NETWORK_READ = "network.read";
     public static final String OVERVIEW_INVENTORY_READ = "overview-inventory.read";
@@ -59,7 +63,7 @@ public final class CapabilityManifest {
             entry(TOPOLOGY_READ), entry(TOPOLOGY_MANAGE),
             entry(EQUIPMENT_READ), entry(EQUIPMENT_MANAGE),
             entry(PARTY_READ), entry(PARTY_MANAGE),
-            entry(ALARM_READ), entry(OVERVIEW_INVENTORY_READ), entry(NETWORK_READ), entry(NETWORK_GLOBAL_READ), entry(OVERVIEW_INVENTORY_GLOBAL_READ), entry(SecurityHistoryService.COMPANY_READ), entry(PlatformAuthorizationService.SECURITY_HISTORY_READ), entry(PlatformAuthorizationService.ROLE_READ),
+            entry(TELEMETRY_READ), entry(TELEMETRY_CONFIGURE), entry(TELEMETRY_CAPTURE), entry(TELEMETRY_QUALIFY), entry(ALARM_READ), entry(OVERVIEW_INVENTORY_READ), entry(NETWORK_READ), entry(NETWORK_GLOBAL_READ), entry(OVERVIEW_INVENTORY_GLOBAL_READ), entry(SecurityHistoryService.COMPANY_READ), entry(PlatformAuthorizationService.SECURITY_HISTORY_READ), entry(PlatformAuthorizationService.ROLE_READ),
             entry(PlatformAuthorizationService.ROLE_CREATE), entry(PlatformAuthorizationService.CAPABILITY_RECONCILE),
             entry(PlatformAuthorizationService.PERMISSION_READ), entry(PlatformAuthorizationService.PERMISSION_ASSOCIATE),
             entry(PlatformAuthorizationService.PERMISSION_REMOVE), entry(PlatformAuthorizationService.ROLE_RENAME),

@@ -21,6 +21,14 @@ package dz.sh.hyflo.modules.operation.telemetry.infrastructure.persistence.repos
 
 import dz.sh.hyflo.modules.operation.telemetry.domain.model.TelemetryPoint;
 import org.springframework.data.repository.Repository;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.domain.Pageable;
+import jakarta.persistence.LockModeType;
 
 public interface TelemetryPointRepository extends Repository<TelemetryPoint, Long> {
+    TelemetryPoint save(TelemetryPoint point);
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select p from TelemetryPoint p where p.id=:id")
+    java.util.Optional<TelemetryPoint> lockSelected(long id);
 }

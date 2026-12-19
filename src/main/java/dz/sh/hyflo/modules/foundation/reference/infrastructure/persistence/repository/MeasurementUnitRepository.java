@@ -30,4 +30,7 @@ public interface MeasurementUnitRepository extends Repository<MeasurementUnit, L
     @org.springframework.data.jpa.repository.Query("select t from MeasurementUnit t where t.id = :id")
     java.util.Optional<MeasurementUnit> lockForEquipment(long id);
     java.util.List<MeasurementUnit> findByMeasurementDomainIdAndActiveTrueAndIdGreaterThanOrderById(long domain, long after, org.springframework.data.domain.Pageable page);
+    @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+    @org.springframework.data.jpa.repository.Query("select u from MeasurementUnit u where u.id = :id")
+    Optional<MeasurementUnit> lockForTelemetry(long id);
 }

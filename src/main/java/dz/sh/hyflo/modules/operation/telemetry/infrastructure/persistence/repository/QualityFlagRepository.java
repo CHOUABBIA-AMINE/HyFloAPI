@@ -21,6 +21,14 @@ package dz.sh.hyflo.modules.operation.telemetry.infrastructure.persistence.repos
 
 import dz.sh.hyflo.modules.operation.telemetry.domain.model.QualityFlag;
 import org.springframework.data.repository.Repository;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.domain.Pageable;
+import jakarta.persistence.LockModeType;
 
 public interface QualityFlagRepository extends Repository<QualityFlag, Long> {
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select q from QualityFlag q where q.id=:id")
+    java.util.Optional<QualityFlag> lockSelected(long id);
+    java.util.List<QualityFlag> findByActiveTrueAndIdGreaterThanOrderById(long after, Pageable page);
 }

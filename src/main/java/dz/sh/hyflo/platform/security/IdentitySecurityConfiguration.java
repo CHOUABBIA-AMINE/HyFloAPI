@@ -148,6 +148,7 @@ public class IdentitySecurityConfiguration {
                                 "/v1/identity/users/{userId}/sessions/revoke",
                                 "/v1/identity/users/{userId}/role-grants",
                                 "/v1/identity/users/{userId}/role-grants/alarm-reader-initialize",
+                                "/v1/identity/users/{userId}/role-grants/telemetry-initialize",
                                 "/v1/identity/users/{userId}/role-grants/organization-manager-initialize",
                                 "/v1/identity/users/{userId}/role-grants/{grantId}/revoke",
                                 "/v1/identity/users/{userId}/platform-role-grants",
@@ -247,6 +248,14 @@ public class IdentitySecurityConfiguration {
                                 "/v1/topology/systems/{systemId}/facilities",
                                 "/v1/topology/systems/{systemId}/facilities/{associationId}/unlink",
                                 "/v1/identity/users/{userId}/role-grants/network-manager-initialize").authenticated()
+                        .requestMatchers(HttpMethod.GET, "/v1/telemetry/systems/{pipelineSystemId}/lookups/{catalog}",
+                                "/v1/telemetry/systems/{pipelineSystemId}/points",
+                                "/v1/telemetry/systems/{pipelineSystemId}/observations",
+                                "/v1/telemetry/systems/{pipelineSystemId}/observations/{readingId}").authenticated()
+                        .requestMatchers(HttpMethod.POST, "/v1/telemetry/systems/{pipelineSystemId}/sources",
+                                "/v1/telemetry/systems/{pipelineSystemId}/points",
+                                "/v1/telemetry/systems/{pipelineSystemId}/observations",
+                                "/v1/telemetry/systems/{pipelineSystemId}/observations/{readingId}/assessment").authenticated()
                         .anyRequest().denyAll())
                 .addFilterBefore(new BearerAuthenticationFilter(tokens, sessions), AnonymousAuthenticationFilter.class)
                 .build();

@@ -82,4 +82,39 @@ public class MeasurementReferenceService {
         if (!unit.active() || unit.domain() != selectionDomain) throw new IllegalStateException("Ineligible unit");
         return unit;
     }
+    @Transactional(propagation = org.springframework.transaction.annotation.Propagation.MANDATORY)
+    public MeasurementReference lockTelemetryReference(long metricId, long unitId) {
+        var metric = metrics.lockForTelemetry(metricId).filter(m -> m.isActive() && m.getMeasurementDomain() != null)
+                .orElseThrow(() -> new IllegalArgumentException("Ineligible measurement metric"));
+        var unit = units.lockForTelemetry(unitId).filter(u -> u.isActive())
+                .orElseThrow(() -> new IllegalArgumentException("Ineligible measurement unit"));
+        var domain = metric.getMeasurementDomain();
+        return new MeasurementReference(new MeasurementReference.Metric(metric.getId(), domain.getId(), domain.getCode()),
+                new MeasurementReference.Unit(unit.getId(), unit.getMeasurementDomain().getId(),
+                        unit.getMeasurementDomain().getCode(), unit.getCode()));
+    }
+
+    public record TelemetryCatalogItem(long id, String code, String ar, String fr, String en, boolean active) {}
+    private TelemetryCatalogItem telemetryMetric(dz.sh.hyflo.modules.foundation.reference.domain.model.MeasurementMetric metric) {
+        return new TelemetryCatalogItem(metric.getId(), metric.getCode(), metric.getNameAr(), metric.getNameFr(), metric.getNameEn(), metric.isActive());
+    }
+    private TelemetryCatalogItem telemetryUnit(dz.sh.hyflo.modules.foundation.reference.domain.model.MeasurementUnit unit) {
+        return new TelemetryCatalogItem(unit.getId(), unit.getCode(), unit.getNameAr(), unit.getNameFr(), unit.getNameEn(), unit.isActive());
+    }
+    public java.util.List<TelemetryCatalogItem> telemetryMetrics(long after) {
+        return metrics.findByActiveTrueAndMeasurementDomainIsNotNullAndIdGreaterThanOrderById(after,
+                org.springframework.data.domain.PageRequest.of(0, 51)).stream().map(this::telemetryMetric).toList();
+    }
+    public java.util.List<TelemetryCatalogItem> telemetryUnits(long metricId, long after) {
+        var metric = resolveMetric(metricId, true);
+        if (!metric.numeric()) throw new IllegalArgumentException("Numeric metric required");
+        return units.findByMeasurementDomainIdAndActiveTrueAndIdGreaterThanOrderById(metric.domainId(), after,
+                org.springframework.data.domain.PageRequest.of(0, 51)).stream().map(this::telemetryUnit).toList();
+    }
+    public TelemetryCatalogItem telemetryMetricItem(long id) {
+        return metrics.findById(id).map(this::telemetryMetric).orElseThrow(() -> new IllegalStateException("Missing recorded metric"));
+    }
+    public TelemetryCatalogItem telemetryUnitItem(long id) {
+        return units.findById(id).map(this::telemetryUnit).orElseThrow(() -> new IllegalStateException("Missing recorded unit"));
+    }
 }

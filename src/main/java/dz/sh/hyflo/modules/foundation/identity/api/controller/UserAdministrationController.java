@@ -213,6 +213,15 @@ public class UserAdministrationController {
     }
 
     @ApiResponse(responseCode = "201", content = @Content(schema = @Schema(implementation = UserRoleGrantResponse.class)))
+    @PostMapping(path = "/{userId}/role-grants/telemetry-initialize", consumes = MediaType.APPLICATION_JSON_VALUE)
+    public ResponseEntity<?> initializeTelemetry(@AuthenticationPrincipal CurrentIdentity principal,
+            @RequestParam(name = "companyId") String company, @PathVariable("userId") String userId,
+            @RequestParam(name = "capability") String capability, @Valid @RequestBody AssignPlatformRoleGrantRequest request) {
+        return execute(HttpStatus.CREATED, correlation -> grantResponse(accounts.initializeTelemetry(principal,
+                positive(company), positive(userId), request.roleId(), capability, request.reason(), correlation)), false);
+    }
+
+    @ApiResponse(responseCode = "201", content = @Content(schema = @Schema(implementation = UserRoleGrantResponse.class)))
     @PostMapping(path = "/{userId}/role-grants/alarm-reader-initialize", consumes = MediaType.APPLICATION_JSON_VALUE)
     public ResponseEntity<?> initializeAlarmReader(@AuthenticationPrincipal CurrentIdentity principal,
             @RequestParam(name = "companyId") String company, @PathVariable("userId") String userId,
