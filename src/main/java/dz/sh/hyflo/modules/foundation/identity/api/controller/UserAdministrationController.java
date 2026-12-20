@@ -240,6 +240,15 @@ public class UserAdministrationController {
     }
 
     @ApiResponse(responseCode = "201", content = @Content(schema = @Schema(implementation = UserRoleGrantResponse.class)))
+    @PostMapping(path = "/{userId}/role-grants/alarm-acknowledger-initialize", consumes = MediaType.APPLICATION_JSON_VALUE)
+    public ResponseEntity<?> initializeAlarmAcknowledger(@AuthenticationPrincipal CurrentIdentity principal,
+            @RequestParam(name = "companyId") String company, @PathVariable("userId") String userId,
+            @Valid @RequestBody AssignPlatformRoleGrantRequest request) {
+        return execute(HttpStatus.CREATED, correlation -> grantResponse(accounts.initializeAlarmAcknowledger(principal,
+                positive(company), positive(userId), request.roleId(), request.reason(), correlation)), false);
+    }
+
+    @ApiResponse(responseCode = "201", content = @Content(schema = @Schema(implementation = UserRoleGrantResponse.class)))
     @PostMapping(path = "/{userId}/role-grants/organization-manager-initialize", consumes = MediaType.APPLICATION_JSON_VALUE)
     public ResponseEntity<?> initializeOrganizationManager(@AuthenticationPrincipal CurrentIdentity principal,
             @RequestParam(name = "companyId") String company, @PathVariable("userId") String userId,

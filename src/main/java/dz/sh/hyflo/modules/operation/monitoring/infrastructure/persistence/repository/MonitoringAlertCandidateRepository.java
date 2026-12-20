@@ -32,4 +32,21 @@ import java.time.Instant;
 public interface MonitoringAlertCandidateRepository extends Repository<MonitoringAlertCandidate, Long> {
     MonitoringAlertCandidate save(MonitoringAlertCandidate candidate);
     List<MonitoringAlertCandidate> findByMonitoringEvaluationIdOrderById(long evaluation,Pageable page);
+
+    @Query("""
+            select c from MonitoringAlertCandidate c
+            join c.monitoringEvaluation e join e.monitoringThreshold t join t.monitoringRule r
+            where r.ownerCompanyId=:company and r.targetId=:system and r.targetTypeCode='PIPELINE_SYSTEM'
+              and r.telemetryPointBindingId is not null and c.candidateCode like 'R10.%' and c.id>:after
+            order by c.id
+            """)
+    List<MonitoringAlertCandidate> scopedAlarmCandidates(long company,long system,long after,Pageable page);
+    @Query("""
+            select c from MonitoringAlertCandidate c
+            join c.monitoringEvaluation e join e.monitoringThreshold t join t.monitoringRule r
+            where r.ownerCompanyId=:company and r.targetId=:system and r.targetTypeCode='PIPELINE_SYSTEM'
+              and r.telemetryPointBindingId is not null and c.candidateCode like 'R10.%' and c.id=:id
+            """)
+    Optional<MonitoringAlertCandidate> scopedAlarmCandidate(long company,long system,long id);
+
 }

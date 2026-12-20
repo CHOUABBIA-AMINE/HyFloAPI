@@ -64,7 +64,7 @@
           "capturesAndQualifiesScopedManualTelemetryThroughHttp",
           "serializesTelemetryAppointmentsAndManualReplayWithAtomicAudit",
           "evaluatesVersionedPressureThresholdsAndRaisesScopedAlarms",
-          "serializesMonitoringAppointmentsAndEvaluationReplayWithAtomicAudit"
+          "serializesMonitoringAppointmentsAndEvaluationReplayWithAtomicAudit",          "listsPersonalMonitoringAlarmsWithConsistentCountAndAcknowledgment",          "serializesAlarmAcknowledgerAppointmentAndAcknowledgmentWithAtomicAudit"
         ]
       }
     },
@@ -192,7 +192,7 @@
       "capturesAndQualifiesScopedManualTelemetryThroughHttp",
       "serializesTelemetryAppointmentsAndManualReplayWithAtomicAudit",
       "evaluatesVersionedPressureThresholdsAndRaisesScopedAlarms",
-      "serializesMonitoringAppointmentsAndEvaluationReplayWithAtomicAudit"
+      "serializesMonitoringAppointmentsAndEvaluationReplayWithAtomicAudit",      "listsPersonalMonitoringAlarmsWithConsistentCountAndAcknowledgment",      "serializesAlarmAcknowledgerAppointmentAndAcknowledgmentWithAtomicAudit"
     ],
     "IdentityBootstrapIT": [
       "initializesExactlyOnceWithCompanyScopeAndAtomicRollback",

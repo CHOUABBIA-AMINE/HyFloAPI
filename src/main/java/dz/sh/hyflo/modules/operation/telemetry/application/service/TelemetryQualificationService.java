@@ -46,6 +46,7 @@ public class TelemetryQualificationService {
     private final EffectiveAuthorizationService authorization;
 
     private final MonitoringAuthorizationService monitoring;
+    private final dz.sh.hyflo.modules.foundation.identity.application.service.PersonalAlarmAuthorizationService personalAlarmAuthority;
     private final TelemetryPointRepository points;
     private final TelemetryPointBindingRepository bindings;
     private final DataSourceRepository sources;
@@ -59,6 +60,7 @@ public class TelemetryQualificationService {
 
     public TelemetryQualificationService(TrustedTelemetryReadingRepository readings,
             EffectiveAuthorizationService authorization, MonitoringAuthorizationService monitoring,
+            dz.sh.hyflo.modules.foundation.identity.application.service.PersonalAlarmAuthorizationService personalAlarmAuthority,
             TelemetryPointRepository points, TelemetryPointBindingRepository bindings, DataSourceRepository sources,
             ReadingSourceNatureRepository natures, TelemetryReadingRepository rawReadings,
             TelemetryQualityAssessmentRepository assessments, ValidationStatusRepository statuses,
@@ -66,6 +68,7 @@ public class TelemetryQualificationService {
         this.readings = readings;
         this.authorization = authorization;
         this.monitoring = monitoring;
+        this.personalAlarmAuthority = personalAlarmAuthority;
         this.points = points;
         this.bindings = bindings;
         this.sources = sources;
@@ -194,4 +197,46 @@ public class TelemetryQualificationService {
     private static IllegalArgumentException invalid() {
         return new IllegalArgumentException("Invalid telemetry qualification evidence");
     }
+
+    /** Retained R10 observation, without requalifying historical evidence. */
+    public record RetainedAlarmReading(long rawId,long assessmentId,Instant observedAt,BigDecimal value,long unitId,String basis) {}
+    public RetainedAlarmReading retainedAlarmReading(CurrentIdentity principal,long company,long system,long point,long bindingId,long metric,long trustedId) {
+        personalAlarmAuthority.read(principal,company,system);
+        var trusted=readings.findById(trustedId).orElseThrow(TelemetryQualificationService::unavailable);
+        var raw=trusted.getTelemetryReading();
+        var assessment=trusted.getTelemetryQualityAssessment();
+        if(raw==null || assessment==null || assessment.getTelemetryReading()==null
+                || !Objects.equals(raw.getId(),assessment.getTelemetryReading().getId())) throw unavailable();
+        var binding=raw.getTelemetryPointBinding();
+        if(binding==null || !Objects.equals(binding.getId(),bindingId) || !Objects.equals(binding.getTargetId(),system)
+                || !"PIPELINE_SYSTEM".equals(binding.getTargetTypeCode()) || binding.getTopologyRevisionId()!=null
+                || !Objects.equals(binding.getTelemetryPoint().getId(),point)
+                || !Objects.equals(binding.getTelemetryPoint().getMeasurementMetricId(),metric)
+                || !Objects.equals(binding.getDataSource().getOwnerOrganizationUnitId(),company)
+                || !"MANUAL".equals(binding.getDataSource().getReadingSourceNature().getCode())
+                || binding.getDataSource().getExternalSystemId()!=null
+                || raw.getSourceTimestamp()==null || raw.getRecordedByActorId()==null
+                || raw.getPeriodStart()!=null || raw.getPeriodEnd()!=null || raw.getSourceSequenceNumber()!=null
+                || raw.getCalculationMethod()!=null || raw.getTextValue()!=null || raw.getBooleanValue()!=null
+                || raw.getNumericValue()==null || trusted.getNumericValue()==null
+                || trusted.getTextValue()!=null || trusted.getBooleanValue()!=null
+                || raw.getNumericValue().compareTo(trusted.getNumericValue())!=0
+                || raw.getMeasurementUnitId()==null || !Objects.equals(raw.getMeasurementUnitId(),trusted.getMeasurementUnitId())
+                || raw.getPressureBasis()==null || !Objects.equals(raw.getPressureBasis(),trusted.getPressureBasis())
+                || raw.getVolumeBasis()!=null || trusted.getVolumeBasis()!=null || raw.getReferenceTemperatureK()!=null
+                || trusted.getReferenceTemperatureK()!=null || raw.getReferencePressureBarAbsolute()!=null
+                || trusted.getReferencePressureBarAbsolute()!=null || assessment.getAssessedByActorId()==null
+                || Objects.equals(raw.getRecordedByActorId(),assessment.getAssessedByActorId())
+                || !"ACCEPTED".equals(assessment.getValidationStatus().getCode())
+                || !"GOOD".equals(assessment.getQualityFlag().getCode())
+                || assessment.getAssessedAt().isBefore(raw.getReceivedAt()) || trusted.getTrustedAt().isBefore(assessment.getAssessedAt()))
+            throw unavailable();
+        var snapshots=readings.findByTelemetryReadingIdOrderById(raw.getId(),TWO);
+        var decisions=assessments.findByTelemetryReadingIdOrderById(raw.getId(),TWO);
+        if(snapshots.size()!=1 || decisions.size()!=1 || !snapshots.getFirst().getId().equals(trusted.getId())
+                || !decisions.getFirst().getId().equals(assessment.getId())) throw unavailable();
+        return new RetainedAlarmReading(raw.getId(),assessment.getId(),raw.getSourceTimestamp(),trusted.getNumericValue(),trusted.getMeasurementUnitId(),trusted.getPressureBasis());
+    }
+    private static IllegalStateException unavailable(){return new IllegalStateException("Retained observation unavailable");}
+
 }

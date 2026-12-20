@@ -36,4 +36,8 @@ public interface AlarmLifecycleEventRepository extends Repository<AlarmLifecycle
                                     where previous.alarm.id = event.alarm.id)
             """)
     List<AlarmLifecycleEvent> findLatestForAlarms(Collection<Long> alarmIds);
+
+    @Query("select e from AlarmLifecycleEvent e join fetch e.resultingStatusAlarmClassification where e.alarm.id=:alarm order by e.sequence")
+    List<AlarmLifecycleEvent> history(long alarm,org.springframework.data.domain.Pageable page);
+
 }

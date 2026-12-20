@@ -24,6 +24,7 @@ import dz.sh.hyflo.modules.coordination.audit.application.service.TopologyManage
 import dz.sh.hyflo.modules.coordination.audit.application.service.EquipmentManagementAuditService;
 import dz.sh.hyflo.modules.coordination.audit.application.service.FacilityManagementAuditService;
 import dz.sh.hyflo.modules.coordination.audit.application.service.AlarmReaderAppointmentAuditService;
+import dz.sh.hyflo.modules.coordination.audit.application.service.AlarmAcknowledgmentAuditService;
 import dz.sh.hyflo.modules.coordination.audit.application.service.TelemetryAppointmentAuditService;
 import dz.sh.hyflo.modules.coordination.audit.application.service.MonitoringAppointmentAuditService;
 import java.nio.charset.StandardCharsets;
@@ -61,6 +62,7 @@ public class UserAdministrationService {
     private final RoleRepository roles;
     private final GroupRoleGrantRepository groupGrants;
     private final AlarmReaderAppointmentAuditService alarmReaderAudit;
+    private final AlarmAcknowledgmentAuditService alarmAcknowledgmentAudit;
     private final TelemetryAppointmentAuditService telemetryAppointmentAudit;
     private final MonitoringAppointmentAuditService monitoringAppointmentAudit;
     private final OrganizationManagementAuditService organizationAudit;
@@ -91,7 +93,7 @@ public class UserAdministrationService {
             AlarmReaderAppointmentAuditService alarmReaderAudit, OrganizationManagementAuditService organizationAudit,
             TopologyManagementAuditService topologyAudit,
             EquipmentManagementAuditService equipmentAudit,
-            FacilityManagementAuditService facilityAudit, TelemetryAppointmentAuditService telemetryAppointmentAudit, MonitoringAppointmentAuditService monitoringAppointmentAudit) {
+            FacilityManagementAuditService facilityAudit, TelemetryAppointmentAuditService telemetryAppointmentAudit, MonitoringAppointmentAuditService monitoringAppointmentAudit, AlarmAcknowledgmentAuditService alarmAcknowledgmentAudit) {
         this.authorization = authorization;
         this.operatingScopes = operatingScopes;
         this.users = users;
@@ -101,6 +103,7 @@ public class UserAdministrationService {
         this.roles = roles;
         this.groupGrants = groupGrants;
         this.alarmReaderAudit = alarmReaderAudit;
+        this.alarmAcknowledgmentAudit = alarmAcknowledgmentAudit;
         this.telemetryAppointmentAudit = telemetryAppointmentAudit;
         this.monitoringAppointmentAudit = monitoringAppointmentAudit;
         this.organizationAudit = organizationAudit;
@@ -729,6 +732,46 @@ public class UserAdministrationService {
     }
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
+    public Grant initializeAlarmAcknowledger(CurrentIdentity principal, long companyId, long userId, long roleId,
+            String reason, String correlationId) {
+        User actor = lockCompanyFirstAppointmentAuthority(principal, companyId);
+        if (roleId <= 0 || userId <= 0 || reason == null || reason.isBlank() || reason.length() > 255) {
+            throw new IllegalArgumentException("Invalid grant input");
+        }
+        User target = lockGrantTarget(actor, userId);
+        if (target.getOwningOrganizationUnitId() != companyId
+                || !target.getUserType().hasCode(UserType.HUMAN_CODE)
+                || !SessionAuthenticationService.eligible(target)
+                || !platformGrantService.hasSupportedCredential(userId)) throw denied();
+        Role role = roles.findForUpdate(roleId).orElseThrow(UserAdministrationService::denied);
+        var bundle = permissions.findForRolesForWrite(Set.of(roleId));
+        if (!role.isEnabled() || role.isPlatformRole() || bundle.size() != 1) throw rejected();
+        var permission = bundle.getFirst().getPermission();
+        if (!CapabilityManifest.ALARM_ACKNOWLEDGE.equals(permission.getCode())
+                || !EffectiveAuthorizationService.validCompanyPermission(permission)
+                || !CapabilityManifest.supports(permission)) throw rejected();
+
+        Instant now = Instant.now().truncatedTo(ChronoUnit.MICROS);
+        if (alarmAcknowledgmentAudit.appointmentExists(companyId)
+                || grants.countNonEndedForCompanyRole(companyId, roleId, now) != 0
+                || groupGrants.countNonEndedForCompanyRole(companyId, roleId, now) != 0) throw rejected();
+        actor = lockCompanyFirstAppointmentAuthority(principal, companyId);
+        now = Instant.now().truncatedTo(ChronoUnit.MICROS);
+        var grant = grants.save(new UserRoleGrant(target, role, AuthorizationScope.global(companyId), reason, now, null, actor));
+        alarmAcknowledgmentAudit.recordAppointment(companyId, actor.getId(), actor.getUsername(), userId, roleId, grant.getId(), reason, now, correlationId);
+        return grantProjection(grant);
+    }
+
+    @Transactional(propagation = org.springframework.transaction.annotation.Propagation.MANDATORY)
+    PersonalAlarmAuthorizationService.Actor requireAlarmAcknowledger(CurrentIdentity principal,long companyId) {
+        var actor=lockAuthority(principal,companyId,CapabilityManifest.ALARM_ACKNOWLEDGE);
+        if (!actor.getUserType().hasCode(UserType.HUMAN_CODE) || actor.getOwningOrganizationUnitId()!=companyId) throw denied();
+        lockAuthority(principal,companyId,CapabilityManifest.ALARM_READ);
+        lockAuthority(principal,companyId,CapabilityManifest.TELEMETRY_READ);
+        return new PersonalAlarmAuthorizationService.Actor(actor.getId(),actor.getUsername());
+    }
+
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public Grant initializeOrganizationManager(CurrentIdentity principal, long companyId, long userId, long roleId,
             String reason, String correlationId) {
         User actor = lockCompanyFirstAppointmentAuthority(principal, companyId);
@@ -858,6 +901,7 @@ public class UserAdministrationService {
                 || CapabilityManifest.EQUIPMENT_MANAGE.equals(requiredPermission)
                 || TelemetryAuthorizationService.writePermission(requiredPermission)
                 || MonitoringAuthorizationService.writePermission(requiredPermission)
+                || CapabilityManifest.ALARM_ACKNOWLEDGE.equals(requiredPermission)
                 ? providers.findByCodeExclusive(IdentityProvider.LOCAL_CODE)
                 : providers.findByCodeForWrite(IdentityProvider.LOCAL_CODE))
                 .filter(p -> IdentityProvider.LOCAL_CODE.equals(p.getCode()) && p.isEnabled())

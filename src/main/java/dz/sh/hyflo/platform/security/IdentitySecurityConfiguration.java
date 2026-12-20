@@ -148,6 +148,7 @@ public class IdentitySecurityConfiguration {
                                 "/v1/identity/users/{userId}/sessions/revoke",
                                 "/v1/identity/users/{userId}/role-grants",
                                 "/v1/identity/users/{userId}/role-grants/alarm-reader-initialize",
+                                "/v1/identity/users/{userId}/role-grants/alarm-acknowledger-initialize",
                                 "/v1/identity/users/{userId}/role-grants/telemetry-initialize",
                                 "/v1/identity/users/{userId}/role-grants/monitoring-initialize",
                                 "/v1/identity/users/{userId}/role-grants/organization-manager-initialize",
@@ -257,6 +258,10 @@ public class IdentitySecurityConfiguration {
                                 "/v1/telemetry/systems/{pipelineSystemId}/points",
                                 "/v1/telemetry/systems/{pipelineSystemId}/observations",
                                 "/v1/telemetry/systems/{pipelineSystemId}/observations/{readingId}/assessment").authenticated()
+                        .requestMatchers(HttpMethod.GET, "/v1/alarms/systems/{pipelineSystemId}/my-alarms",
+                                "/v1/alarms/systems/{pipelineSystemId}/my-alarms/count",
+                                "/v1/alarms/systems/{pipelineSystemId}/my-alarms/{alarmId}").authenticated()
+                        .requestMatchers(HttpMethod.POST, "/v1/alarms/systems/{pipelineSystemId}/my-alarms/{alarmId}/acknowledgments").authenticated()
                         .requestMatchers(HttpMethod.GET, "/v1/monitoring/systems/{pipelineSystemId}/lookups/{catalog}",
                                 "/v1/monitoring/systems/{pipelineSystemId}/rules",
                                 "/v1/monitoring/systems/{pipelineSystemId}/rules/{ruleId}/thresholds").authenticated()

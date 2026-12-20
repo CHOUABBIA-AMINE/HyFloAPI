@@ -40,4 +40,13 @@ public interface AlarmRepository extends Repository<Alarm, Long> {
     Alarm save(Alarm alarm);
     java.util.Optional<Alarm> findBySourceKindAndSourceEventKey(String kind,String key);
     boolean existsByOwnerOrganizationUnitId(long id);
+
+    @Query("select a from Alarm a where a.ownerOrganizationUnitId=:company and a.monitoringAlertCandidateId=:candidate")
+    List<Alarm> findScopedCandidate(long company,long candidate,Pageable page);
+    @Query("select a from Alarm a where a.ownerOrganizationUnitId=:company and a.sourceKind='MONITORING' and a.sourceEventKey like 'R10.%' and a.id=:id")
+    java.util.Optional<Alarm> findPersonalAlarm(long company,long id);
+    @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+    @Query("select a from Alarm a where a.ownerOrganizationUnitId=:company and a.sourceKind='MONITORING' and a.sourceEventKey like 'R10.%' and a.id=:id")
+    java.util.Optional<Alarm> lockPersonalAlarm(long company,long id);
+
 }
