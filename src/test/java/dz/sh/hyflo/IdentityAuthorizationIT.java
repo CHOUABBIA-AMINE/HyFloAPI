@@ -8834,7 +8834,7 @@ class IdentityAuthorizationIT {
         long admin=jdbc.queryForObject("SELECT F_00 FROM T_10_01_08 WHERE F_01='map-bootstrap'",Long.class);
         return new TransactionTemplate(transactions).execute(tx ->
             grant(entityManager.find(User.class,user),role(code,permission(capability)),
-                    AuthorizationScope.pipelineSystem(f.telemetry().company(),system),Instant.now().minusSeconds(1),null,
+                    AuthorizationScope.pipelineSystem(f.telemetry().company(),system),Instant.now().minusSeconds(1),Instant.now().plusSeconds(3600),
                     entityManager.find(User.class,admin)).getId());
     }
     private void r11AssertHistoryRow(String body,String path,long alarm,int sequence,String kind,long actor,String reason) {
@@ -9060,7 +9060,7 @@ class IdentityAuthorizationIT {
         long foreign=jdbc.queryForObject("SELECT F_00 FROM T_10_01_08 WHERE F_01='r08-foreign'",Long.class);
         assertProblem(post(r11Appointment(adminId,t.company()),appointmentBody(writer),t.admin()),403,"ACCESS_DENIED");
         assertProblem(post(r11Appointment(foreign,t.company()),appointmentBody(writer),t.admin()),403,"ACCESS_DENIED");
-        long service=createAccount(t.company(),"r11-appointment-service");
+        long service=createAccount(t.company(),"r11-appt-service");
         jdbc.update("UPDATE T_10_01_08 SET F_08=(SELECT F_00 FROM T_10_01_07 WHERE F_01='SERVICE') WHERE F_00=?",service);
         assertProblem(post(r11Appointment(service,t.company()),appointmentBody(writer),t.admin()),403,"ACCESS_DENIED");
         assertProblem(post(appointment,appointmentBody(reader),t.admin()),409,"ACCOUNT_OPERATION_REJECTED");
