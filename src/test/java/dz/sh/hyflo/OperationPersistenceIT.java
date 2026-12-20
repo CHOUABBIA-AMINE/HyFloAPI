@@ -634,10 +634,10 @@ class OperationPersistenceIT {
         assertThat(legacyRule.getOwnerCompanyId()).isNull();
         assertThat(legacyRule.getTelemetryPointBindingId()).isNull();
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM information_schema.TABLE_CONSTRAINTS WHERE CONSTRAINT_SCHEMA=DATABASE() AND TABLE_NAME='T_40_02_03' AND CONSTRAINT_NAME='T_40_02_03_CK_02' AND CONSTRAINT_TYPE='CHECK'", Long.class)).isOne();
-        assertThatThrownBy(() -> jdbc.update("UPDATE T_40_02_03 SET F_12=1 WHERE F_00=?", monitoringRuleId))
-                .isInstanceOf(DataIntegrityViolationException.class);
-        assertThatThrownBy(() -> jdbc.update("UPDATE T_40_02_03 SET F_12=1,F_13=0 WHERE F_00=?", monitoringRuleId))
-                .isInstanceOf(DataIntegrityViolationException.class);
+        assertMysqlCheckRejected("T_40_02_03_CK_02", () ->
+                jdbc.update("UPDATE T_40_02_03 SET F_12=1 WHERE F_00=?", monitoringRuleId));
+        assertMysqlCheckRejected("T_40_02_03_CK_02", () ->
+                jdbc.update("UPDATE T_40_02_03 SET F_12=1,F_13=0 WHERE F_00=?", monitoringRuleId));
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM T_40_02_03 WHERE F_00=? AND F_12 IS NULL AND F_13 IS NULL",Long.class,monitoringRuleId)).isOne();
         assertThat(entityManager.find(TelemetryPoint.class, telemetryPointId).getMeasurementMetricId()).isEqualTo(measurementMetricId);
         assertThat(entityManager.find(TelemetryReading.class, telemetryReadingId).getOperationTypeId()).isEqualTo(operationTypeId);
@@ -1020,13 +1020,18 @@ class OperationPersistenceIT {
     }
 
     private static void assertMetricIdentityCheckRejected(org.assertj.core.api.ThrowableAssert.ThrowingCallable write) {
+        assertMysqlCheckRejected("T_40_04_14_CK_01", write);
+    }
+
+    private static void assertMysqlCheckRejected(String constraint,
+            org.assertj.core.api.ThrowableAssert.ThrowingCallable write) {
         // MySQL 8.4 reports CHECK violations as HY000/3819, which Spring leaves uncategorized.
         // Assert the exact database rejection, not merely the presence of a JDBC exception.
         assertThatThrownBy(write).isInstanceOfSatisfying(UncategorizedSQLException.class, failure -> {
             var sql = failure.getSQLException();
             assertThat(sql.getSQLState()).isEqualTo("HY000");
             assertThat(sql.getErrorCode()).isEqualTo(3819);
-            assertThat(sql.getMessage()).contains("T_40_04_14_CK_01");
+            assertThat(sql.getMessage()).contains(constraint);
         });
     }
 
