@@ -53,10 +53,11 @@ public class FacilityManagementController {
             @RequestParam("companyId") String companyId,
             @RequestParam(name = "afterId", defaultValue = "0") String afterId,
             @RequestParam(name = "search", required = false) String search,
+            @RequestParam(name = "limit", defaultValue = "100") int limit,
             Locale locale) {
         return reply(HttpStatus.OK, () -> FacilityManagementMapper.facilities(
                 service.list(new Scope(principal, id(companyId)),
-                        cursor(afterId), search, locale)));
+                        cursor(afterId), search, limit, locale)));
     }
 
     @GetMapping("/{facilityId}")

@@ -83,13 +83,13 @@ public final class FacilityManagementMapper {
         var s = d.summary();
         var p = d.location();
         var location = p == null ? null : new LocationDetail(text(s.locationId()), p.nameAr(), p.nameFr(), p.nameEn(),
-                p.latitudeDeg(), p.longitudeDeg(), p.elevationM(), text(p.localityId()));
+                p.latitudeDeg(), p.longitudeDeg(), p.elevationM(), text(p.localityId()), d.localityLabel());
         return new FacilityDetail(text(s.facilityId()), s.code(), s.name(), text(s.version()),
-                d.nominalCapacity() == null ? null : d.nominalCapacity().toPlainString(), "CUBIC_METRE_PER_HOUR",
+                d.nominalCapacity() == null ? null : d.nominalCapacity().toPlainString(), d.capacityUnitCode(),
                 d.installationDate(), d.commissioningDate(), s.decommissioningDate(), s.retirementDate(),
                 key(d.owner()), label(d.owner()), key(d.manager()), label(d.manager()), key(d.supplier()),
                 label(d.supplier()), key(d.parent()), label(d.parent()), lookup(s.type()), lookup(s.status()),
-                text(s.locationId()), location);
+                text(s.locationId()), location, d.capacityUnitLabel());
     }
 
     public static LookupPage lookups(Page<Ref> page) {

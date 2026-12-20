@@ -83,7 +83,8 @@ public class FacilityManagementService {
     public record Summary(long facilityId, String code, String name, long version, Ref type, Ref status,
             Long locationId, LocalDate decommissioningDate, LocalDate retirementDate) {}
     public record Detail(Summary summary, BigDecimal nominalCapacity, LocalDate installationDate, LocalDate commissioningDate,
-            Ref owner, Ref manager, Ref supplier, Ref parent, FacilityPoint location) {}
+            Ref owner, Ref manager, Ref supplier, Ref parent, FacilityPoint location,
+            String localityLabel, String capacityUnitCode, String capacityUnitLabel) {}
     public record ProductLink(long associationId, long facilityId, Ref product) {}
     public record PartyLink(long associationId, long facilityId, Ref party, Ref role) {}
 
@@ -109,8 +110,12 @@ public class FacilityManagementService {
     }
 
     private static <T, V> Page<V> page(List<T> rows, ToLongFunction<T> id, Function<T, V> convert) {
-        return new Page<>(rows.stream().limit(100).map(convert).toList(),
-                rows.size() > 100 ? id.applyAsLong(rows.get(99)) : null);
+        return page(rows, id, convert, 100);
+    }
+
+    private static <T, V> Page<V> page(List<T> rows, ToLongFunction<T> id, Function<T, V> convert, int limit) {
+        return new Page<>(rows.stream().limit(limit).map(convert).toList(),
+                rows.size() > limit ? id.applyAsLong(rows.get(limit - 1)) : null);
     }
 
     private Set<Long> owners(Scope scope) {
@@ -147,7 +152,7 @@ public class FacilityManagementService {
         if (id == null) return null;
         var r = organization.recordedUnit(scope.company(), id, today());
         return r == null ? Ref.basic(id, null, null, null)
-                : Ref.basic(id, r.code(), label(locale, r.code(), r.ar(), r.fr(), r.en()), true);
+                : Ref.basic(id, r.code(), label(locale, null, r.ar(), r.fr(), r.en()), true);
     }
 
     private Ref party(Long id) {
@@ -157,10 +162,11 @@ public class FacilityManagementService {
     }
 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
-    public Page<Summary> list(Scope scope, long after, String search, Locale locale) {
+    public Page<Summary> list(Scope scope, long after, String search, int limit, Locale locale) {
         access.read(scope.user(), scope.company());
-        return page(facilities.managementPage(owners(scope), after, prefix(search), WINDOW),
-                Facility::getId, row -> summary(row, locale));
+        if (limit < 1 || limit > 100) throw new IllegalArgumentException("Invalid facility page limit");
+        return page(facilities.managementPage(owners(scope), after, prefix(search), PageRequest.of(0, limit + 1)),
+                Facility::getId, row -> summary(row, locale), limit);
     }
 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
@@ -172,9 +178,17 @@ public class FacilityManagementService {
             if (!owners(scope).contains(parent.getOwnerOrganizationUnitId())) throw denied();
             parentRef = Ref.basic(parent.getId(), parent.getCode(), parent.getName(), null);
         }
+        Long locationId = f.getLocationId();
+        FacilityPoint point = locationId == null ? null : locations.facilityPoint(locationId);
+        String localityLabel = null;
+        if (point != null && point.localityId() != null) {
+            String language = locale.getLanguage();
+            if (!Set.of("en", "fr", "ar").contains(language)) language = "en";
+            localityLabel = locations.recordedLocalityLabels(Set.of(locationId), language).get(locationId);
+        }
         return new Detail(summary(f, locale), f.getNominalCapacity(), f.getInstallationDate(), f.getCommissioningDate(),
                 unit(scope, f.getOwnerOrganizationUnitId(), locale), unit(scope, f.getManagerOrganizationUnitId(), locale),
-                party(f.getSupplierPartyId()), parentRef, f.getLocationId() == null ? null : locations.facilityPoint(f.getLocationId()));
+                party(f.getSupplierPartyId()), parentRef, point, localityLabel, Facility.CAPACITY_UNIT_CODE, "m³/h");
     }
 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)

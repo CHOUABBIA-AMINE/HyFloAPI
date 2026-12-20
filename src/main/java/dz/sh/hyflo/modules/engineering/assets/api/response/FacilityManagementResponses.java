@@ -33,7 +33,7 @@ public final class FacilityManagementResponses {
             @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.ALWAYS)
             GraphicalSymbolResponse.SymbolRef graphicalSymbolRef) {}
     public record LocationDetail(String locationId, String nameAr, String nameFr, String nameEn, Double latitudeDeg,
-            Double longitudeDeg, Double elevationM, String localityId) {}
+            Double longitudeDeg, Double elevationM, String localityId, String localityLabel) {}
     public record FacilitySummary(String facilityId, String code, String name, String version, LookupEntry facilityType,
             LookupEntry assetStatus, String locationId, LocalDate decommissioningDate, LocalDate retirementDate) {}
     public record FacilityDetail(String facilityId, String code, String name, String version, String nominalCapacity,
@@ -41,7 +41,8 @@ public final class FacilityManagementResponses {
             LocalDate decommissioningDate, LocalDate retirementDate,
             String ownerOrganizationUnitId, String ownerLabel, String managerOrganizationUnitId, String managerLabel,
             String supplierPartyId, String supplierLabel, String parentFacilityId, String parentLabel,
-            LookupEntry facilityType, LookupEntry assetStatus, String locationId, LocationDetail location) {}
+            LookupEntry facilityType, LookupEntry assetStatus, String locationId, LocationDetail location,
+            String capacityUnitLabel) {}
     public record ProductEntry(String associationId, String facilityId, LookupEntry product) {}
     public record PartyEntry(String associationId, String facilityId, LookupEntry party, LookupEntry partyRole) {}
     public record FacilityPage(List<FacilitySummary> items, String nextAfterId) {}

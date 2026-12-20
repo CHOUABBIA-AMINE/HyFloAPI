@@ -4757,7 +4757,17 @@ class IdentityAuthorizationIT {
         assertThat(JsonPath.<List<String>>read(createdMap.body(), "$.items[*].assetId")).containsExactly("facility:" + id);
         assertThat(JsonPath.<Object>read(createdMap.body(), "$.items[0].location")).isNull();
         assertConfigured(post(FACILITIES + query, create, write), 409);
-        assertThat(get(isolated + query, read).body()).contains("123.456", "2020-01-01", "Supplier");
+        String isolatedDetail = get(isolated + query, read).body();
+        assertThat(isolatedDetail).contains("123.456", "2020-01-01", "Supplier");
+        assertThat(JsonPath.<String>read(isolatedDetail, "$.capacityUnitCode")).isEqualTo("CUBIC_METRE_PER_HOUR");
+        assertThat(JsonPath.<String>read(isolatedDetail, "$.capacityUnitLabel")).isEqualTo("m³/h");
+        assertThat(new java.math.BigDecimal(JsonPath.<String>read(isolatedDetail, "$.nominalCapacity")))
+                .isEqualByComparingTo("123.456");
+        String ownerLabel = JsonPath.read(isolatedDetail, "$.ownerLabel");
+        assertThat(ownerLabel).isNotBlank();
+        assertThat(JsonPath.<String>read(isolatedDetail, "$.managerLabel")).isEqualTo(ownerLabel);
+        assertThat(JsonPath.<String>read(isolatedDetail, "$.supplierLabel")).isEqualTo("Supplier");
+        assertThat(JsonPath.<Object>read(isolatedDetail, "$.location")).isNull();
         assertThat(JsonPath.<List<String>>read(get(FACILITIES + query + "&search=fac_", read).body(), "$.items[*].code"))
                 .containsExactly("FAC_NEW");
         assertProblem(putOrganization(isolated + "/ownership" + query, facilityBody(
@@ -4774,6 +4784,9 @@ class IdentityAuthorizationIT {
         facilityResult(putOrganization(station + "/profile" + query, profile, token), 200, 2);
         facilityResult(putOrganization(station + "/parent" + query,
                 facilityBody("'parentFacilityId':'%d','expectedVersion':'2'", network.siblingFacility()), token), 200, 3);
+        String parentDetail = get(station + query, read).body();
+        assertThat(JsonPath.<String>read(parentDetail, "$.parentFacilityId")).isEqualTo(Long.toString(network.siblingFacility()));
+        assertThat(JsonPath.<String>read(parentDetail, "$.parentLabel")).isNotBlank();
         String productBody = facilityBody("'productId':'%d','expectedVersion':'3'", product);
         String link = JsonPath.read(facilityResult(post(station + "/products" + query, productBody, token), 201, 4), "$.associationId");
         assertConfigured(post(station + "/products" + query,
@@ -4864,7 +4877,83 @@ class IdentityAuthorizationIT {
                 .isEqualTo("#/components/schemas/LookupEntry");
         assertThat(JsonPath.<Map<String, Object>>read(api.body(), schemaRoot + "LookupEntry.properties"))
                 .containsKeys("equipmentTypeId", "modelNumber").doesNotContainKey("graphicalSymbolRef");
+        // API-F1: exercise the true bounded facility query without disturbing the earlier map fixtures.
+        List<String> pageFixture = new TransactionTemplate(transactions).execute(tx -> {
+            var facility = entityManager.find(Facility.class, network.station());
+            var town = entityManager.find(Locality.class, data.town());
+            var point = new Location(null, null, "F1 recorded point", 34.0, 3.0, null, town);
+            var unlinkedPoint = new Location(null, null, "F1 point without locality", 34.5, 3.0, null, null);
+            entityManager.persist(point);
+            entityManager.persist(unlinkedPoint);
+            var ids = new ArrayList<String>();
+            for (int index = 0; index < 101; index++) {
+                Long locationId = null;
+                if (index == 0) locationId = point.getId();
+                else if (index == 1) locationId = unlinkedPoint.getId();
+                var record = networkFacility("F1_PAGE_" + index, facility.getFacilityType(),
+                        facility.getAssetStatus(), company, locationId);
+                ids.add(Long.toString(record.getId()));
+            }
+            var foreign = networkFacility("F1_PAGE_FOREIGN", facility.getFacilityType(), facility.getAssetStatus(),
+                    setup.companies().second(), point.getId());
+            ids.add(Long.toString(foreign.getId()));
+            return ids;
+        });
+        var expectedIds = pageFixture.subList(0, 101);
+        String foreignId = pageFixture.getLast();
+        String filtered = FACILITIES + query + "&search=F1_PAGE_";
+        var legacy = get(filtered, read);
+        assertThat(legacy.statusCode()).isEqualTo(200);
+        assertThat(JsonPath.<List<String>>read(legacy.body(), "$.items[*].facilityId"))
+                .containsExactlyElementsOf(expectedIds.subList(0, 100));
+        assertThat(JsonPath.<String>read(legacy.body(), "$.nextAfterId")).isEqualTo(expectedIds.get(99));
+        for (int limit : List.of(1, 10, 100)) {
+            var firstPage = get(filtered + "&limit=" + limit, read);
+            assertThat(firstPage.statusCode()).isEqualTo(200);
+            assertThat(JsonPath.<List<String>>read(firstPage.body(), "$.items[*].facilityId"))
+                    .containsExactlyElementsOf(expectedIds.subList(0, limit));
+            String cursor = JsonPath.read(firstPage.body(), "$.nextAfterId");
+            assertThat(cursor).isEqualTo(expectedIds.get(limit - 1));
+            var nextPage = get(filtered + "&limit=" + limit + "&afterId=" + cursor, read);
+            int nextEnd = Math.min(2 * limit, expectedIds.size());
+            assertThat(nextPage.statusCode()).isEqualTo(200);
+            assertThat(JsonPath.<List<String>>read(nextPage.body(), "$.items[*].facilityId"))
+                    .containsExactlyElementsOf(expectedIds.subList(limit, nextEnd));
+            assertThat(JsonPath.<String>read(nextPage.body(), "$.nextAfterId"))
+                    .isEqualTo(nextEnd < expectedIds.size() ? expectedIds.get(nextEnd - 1) : null);
+        }
+        var emptyPage = get(filtered + "&limit=10&afterId=" + expectedIds.getLast(), read);
+        assertThat(emptyPage.statusCode()).isEqualTo(200);
+        assertThat(JsonPath.<List<String>>read(emptyPage.body(), "$.items[*].facilityId")).isEmpty();
+        assertThat(JsonPath.<Object>read(emptyPage.body(), "$.nextAfterId")).isNull();
+        for (String invalid : List.of("0", "-1", "101", "abc"))
+            assertConfigured(get(filtered + "&limit=" + invalid, read), 400);
+        assertProblem(get(filtered + "&limit=10", write), 403, "ACCESS_DENIED");
+        assertProblem(get(FACILITIES + "/" + foreignId + query, read), 403, "ACCESS_DENIED");
+        String recordedFacility = FACILITIES + "/" + expectedIds.getFirst() + query;
+        var localizedDetail = client.send(HttpRequest.newBuilder(uri(recordedFacility))
+                .header("Authorization", "Bearer " + read).header("Accept-Language", "fr").GET().build(),
+                HttpResponse.BodyHandlers.ofString());
+        assertThat(localizedDetail.statusCode()).isEqualTo(200);
+        assertThat(JsonPath.<String>read(localizedDetail.body(), "$.location.localityId")).isEqualTo(Long.toString(data.town()));
+        assertThat(JsonPath.<String>read(localizedDetail.body(), "$.location.localityLabel")).isEqualTo("Town");
+        String withoutLocality = get(FACILITIES + "/" + expectedIds.get(1) + query, read).body();
+        assertThat(JsonPath.<Object>read(withoutLocality, "$.location.localityId")).isNull();
+        assertThat(JsonPath.<Object>read(withoutLocality, "$.location.localityLabel")).isNull();
+        new TransactionTemplate(transactions).executeWithoutResult(tx -> entityManager.find(Locality.class, data.town()).retire());
+        String inactiveLocality = get(recordedFacility, read).body();
+        assertThat(JsonPath.<String>read(inactiveLocality, "$.location.localityId")).isEqualTo(Long.toString(data.town()));
+        assertThat(JsonPath.<Object>read(inactiveLocality, "$.location.localityLabel")).isNull();
+        var limits = JsonPath.<List<Map<String, Object>>>read(api.body(),
+                "$.paths['/v1/facilities'].get.parameters[?(@.name=='limit')]");
+        assertThat(limits).hasSize(1);
+        assertThat(limits.getFirst().get("required")).isNotEqualTo(true);
+        assertThat(JsonPath.<Map<String, Object>>read(api.body(), schemaRoot + "FacilityDetail.properties"))
+                .containsKeys("capacityUnitCode", "capacityUnitLabel");
+        assertThat(JsonPath.<Map<String, Object>>read(api.body(), schemaRoot + "LocationDetail.properties"))
+                .containsKeys("localityId", "localityLabel");
         assertConfigured(post(alarmGrants(reader) + "/" + grant + "/revoke" + query, "", admin), 204);
+        assertProblem(get(filtered + "&limit=10", read), 403, "ACCESS_DENIED");
         var denied = get(isolated + query, read);
         assertProblem(denied, 403, "ACCESS_DENIED");
         assertThat(denied.body()).doesNotContain("FAC_NEW", "Supplier");
