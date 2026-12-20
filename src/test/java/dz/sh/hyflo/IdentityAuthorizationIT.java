@@ -8820,6 +8820,35 @@ class IdentityAuthorizationIT {
         awaitObservationTime(start.plusSeconds(1));
         return JsonPath.read(created.body(),"$.rule.id");
     }
+    private void r11Denied(R10Fixture f,String alarm,String token,int status,String code) throws Exception {
+        for(String suffix:List.of("","/count","/"+alarm)){
+            var response=get(r11Url(f,suffix),token);
+            assertProblem(response,status,code);
+            assertThat(response.body()).doesNotContain("activeCount","alarmNumber","trustedReadingId","history");
+        }
+        var denied=post(r11Url(f,"/"+alarm+"/acknowledgments"),"{\"reason\":\"Operator reviewed\"}",token);
+        assertProblem(denied,status,code);
+        assertThat(denied.body()).doesNotContain("activeCount","alarmNumber","trustedReadingId","history");
+    }
+    private long r11ScopeRole(R10Fixture f,long user,String code,String capability,long system) {
+        long admin=jdbc.queryForObject("SELECT F_00 FROM T_10_01_08 WHERE F_01='map-bootstrap'",Long.class);
+        return new TransactionTemplate(transactions).execute(tx ->
+            grant(entityManager.find(User.class,user),role(code,permission(capability)),
+                    AuthorizationScope.pipelineSystem(f.telemetry().company(),system),Instant.now().minusSeconds(1),null,
+                    entityManager.find(User.class,admin)).getId());
+    }
+    private void r11AssertHistoryRow(String body,String path,long alarm,int sequence,String kind,long actor,String reason) {
+        assertThat(JsonPath.<String>read(body,path+".id")).isEqualTo(Long.toString(jdbc.queryForObject("SELECT F_00 FROM T_50_01_03 WHERE F_07=? AND F_01=?",Long.class,alarm,sequence)));
+        assertThat(JsonPath.<Integer>read(body,path+".sequence")).isEqualTo(sequence);
+        assertThat(JsonPath.<String>read(body,path+".eventKind")).isEqualTo(kind);
+        assertThat(JsonPath.<String>read(body,path+".status.code")).isEqualTo(kind);
+        assertThat(JsonPath.<String>read(body,path+".actorId")).isEqualTo(Long.toString(actor));
+        assertThat(JsonPath.<String>read(body,path+".reason")).isEqualTo(reason);
+        assertThat(jdbc.queryForObject("SELECT F_05 FROM T_50_01_03 WHERE F_07=? AND F_01=?",Long.class,alarm,sequence)).isEqualTo(actor);
+        assertThat(jdbc.queryForObject("SELECT F_04 FROM T_50_01_03 WHERE F_07=? AND F_01=?",String.class,alarm,sequence)).isEqualTo(reason);
+        assertThat(Instant.parse(JsonPath.<String>read(body,path+".occurredAt")))
+                .isEqualTo(jdbc.queryForObject("SELECT F_03 FROM T_50_01_03 WHERE F_07=? AND F_01=?",Timestamp.class,alarm,sequence).toInstant());
+    }
     @Test
     void listsPersonalMonitoringAlarmsWithConsistentCountAndAcknowledgment() throws Exception {
         var f=monitoringFixture(false);
@@ -8829,10 +8858,11 @@ class IdentityAuthorizationIT {
         assertProblem(get(r11Url(f,"/count"),f.evaluator()),403,"ACCESS_DENIED");
         monitoringReadGrant(f);
         long readUser=jdbc.queryForObject("SELECT F_00 FROM T_10_01_08 WHERE F_01='r08-reader'",Long.class);
-        r11Grant(f,readUser,reader);
+        long personalReadGrant=r11Grant(f,readUser,reader);
         assertConfigured(post(r11Appointment(f.evaluatorId(),t.company()),appointmentBody(writer),t.admin()),201);
         r11Status("ACKNOWLEDGED",true);
         r11Status("CLEARED",true);
+        r11Status("CLOSED",true);
         Instant start=Instant.now().truncatedTo(java.time.temporal.ChronoUnit.SECONDS).plusSeconds(3);
         String rule=r11Rule(f,start),endpoint=f.url("/rules/"+rule+"/evaluations");
         var inside=r10Reading(f,"60",start.plusSeconds(1));
@@ -8840,12 +8870,17 @@ class IdentityAuthorizationIT {
         assertThat(JsonPath.<Integer>read(get(r11Url(f,"/count"),f.evaluator()).body(),"$.activeCount")).isZero();
         String first=null,last=null;
         R10Reading firstReading=null;
+        String firstEvaluation=null,firstThreshold=null,firstCandidate=null,firstRaisedEvent=null;
         for(int i=0;i<52;i++){
             var reading=r10Reading(f,"80",start.plusSeconds(1));
             var response=post(endpoint,reading.body(),f.evaluator());
             assertConfigured(response,201);
             last=JsonPath.read(response.body(),"$.alarmId");
-            if(i==0){first=last;firstReading=reading;}
+            if(i==0){first=last;firstReading=reading;firstEvaluation=JsonPath.read(response.body(),"$.id");
+                firstThreshold=JsonPath.read(response.body(),"$.thresholdId");firstCandidate=JsonPath.read(response.body(),"$.candidateId");
+                firstRaisedEvent=JsonPath.read(response.body(),"$.raisedEventId");}
+            String sourceKey="R10.T"+JsonPath.<String>read(response.body(),"$.thresholdId")+".R"+reading.trusted();
+            assertThat(jdbc.queryForObject("SELECT F_05 FROM T_50_01_02 WHERE F_00=?",String.class,Long.valueOf(last))).isEqualTo(sourceKey);
         }
         final long inactive=Long.parseLong(last);
         new TransactionTemplate(transactions).executeWithoutResult(tx -> {
@@ -8876,12 +8911,81 @@ class IdentityAuthorizationIT {
         assertThat(JsonPath.<String>read(before.body(),"$.alarm.source.trustedReadingId")).isEqualTo(firstReading.trusted());
         assertThat(JsonPath.<String>read(before.body(),"$.alarm.source.numericValue")).isEqualTo("80");
         assertThat(JsonPath.<Integer>read(before.body(),"$.alarm.source.revisionNumber")).isOne();
+        long firstId=Long.parseLong(first);
+        assertThat(JsonPath.<String>read(before.body(),"$.companyId")).isEqualTo(Long.toString(t.company()));
+        assertThat(JsonPath.<String>read(before.body(),"$.pipelineSystemId")).isEqualTo(Long.toString(t.system()));
+        assertThat(JsonPath.<String>read(before.body(),"$.alarm.alarmId")).isEqualTo(first);
+        assertThat(JsonPath.<String>read(before.body(),"$.alarm.alarmNumber")).isEqualTo("R10.T"+firstThreshold+".R"+firstReading.trusted());
+        assertThat(JsonPath.<String>read(before.body(),"$.alarm.source.evaluationId")).isEqualTo(firstEvaluation);
+        assertThat(JsonPath.<String>read(before.body(),"$.alarm.source.thresholdId")).isEqualTo(firstThreshold);
+        assertThat(JsonPath.<String>read(before.body(),"$.alarm.source.candidateId")).isEqualTo(firstCandidate);
+        assertThat(JsonPath.<String>read(before.body(),"$.alarm.source.ruleId")).isEqualTo(rule);
+        assertThat(JsonPath.<String>read(before.body(),"$.alarm.source.pointId")).isEqualTo(t.point());
+        assertThat(JsonPath.<String>read(before.body(),"$.alarm.source.bindingId")).isEqualTo(t.binding());
+        assertThat(JsonPath.<String>read(before.body(),"$.alarm.source.assessmentId")).isEqualTo(firstReading.assessment());
+        assertThat(JsonPath.<String>read(before.body(),"$.alarm.source.unitId")).isEqualTo(Long.toString(t.catalog().unit()));
+        assertThat(JsonPath.<String>read(before.body(),"$.alarm.source.lowValue")).isEqualTo("50");
+        assertThat(JsonPath.<String>read(before.body(),"$.alarm.source.tolerance")).isEqualTo("1");
+        assertThat(JsonPath.<String>read(before.body(),"$.alarm.source.pressureBasis")).isEqualTo("ABSOLUTE");
+        assertThat(JsonPath.<String>read(before.body(),"$.alarm.source.outcomeCode")).isEqualTo("ABOVE_LIMIT");
+        assertThat(Instant.parse(JsonPath.<String>read(before.body(),"$.alarm.source.observedAt"))).isEqualTo(start.plusSeconds(1));
+        assertThat(JsonPath.<String>read(before.body(),"$.alarm.source.evaluatedAt")).isEqualTo(JsonPath.<String>read(before.body(),"$.alarm.raisedAt"));
+        assertThat(JsonPath.<String>read(before.body(),"$.alarm.type.label")).isEqualTo("Threshold breach");
+        assertThat(JsonPath.<String>read(before.body(),"$.alarm.severity.label")).isEqualTo("Warning");
+        assertThat(JsonPath.<String>read(before.body(),"$.alarm.status.label")).isEqualTo("Raised");
+        jdbc.update("UPDATE T_50_01_01 SET F_04='Alarme levee' WHERE F_01='STATUS' AND F_02='RAISED'");
+        var french=get(detail+"&language=fr",t.read());
+        assertConfigured(french,200);
+        assertThat(JsonPath.<String>read(french.body(),"$.alarm.status.label")).isEqualTo("Alarme levee");
+        assertThat(JsonPath.<String>read(french.body(),"$.alarm.type.label")).isEqualTo("Threshold breach");
+        assertThat(JsonPath.<String>read(before.body(),"$.history[0].id")).isEqualTo(firstRaisedEvent);
+        r11AssertHistoryRow(before.body(),"$.history[0]",firstId,1,"RAISED",f.evaluatorId(),"ABOVE_LIMIT");
+        assertThat(jdbc.queryForObject("SELECT COUNT(DISTINCT F_05) FROM T_50_01_02 WHERE F_04='MONITORING'",Long.class)).isEqualTo(52);
+
         assertThat(JsonPath.<String>read(before.body(),"$.alarm.source.highValue")).isEqualTo("70");
         assertThat(JsonPath.<Boolean>read(before.body(),"$.alarm.canAcknowledge")).isFalse();
         assertProblem(get(r11Url(f,"/"+inactive),f.evaluator()),403,"ACCESS_DENIED");
         assertProblem(get(r11Url(f,"/9223372036854775807"),f.evaluator()),403,"ACCESS_DENIED");
         assertProblem(get(detail.replace("/systems/"+t.system()+"/","/systems/"+t.foreignSystem()+"/"),f.evaluator()),403,"ACCESS_DENIED");
         String reason="{\"reason\":\"Operator reviewed\"}";
+        String otherDetail=detail.replace("/systems/"+t.system()+"/","/systems/"+t.otherSystem()+"/");
+        assertProblem(get(otherDetail,f.evaluator()),403,"ACCESS_DENIED");
+        assertProblem(post(otherDetail.replace("?","/acknowledgments?"),reason,f.evaluator()),403,"ACCESS_DENIED");
+        var emptyOther=get(r11Url(f,"/count").replace("/systems/"+t.system()+"/","/systems/"+t.otherSystem()+"/"),f.evaluator());
+        assertConfigured(emptyOther,200);
+        assertThat(JsonPath.<Integer>read(emptyOther.body(),"$.activeCount")).isZero();
+        long telemetryRole=new TransactionTemplate(transactions).execute(tx -> entityManager.find(UserRoleGrant.class,t.readGrant()).getRole().getId());
+        long limited=createAccount(t.company(),"r11-limited");
+        r11Grant(f,limited,reader);r11Grant(f,limited,writer);r11Grant(f,limited,telemetryRole);
+        String limitedToken=login("r11-limited");
+        r11ScopeRole(f,limited,"R11_ONLY_SCOPE",OperatingScopeQueryService.READ,t.system());
+        r11Denied(f,first,limitedToken,403,"ACCESS_DENIED");
+        long networkOnly=createAccount(t.company(),"r11-network-only");
+        r11Grant(f,networkOnly,reader);r11Grant(f,networkOnly,writer);r11Grant(f,networkOnly,telemetryRole);
+        r11ScopeRole(f,networkOnly,"R11_ONLY_NETWORK",CapabilityManifest.NETWORK_READ,t.system());
+        r11Denied(f,first,login("r11-network-only"),403,"ACCESS_DENIED");
+        r11ScopeRole(f,limited,"R11_OTHER_NETWORK",CapabilityManifest.NETWORK_READ,t.otherSystem());
+        r11ScopeRole(f,limited,"R11_OTHER_SCOPE",OperatingScopeQueryService.READ,t.otherSystem());
+        r11Denied(f,first,limitedToken,403,"ACCESS_DENIED");
+        var scopedCount=get(r11Url(f,"/count").replace("/systems/"+t.system()+"/","/systems/"+t.otherSystem()+"/"),limitedToken);
+        assertConfigured(scopedCount,200);
+        assertThat(JsonPath.<Integer>read(scopedCount.body(),"$.activeCount")).isZero();
+        long machine=createAccount(t.company(),"r11-machine");
+        r11Grant(f,machine,reader);r11Grant(f,machine,writer);r11Grant(f,machine,telemetryRole);
+        long networkRole=new TransactionTemplate(transactions).execute(tx -> entityManager.createQuery("select r from Role r where r.code='R08_NETWORK'",Role.class).getSingleResult().getId());
+        r11Grant(f,machine,networkRole);
+        jdbc.update("UPDATE T_10_01_08 SET F_08=(SELECT F_00 FROM T_10_01_07 WHERE F_01='SERVICE') WHERE F_00=?",machine);
+        r11Denied(f,first,login("r11-machine"),403,"ACCESS_DENIED");
+        r11Denied(f,first,login("r08-foreign"),403,"ACCESS_DENIED");
+        r11Denied(f,first,null,401,"AUTHENTICATION_REQUIRED");
+        String expiredToken=login("r10-eval"),revokedToken=login("r10-eval");
+        jdbc.update("UPDATE T_10_01_11 SET F_02=TIMESTAMPADD(MICROSECOND,1,F_01) WHERE F_00=?",tokens.verify(expiredToken,Instant.now()).sessionId());
+        jdbc.update("UPDATE T_10_01_11 SET F_03=? WHERE F_00=?",Timestamp.from(Instant.now()),tokens.verify(revokedToken,Instant.now()).sessionId());
+        r11Denied(f,first,expiredToken,401,"AUTHENTICATION_REQUIRED");
+        r11Denied(f,first,revokedToken,401,"AUTHENTICATION_REQUIRED");
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM T_50_01_03 WHERE F_07=?",Long.class,firstId)).isOne();
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM T_20_02_01 WHERE F_02='alarm.acknowledge'",Long.class)).isZero();
+
         assertProblem(post(ack,reason,t.read()),403,"ACCESS_DENIED");
         assertConfigured(post(ack,"{\"reason\":\" \"}",f.evaluator()),400);
         assertConfigured(post(ack,"{\"reason\":\"Reviewed\",\"actorId\":\"1\"}",f.evaluator()),400);
@@ -8890,6 +8994,18 @@ class IdentityAuthorizationIT {
         assertThat(JsonPath.<Boolean>read(applied.body(),"$.replay")).isFalse();
         assertThat(JsonPath.<String>read(applied.body(),"$.detail.alarm.status.code")).isEqualTo("ACKNOWLEDGED");
         assertThat(JsonPath.<List<Integer>>read(applied.body(),"$.detail.history[*].sequence")).containsExactly(1,2);
+        r11AssertHistoryRow(applied.body(),"$.detail.history[0]",firstId,1,"RAISED",f.evaluatorId(),"ABOVE_LIMIT");
+        r11AssertHistoryRow(applied.body(),"$.detail.history[1]",firstId,2,"ACKNOWLEDGED",f.evaluatorId(),"Operator reviewed");
+        assertThat(JsonPath.<String>read(applied.body(),"$.detail.history[0].id")).isEqualTo(firstRaisedEvent);
+        String ackEvent=JsonPath.read(applied.body(),"$.detail.history[1].id");
+        long auditId=jdbc.queryForObject("SELECT F_00 FROM T_20_02_01 WHERE F_01='alarm' AND F_02='alarm.acknowledge' AND F_04='alarm' AND F_05='AlarmLifecycleEvent' AND F_06=? AND F_07='SUCCESS' AND F_10=?",Long.class,Long.valueOf(ackEvent),f.evaluatorId());
+        assertThat(jdbc.queryForObject("SELECT F_08 FROM T_20_02_01 WHERE F_00=?",Timestamp.class,auditId).toInstant())
+                .isEqualTo(Instant.parse(JsonPath.<String>read(applied.body(),"$.detail.history[1].occurredAt")));
+        assertThat(jdbc.queryForObject("SELECT F_09 FROM T_20_02_01 WHERE F_00=?",String.class,auditId))
+                .isEqualTo(jdbc.queryForObject("SELECT F_08 FROM T_50_01_02 WHERE F_00=?",String.class,firstId));
+        assertThat(jdbc.queryForList("SELECT CONCAT(F_01,'=',F_03) FROM T_20_02_02 WHERE F_05=? AND F_02 IS NULL AND F_04=false",String.class,auditId))
+                .containsExactlyInAnyOrder("companyId="+t.company(),"pipelineSystemId="+t.system(),"alarmId="+first,
+                        "previousStatus=RAISED","newStatus=ACKNOWLEDGED","reason=Operator reviewed");
         var repeat=post(ack,reason,f.evaluator());
         assertConfigured(repeat,200);
         assertThat(JsonPath.<Boolean>read(repeat.body(),"$.replay")).isTrue();
@@ -8898,9 +9014,36 @@ class IdentityAuthorizationIT {
         var replay=post(endpoint,firstReading.body(),f.evaluator());
         assertConfigured(replay,200);
         assertThat(JsonPath.<String>read(replay.body(),"$.alarmId")).isEqualTo(first);
+        // Valid closed history remains inactive; unrelated source kinds/keys cannot enter R11.
+        long[] excluded=new TransactionTemplate(transactions).execute(tx -> {
+            var alarm=entityManager.find(Alarm.class,inactive);
+            var closed=entityManager.createQuery("from AlarmClassification where scopeCode='STATUS' and code='CLOSED'",AlarmClassification.class).getSingleResult();
+            entityManager.persist(new AlarmLifecycleEvent(3,"CLOSED",Instant.now(),"Synthetic closed evidence",f.evaluatorId(),closed,alarm));
+            var legacy=new Alarm("R11_LEGACY","Legacy synthetic alarm",null,"MONITORING","R11_LEGACY",Instant.now(),Instant.now().minusSeconds(1),
+                    "legacy-synthetic",t.company(),Long.MAX_VALUE,null,null,null,null,alarm.getTypeAlarmClassification(),alarm.getSeverityAlarmClassification());
+            var leak=new Alarm("R11_LEAK","Unsupported synthetic alarm",null,"LEAK","R11_LEAK",Instant.now(),Instant.now().minusSeconds(1),
+                    "leak-synthetic",t.company(),null,Long.MAX_VALUE,null,null,null,alarm.getTypeAlarmClassification(),alarm.getSeverityAlarmClassification());
+            entityManager.persist(legacy);entityManager.persist(leak);
+            return new long[]{legacy.getId(),leak.getId()};
+        });
+        for(long absent:new long[]{inactive,excluded[0],excluded[1]}){
+            assertProblem(get(r11Url(f,"/"+absent),f.evaluator()),403,"ACCESS_DENIED");
+            assertProblem(post(r11Url(f,"/"+absent+"/acknowledgments"),reason,f.evaluator()),403,"ACCESS_DENIED");
+        }
+        assertThat(JsonPath.<Integer>read(get(r11Url(f,"/count"),f.evaluator()).body(),"$.activeCount")).isEqualTo(51);
+        // Contradictory retained evidence must fail closed, including exact replay.
+        jdbc.update("UPDATE T_50_01_03 SET F_04='SYNTHETIC_CONTRADICTION' WHERE F_07=? AND F_01=1",firstId);
+        try {r11Denied(f,first,f.evaluator(),503,"IDENTITY_UNAVAILABLE");}
+        finally {jdbc.update("UPDATE T_50_01_03 SET F_04='ABOVE_LIMIT' WHERE F_07=? AND F_01=1",firstId);}
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM T_50_01_03 WHERE F_07=?",Long.class,firstId)).isEqualTo(2);
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM T_20_02_01 WHERE F_02='alarm.acknowledge'",Long.class)).isOne();
+        jdbc.update("UPDATE T_10_01_15 SET F_03=?,F_11=? WHERE F_00=?",Timestamp.from(Instant.now()),f.evaluatorId(),personalReadGrant);
+        r11Denied(f,first,t.read(),403,"ACCESS_DENIED");
         var api=get("/api-docs",t.admin());
         assertThat(api.statusCode()).isEqualTo(200);
         assertThat(JsonPath.<Map<String,Object>>read(api.body(),"$.paths['/v1/alarms/systems/{pipelineSystemId}/my-alarms/{alarmId}/acknowledgments']")).containsKey("post");
+        for(String suffix:List.of("","/count","/{alarmId}"))
+            assertThat(JsonPath.<Map<String,Object>>read(api.body(),"$.paths['/v1/alarms/systems/{pipelineSystemId}/my-alarms"+suffix+"']")).containsKey("get");
     }
     @Test
     void serializesAlarmAcknowledgerAppointmentAndAcknowledgmentWithAtomicAudit() throws Exception {
@@ -8913,6 +9056,13 @@ class IdentityAuthorizationIT {
         long telemetryRole=new TransactionTemplate(transactions).execute(tx -> entityManager.find(UserRoleGrant.class,t.readGrant()).getRole().getId());
         r11Grant(f,f.otherId(),telemetryRole);
         String appointment=r11Appointment(f.evaluatorId(),t.company());
+        long adminId=jdbc.queryForObject("SELECT F_00 FROM T_10_01_08 WHERE F_01='map-bootstrap'",Long.class);
+        long foreign=jdbc.queryForObject("SELECT F_00 FROM T_10_01_08 WHERE F_01='r08-foreign'",Long.class);
+        assertProblem(post(r11Appointment(adminId,t.company()),appointmentBody(writer),t.admin()),403,"ACCESS_DENIED");
+        assertProblem(post(r11Appointment(foreign,t.company()),appointmentBody(writer),t.admin()),403,"ACCESS_DENIED");
+        long service=createAccount(t.company(),"r11-appointment-service");
+        jdbc.update("UPDATE T_10_01_08 SET F_08=(SELECT F_00 FROM T_10_01_07 WHERE F_01='SERVICE') WHERE F_00=?",service);
+        assertProblem(post(r11Appointment(service,t.company()),appointmentBody(writer),t.admin()),403,"ACCESS_DENIED");
         assertProblem(post(appointment,appointmentBody(reader),t.admin()),409,"ACCOUNT_OPERATION_REJECTED");
         assertProblem(post(appointment,appointmentBody(writer),f.evaluator()),403,"ACCESS_DENIED");
         jdbc.execute("CREATE TRIGGER hyflo_test_r11_appointment BEFORE INSERT ON T_20_02_02 FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='synthetic appointment failure'");
@@ -8938,6 +9088,11 @@ class IdentityAuthorizationIT {
         assertProblem(post(ack,reason,actor),409,"ALARM_CONFLICT");
         r11Status("ACKNOWLEDGED",true);
         assertProblem(post(ack,reason,other),403,"ACCESS_DENIED");
+        jdbc.update("UPDATE T_50_01_01 SET F_08=false WHERE F_01='STATUS' AND F_02='ACKNOWLEDGED'");
+        try {assertProblem(post(ack,reason,actor),409,"ALARM_CONFLICT");}
+        finally {jdbc.update("UPDATE T_50_01_01 SET F_08=true WHERE F_01='STATUS' AND F_02='ACKNOWLEDGED'");}
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM T_50_01_03",Long.class)).isOne();
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM T_20_02_01 WHERE F_02='alarm.acknowledge'",Long.class)).isZero();
         for(String table:List.of("T_20_02_02","T_50_01_03")){
             jdbc.execute("CREATE TRIGGER hyflo_test_r11_ack BEFORE INSERT ON "+table+" FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='synthetic acknowledgment failure'");
             try {assertProblem(post(ack,reason,actor),503,"IDENTITY_UNAVAILABLE");}
@@ -8973,5 +9128,17 @@ class IdentityAuthorizationIT {
         assertProblem(post(ack,reason,actor),403,"ACCESS_DENIED");
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM T_50_01_03",Long.class)).isEqualTo(3);
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM T_20_02_01 WHERE F_02='alarm.acknowledge'",Long.class)).isOne();
+        // Renew the expired synthetic grant; independent actors now compete on the still-raised alarm.
+        jdbc.update("UPDATE T_10_01_15 SET F_02=NULL WHERE F_00=?",grantId);
+        var competingA=client.sendAsync(postRequest(secondAck,reason,actor),HttpResponse.BodyHandlers.ofString());
+        var competingB=client.sendAsync(postRequest(secondAck,"{\"reason\":\"Competing decision\"}",other),HttpResponse.BodyHandlers.ofString());
+        var ca=competingA.get(25,java.util.concurrent.TimeUnit.SECONDS);
+        var cb=competingB.get(25,java.util.concurrent.TimeUnit.SECONDS);
+        assertThat(List.of(ca.statusCode(),cb.statusCode())).containsExactlyInAnyOrder(200,409);
+        assertProblem(ca.statusCode()==409?ca:cb,409,"ALARM_CONFLICT");
+        var winning=ca.statusCode()==200?ca:cb;
+        assertThat(JsonPath.<Boolean>read(winning.body(),"$.replay")).isFalse();
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM T_50_01_03 WHERE F_07=? AND F_01=2",Long.class,Long.valueOf(secondAlarm))).isOne();
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM T_20_02_01 WHERE F_02='alarm.acknowledge'",Long.class)).isEqualTo(2);
     }
 }
