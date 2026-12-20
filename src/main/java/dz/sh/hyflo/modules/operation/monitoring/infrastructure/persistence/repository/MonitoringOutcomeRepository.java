@@ -21,6 +21,17 @@ package dz.sh.hyflo.modules.operation.monitoring.infrastructure.persistence.repo
 
 import dz.sh.hyflo.modules.operation.monitoring.domain.model.MonitoringOutcome;
 import org.springframework.data.repository.Repository;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.jpa.repository.Lock;
+import jakarta.persistence.LockModeType;
+import org.springframework.data.domain.Pageable;
+import java.util.List;
+import java.util.Optional;
+import java.time.Instant;
 
 public interface MonitoringOutcomeRepository extends Repository<MonitoringOutcome, Long> {
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select o from MonitoringOutcome o where o.code=:code")
+    Optional<MonitoringOutcome> lockCode(String code);
+    Optional<MonitoringOutcome> findByCode(String code);
 }

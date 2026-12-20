@@ -21,6 +21,17 @@ package dz.sh.hyflo.modules.operation.monitoring.infrastructure.persistence.repo
 
 import dz.sh.hyflo.modules.operation.monitoring.domain.model.MonitoringSeverity;
 import org.springframework.data.repository.Repository;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.jpa.repository.Lock;
+import jakarta.persistence.LockModeType;
+import org.springframework.data.domain.Pageable;
+import java.util.List;
+import java.util.Optional;
+import java.time.Instant;
 
 public interface MonitoringSeverityRepository extends Repository<MonitoringSeverity, Long> {
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select s from MonitoringSeverity s where s.id=:id")
+    Optional<MonitoringSeverity> lockSelected(long id);
+    List<MonitoringSeverity> findByActiveTrueAndIdGreaterThanOrderById(long after,Pageable page);
 }

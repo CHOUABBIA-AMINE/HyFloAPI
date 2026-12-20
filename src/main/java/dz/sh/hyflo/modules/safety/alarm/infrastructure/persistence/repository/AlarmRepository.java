@@ -37,5 +37,7 @@ public interface AlarmRepository extends Repository<Alarm, Long> {
             """)
     List<Alarm> findRecordedSubjectPage(String subjectType, long subjectId, Set<Long> owners, long after, Pageable page);
 
+    Alarm save(Alarm alarm);
+    java.util.Optional<Alarm> findBySourceKindAndSourceEventKey(String kind,String key);
     boolean existsByOwnerOrganizationUnitId(long id);
 }

@@ -158,6 +158,8 @@ The exact-SHA inventory covers 332 scalar numeric reference declarations (includ
 | monitoring | MonitoringRule.targetId | T_40_02_03.F_09 | Long | N/I | targetTypeCode | P |
 | monitoring | MonitoringRule.telemetryPointId | T_40_02_03.F_10 | Long | Y/I | telemetry.TelemetryPoint T_40_01_08.F_00 | D |
 | monitoring | MonitoringRule.measurementMetricId | T_40_02_03.F_11 | Long | Y/I | reference.MeasurementMetric T_10_03_12.F_00 | D |
+| monitoring | MonitoringRule.ownerCompanyId | T_40_02_03.F_12 | Long | Y/I | organization.OrganizationUnit T_10_02_11.F_00; explicitly admitted COMPANY for R10 only, null for unpinned legacy | D |
+| monitoring | MonitoringRule.telemetryPointBindingId | T_40_02_03.F_13 | Long | Y/I | telemetry.TelemetryPointBinding T_40_01_09.F_00; exact retained point/system binding, null for unpinned legacy | D |
 | monitoring | MonitoringThreshold.measurementUnitId | T_40_02_04.F_11 | Long | N/I | reference.MeasurementUnit T_10_03_03.F_00 | D |
 | monitoring | MonitoringEvaluation.correlationId | T_40_02_05.F_08 | String(160) | N/I | Declaring owner trace; opaque correlation | T |
 | monitoring | MonitoringEvaluation.measurementUnitId | T_40_02_05.F_09 | Long | N/I | reference.MeasurementUnit T_10_03_03.F_00 | D |
@@ -450,3 +452,6 @@ The exact-SHA inventory covers 332 scalar numeric reference declarations (includ
 | simulation | SimulationValidationFinding.evidenceHash | T_60_03_11.F_07 | String(64) | N/I | Content fingerprint; no target lookup | O |
 | simulation | SimulationValidationFinding.evidenceFileId | T_60_03_11.F_08 | Long | N/I | infra.File T_10_00_01.F_00 | E |
 | simulation | SimulationValidationFinding.verifiedByActorId | T_60_03_11.F_09 | Long | N/I | Actor identity/snapshot; Identity.User only when authenticated user is established by the owner contract | A |
+
+
+R10 adds nullable, immutable scalar owner and binding references at F_12/F_13 with paired-positive check T_40_02_03_CK_02; both mandatory for R10 construction and null for legacy records. No cross-module physical FK or legacy ownership inference. Existing metric identity check and column order remain; fresh disposable schema verification is required. No migration/backfill or production schema compatibility claim.

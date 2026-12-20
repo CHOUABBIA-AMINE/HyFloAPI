@@ -62,7 +62,9 @@
           "managesAuthorizedCoreEquipmentAndRecordedCompositionReadback",
           "serializesEquipmentAppointmentsPlacementsAndRollsBackFailedChanges",
           "capturesAndQualifiesScopedManualTelemetryThroughHttp",
-          "serializesTelemetryAppointmentsAndManualReplayWithAtomicAudit"
+          "serializesTelemetryAppointmentsAndManualReplayWithAtomicAudit",
+          "evaluatesVersionedPressureThresholdsAndRaisesScopedAlarms",
+          "serializesMonitoringAppointmentsAndEvaluationReplayWithAtomicAudit"
         ]
       }
     },
@@ -188,7 +190,9 @@
       "managesAuthorizedCoreEquipmentAndRecordedCompositionReadback",
       "serializesEquipmentAppointmentsPlacementsAndRollsBackFailedChanges",
       "capturesAndQualifiesScopedManualTelemetryThroughHttp",
-      "serializesTelemetryAppointmentsAndManualReplayWithAtomicAudit"
+      "serializesTelemetryAppointmentsAndManualReplayWithAtomicAudit",
+      "evaluatesVersionedPressureThresholdsAndRaisesScopedAlarms",
+      "serializesMonitoringAppointmentsAndEvaluationReplayWithAtomicAudit"
     ],
     "IdentityBootstrapIT": [
       "initializesExactlyOnceWithCompanyScopeAndAtomicRollback",

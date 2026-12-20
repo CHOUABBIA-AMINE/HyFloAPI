@@ -22,6 +22,14 @@ package dz.sh.hyflo.modules.operation.telemetry.application.service;
 import dz.sh.hyflo.modules.foundation.identity.application.service.EffectiveAuthorizationService;
 import dz.sh.hyflo.modules.foundation.identity.application.service.SessionAuthenticationService.CurrentIdentity;
 import dz.sh.hyflo.modules.operation.telemetry.infrastructure.persistence.repository.TrustedTelemetryReadingRepository;
+import dz.sh.hyflo.modules.foundation.identity.application.service.MonitoringAuthorizationService;
+import dz.sh.hyflo.modules.foundation.identity.application.service.CapabilityManifest;
+import dz.sh.hyflo.modules.foundation.reference.application.service.MeasurementReferenceService;
+import dz.sh.hyflo.modules.foundation.reference.contract.MeasurementReference;
+import dz.sh.hyflo.modules.operation.telemetry.infrastructure.persistence.repository.*;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.security.access.AccessDeniedException;
+import java.util.Objects;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.Map;
@@ -37,10 +45,106 @@ public class TelemetryQualificationService {
     private final TrustedTelemetryReadingRepository readings;
     private final EffectiveAuthorizationService authorization;
 
+    private final MonitoringAuthorizationService monitoring;
+    private final TelemetryPointRepository points;
+    private final TelemetryPointBindingRepository bindings;
+    private final DataSourceRepository sources;
+    private final ReadingSourceNatureRepository natures;
+    private final TelemetryReadingRepository rawReadings;
+    private final TelemetryQualityAssessmentRepository assessments;
+    private final ValidationStatusRepository statuses;
+    private final QualityFlagRepository flags;
+    private final MeasurementReferenceService references;
+    private static final PageRequest TWO = PageRequest.ofSize(2);
+
     public TelemetryQualificationService(TrustedTelemetryReadingRepository readings,
-            EffectiveAuthorizationService authorization) {
+            EffectiveAuthorizationService authorization, MonitoringAuthorizationService monitoring,
+            TelemetryPointRepository points, TelemetryPointBindingRepository bindings, DataSourceRepository sources,
+            ReadingSourceNatureRepository natures, TelemetryReadingRepository rawReadings,
+            TelemetryQualityAssessmentRepository assessments, ValidationStatusRepository statuses,
+            QualityFlagRepository flags, MeasurementReferenceService references) {
         this.readings = readings;
         this.authorization = authorization;
+        this.monitoring = monitoring;
+        this.points = points;
+        this.bindings = bindings;
+        this.sources = sources;
+        this.natures = natures;
+        this.rawReadings = rawReadings;
+        this.assessments = assessments;
+        this.statuses = statuses;
+        this.flags = flags;
+        this.references = references;
+    }
+
+    private static AccessDeniedException denied() { return new AccessDeniedException("Access denied"); }
+
+    private MeasurementReference pressurePoint(long company, long system, long point, long bindingId,
+            long metric, long unit, Instant at) {
+        bindings.selected(point, bindingId, system, company).orElseThrow(TelemetryQualificationService::denied);
+        points.lockSelected(point).orElseThrow(TelemetryQualificationService::denied);
+        var binding = bindings.selected(point, bindingId, system, company).orElseThrow(TelemetryQualificationService::denied);
+        var candidates = bindings.effective(point, at, TWO);
+        if (candidates.size() != 1 || !candidates.getFirst().getId().equals(bindingId))
+            throw new IllegalStateException("Ambiguous or ineffective binding");
+        var source = sources.lockOwned(binding.getDataSource().getId(), company).orElseThrow(TelemetryQualificationService::denied);
+        var nature = natures.lockSelected(source.getReadingSourceNature().getId()).orElseThrow(TelemetryQualificationService::invalid);
+        var definition = binding.getTelemetryPoint();
+        if (!source.isActive() || source.getExternalSystemId() != null || !nature.isActive()
+                || !"MANUAL".equals(nature.getCode()) || !definition.isActive() || !"NUMERIC".equals(definition.getValueType())
+                || !Objects.equals(definition.getMeasurementMetricId(), metric) || !Objects.equals(definition.getMeasurementUnitId(), unit))
+            throw invalid();
+        var reference = references.lockTelemetryReference(metric, unit);
+        if (!"PRESSURE".equals(reference.metric().domainCode())) throw invalid();
+        return reference;
+    }
+
+    @Transactional(propagation = Propagation.MANDATORY)
+    public MeasurementReference monitoringPoint(CurrentIdentity principal, long company, long system, long point,
+            long binding, long metric, long unit, Instant from, Instant to) {
+        monitoring.write(principal, company, system, CapabilityManifest.MONITORING_CONFIGURE);
+        var reference = pressurePoint(company, system, point, binding, metric, unit, from);
+        var selected = bindings.selected(point, binding, system, company).orElseThrow(TelemetryQualificationService::denied);
+        if (to == null || !to.isAfter(from) || selected.getEffectiveTo() != null && to.isAfter(selected.getEffectiveTo()))
+            throw invalid();
+        return reference;
+    }
+
+    @Transactional(propagation = Propagation.MANDATORY)
+    public QualifiedReading monitoringReading(CurrentIdentity principal, long company, long system, long point,
+            long bindingId, long metric, long rawId, long trustedId) {
+        monitoring.write(principal, company, system, CapabilityManifest.MONITORING_EVALUATE);
+        var raw = rawReadings.selected(rawId, system, company).orElseThrow(TelemetryQualificationService::denied);
+        if (!Objects.equals(raw.getTelemetryPointBinding().getId(), bindingId)
+                || !Objects.equals(raw.getTelemetryPointBinding().getTelemetryPoint().getId(), point)) throw denied();
+        if (raw.getMeasurementUnitId() == null || raw.getRecordedByActorId() == null || raw.getSourceTimestamp() == null
+                || raw.getSourceSequenceNumber() != null || raw.getCalculationMethod() != null || raw.getPeriodStart() != null
+                || raw.getPeriodEnd() != null || raw.getTextValue() != null || raw.getBooleanValue() != null) throw invalid();
+        var reference = pressurePoint(company, system, point, bindingId, metric, raw.getMeasurementUnitId(), raw.getSourceTimestamp());
+        var snapshots = readings.findByTelemetryReadingIdOrderById(rawId, TWO);
+        var decisions = assessments.findByTelemetryReadingIdOrderById(rawId, TWO);
+        if (snapshots.size() != 1 || decisions.size() != 1) throw new IllegalStateException("Missing or ambiguous qualification");
+        var trusted = snapshots.getFirst();
+        var assessment = decisions.getFirst();
+        if (!trusted.getId().equals(trustedId)) throw denied();
+        if (!trusted.getTelemetryQualityAssessment().getId().equals(assessment.getId())
+                || Objects.equals(raw.getRecordedByActorId(), assessment.getAssessedByActorId())
+                || assessment.getAssessedAt().isBefore(raw.getReceivedAt()) || trusted.getTrustedAt().isBefore(assessment.getAssessedAt()))
+            throw invalid();
+        var validation = statuses.lockSelected(assessment.getValidationStatus().getId()).orElseThrow(TelemetryQualificationService::invalid);
+        var quality = flags.lockSelected(assessment.getQualityFlag().getId()).orElseThrow(TelemetryQualificationService::invalid);
+        if (!validation.isActive() || !quality.isActive() || !"ACCEPTED".equals(validation.getCode()) || !"GOOD".equals(quality.getCode()))
+            throw invalid();
+        var result = requireQualified(new QualificationRequest(principal, company, CapabilityManifest.MONITORING_EVALUATE,
+                trustedId, rawId, "R10_PRESSURE", Map.of("R10_PRESSURE", Set.of(new CodePair("ACCEPTED", "GOOD")))));
+        if (result.numericValue() == null || raw.getNumericValue().compareTo(result.numericValue()) != 0
+                || !Objects.equals(raw.getMeasurementUnitId(), result.unitId()) || !Objects.equals(raw.getPressureBasis(), result.pressureBasis())
+                || result.volumeBasis() != null || result.referenceTemperatureK() != null || result.referencePressureBarAbsolute() != null
+                || raw.getVolumeBasis() != null || raw.getReferenceTemperatureK() != null || raw.getReferencePressureBarAbsolute() != null
+                || result.metricId() != metric || result.targetId() != system || !"PIPELINE_SYSTEM".equals(result.targetKind())
+                || result.topologyRevisionId() != null) throw invalid();
+        reference.requireNumeric(result.unitId(), result.pressureBasis(), null, null, null);
+        return result;
     }
 
     public record CodePair(String validationCode, String qualityCode) { }

@@ -21,6 +21,16 @@ package dz.sh.hyflo.modules.operation.monitoring.infrastructure.persistence.repo
 
 import dz.sh.hyflo.modules.operation.monitoring.domain.model.MonitoringEvaluation;
 import org.springframework.data.repository.Repository;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.jpa.repository.Lock;
+import jakarta.persistence.LockModeType;
+import org.springframework.data.domain.Pageable;
+import java.util.List;
+import java.util.Optional;
+import java.time.Instant;
 
 public interface MonitoringEvaluationRepository extends Repository<MonitoringEvaluation, Long> {
+    MonitoringEvaluation save(MonitoringEvaluation evaluation);
+    @Query("select e from MonitoringEvaluation e where e.monitoringThreshold.monitoringRule.id=:rule and e.trustedTelemetryReadingId=:trusted and e.planRevisionId is null order by e.id")
+    List<MonitoringEvaluation> replay(long rule,long trusted,Pageable page);
 }

@@ -25,6 +25,7 @@ import dz.sh.hyflo.modules.coordination.audit.application.service.EquipmentManag
 import dz.sh.hyflo.modules.coordination.audit.application.service.FacilityManagementAuditService;
 import dz.sh.hyflo.modules.coordination.audit.application.service.AlarmReaderAppointmentAuditService;
 import dz.sh.hyflo.modules.coordination.audit.application.service.TelemetryAppointmentAuditService;
+import dz.sh.hyflo.modules.coordination.audit.application.service.MonitoringAppointmentAuditService;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -61,6 +62,7 @@ public class UserAdministrationService {
     private final GroupRoleGrantRepository groupGrants;
     private final AlarmReaderAppointmentAuditService alarmReaderAudit;
     private final TelemetryAppointmentAuditService telemetryAppointmentAudit;
+    private final MonitoringAppointmentAuditService monitoringAppointmentAudit;
     private final OrganizationManagementAuditService organizationAudit;
     private final TopologyManagementAuditService topologyAudit;
     private final EquipmentManagementAuditService equipmentAudit;
@@ -89,7 +91,7 @@ public class UserAdministrationService {
             AlarmReaderAppointmentAuditService alarmReaderAudit, OrganizationManagementAuditService organizationAudit,
             TopologyManagementAuditService topologyAudit,
             EquipmentManagementAuditService equipmentAudit,
-            FacilityManagementAuditService facilityAudit, TelemetryAppointmentAuditService telemetryAppointmentAudit) {
+            FacilityManagementAuditService facilityAudit, TelemetryAppointmentAuditService telemetryAppointmentAudit, MonitoringAppointmentAuditService monitoringAppointmentAudit) {
         this.authorization = authorization;
         this.operatingScopes = operatingScopes;
         this.users = users;
@@ -100,6 +102,7 @@ public class UserAdministrationService {
         this.groupGrants = groupGrants;
         this.alarmReaderAudit = alarmReaderAudit;
         this.telemetryAppointmentAudit = telemetryAppointmentAudit;
+        this.monitoringAppointmentAudit = monitoringAppointmentAudit;
         this.organizationAudit = organizationAudit;
         this.topologyAudit = topologyAudit;
         this.equipmentAudit = equipmentAudit;
@@ -656,6 +659,45 @@ public class UserAdministrationService {
     }
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
+    public Grant initializeMonitoring(CurrentIdentity principal, long companyId, long userId, long roleId,
+            String capability, String reason, String correlationId) {
+        User actor = lockCompanyFirstAppointmentAuthority(principal, companyId);
+        if (!MonitoringAuthorizationService.permission(capability) || roleId <= 0 || userId <= 0
+                || reason == null || reason.isBlank() || reason.length() > 255) throw new IllegalArgumentException("Invalid grant input");
+        User target = lockGrantTarget(actor, userId);
+        if (target.getOwningOrganizationUnitId() != companyId || !target.getUserType().hasCode(UserType.HUMAN_CODE)
+                || !SessionAuthenticationService.eligible(target) || !platformGrantService.hasSupportedCredential(userId)) throw denied();
+        Role role = roles.findForUpdate(roleId).orElseThrow(UserAdministrationService::denied);
+        var bundle = permissions.findForRolesForWrite(Set.of(roleId));
+        if (!role.isEnabled() || role.isPlatformRole() || bundle.size() != 1) throw rejected();
+        var permission = bundle.getFirst().getPermission();
+        if (!capability.equals(permission.getCode()) || !EffectiveAuthorizationService.validCompanyPermission(permission)
+                || !CapabilityManifest.supports(permission)) throw rejected();
+        Instant now = Instant.now().truncatedTo(ChronoUnit.MICROS);
+        if (monitoringAppointmentAudit.exists(companyId, capability)
+                || grants.countNonEndedForCompanyRole(companyId, roleId, now) != 0
+                || groupGrants.countNonEndedForCompanyRole(companyId, roleId, now) != 0) throw rejected();
+        actor = lockCompanyFirstAppointmentAuthority(principal, companyId);
+        if (!SessionAuthenticationService.eligible(target) || !platformGrantService.hasSupportedCredential(userId)) throw denied();
+        now = Instant.now().truncatedTo(ChronoUnit.MICROS);
+        var grant = grants.save(new UserRoleGrant(target, role, AuthorizationScope.global(companyId), reason, now, null, actor));
+        monitoringAppointmentAudit.record(companyId, capability, actor.getId(), actor.getUsername(), userId,
+                roleId, grant.getId(), reason, now, correlationId);
+        return grantProjection(grant);
+    }
+
+    @Transactional(propagation = org.springframework.transaction.annotation.Propagation.MANDATORY)
+    MonitoringAuthorizationService.Actor requireMonitoringWriter(CurrentIdentity principal, long companyId, String capability) {
+        if (!MonitoringAuthorizationService.writePermission(capability)) throw denied();
+        var actor = lockAuthority(principal, companyId, capability);
+        if (!actor.getUserType().hasCode(UserType.HUMAN_CODE) || actor.getOwningOrganizationUnitId() != companyId) throw denied();
+        if (CapabilityManifest.MONITORING_EVALUATE.equals(capability)) lockAuthority(principal, companyId, CapabilityManifest.TELEMETRY_READ);
+        Long employee = actor.getEmployeeId();
+        if (employee != null && !employeeAssignments.lockEligibleEmployeeForIdentity(employee, companyId, LocalDate.now(ZoneOffset.UTC))) employee = null;
+        return new MonitoringAuthorizationService.Actor(actor.getId(), actor.getUsername(), employee);
+    }
+
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public Grant initializeAlarmReader(CurrentIdentity principal, long companyId, long userId, long roleId,
             String reason, String correlationId) {
         User actor = lockCompanyFirstAppointmentAuthority(principal, companyId);
@@ -815,6 +857,7 @@ public class UserAdministrationService {
                 || CapabilityManifest.TOPOLOGY_MANAGE.equals(requiredPermission)
                 || CapabilityManifest.EQUIPMENT_MANAGE.equals(requiredPermission)
                 || TelemetryAuthorizationService.writePermission(requiredPermission)
+                || MonitoringAuthorizationService.writePermission(requiredPermission)
                 ? providers.findByCodeExclusive(IdentityProvider.LOCAL_CODE)
                 : providers.findByCodeForWrite(IdentityProvider.LOCAL_CODE))
                 .filter(p -> IdentityProvider.LOCAL_CODE.equals(p.getCode()) && p.isEnabled())

@@ -21,6 +21,18 @@ package dz.sh.hyflo.modules.operation.monitoring.infrastructure.persistence.repo
 
 import dz.sh.hyflo.modules.operation.monitoring.domain.model.MonitoringThreshold;
 import org.springframework.data.repository.Repository;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.jpa.repository.Lock;
+import jakarta.persistence.LockModeType;
+import org.springframework.data.domain.Pageable;
+import java.util.List;
+import java.util.Optional;
+import java.time.Instant;
 
 public interface MonitoringThresholdRepository extends Repository<MonitoringThreshold, Long> {
+    MonitoringThreshold save(MonitoringThreshold threshold);
+    List<MonitoringThreshold> findByMonitoringRuleIdOrderByRevisionNumberDesc(long rule, Pageable page);
+    List<MonitoringThreshold> findByMonitoringRuleIdAndIdGreaterThanOrderById(long rule,long after,Pageable page);
+    @Query("select t from MonitoringThreshold t where t.monitoringRule.id=:rule and t.validFrom<=:at and (t.validTo is null or t.validTo>:at) order by t.id")
+    List<MonitoringThreshold> effective(long rule,Instant at,Pageable page);
 }

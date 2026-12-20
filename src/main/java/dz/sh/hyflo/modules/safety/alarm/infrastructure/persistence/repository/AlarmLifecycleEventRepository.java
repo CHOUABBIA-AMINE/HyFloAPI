@@ -26,6 +26,8 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.Repository;
 
 public interface AlarmLifecycleEventRepository extends Repository<AlarmLifecycleEvent, Long> {
+    AlarmLifecycleEvent save(AlarmLifecycleEvent event);
+    java.util.Optional<AlarmLifecycleEvent> findByAlarmIdAndSequence(long alarmId,int sequence);
     @Query("""
             select event from AlarmLifecycleEvent event
             join fetch event.resultingStatusAlarmClassification

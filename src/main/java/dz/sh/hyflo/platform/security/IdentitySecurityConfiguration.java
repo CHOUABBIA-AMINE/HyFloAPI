@@ -149,6 +149,7 @@ public class IdentitySecurityConfiguration {
                                 "/v1/identity/users/{userId}/role-grants",
                                 "/v1/identity/users/{userId}/role-grants/alarm-reader-initialize",
                                 "/v1/identity/users/{userId}/role-grants/telemetry-initialize",
+                                "/v1/identity/users/{userId}/role-grants/monitoring-initialize",
                                 "/v1/identity/users/{userId}/role-grants/organization-manager-initialize",
                                 "/v1/identity/users/{userId}/role-grants/{grantId}/revoke",
                                 "/v1/identity/users/{userId}/platform-role-grants",
@@ -256,6 +257,12 @@ public class IdentitySecurityConfiguration {
                                 "/v1/telemetry/systems/{pipelineSystemId}/points",
                                 "/v1/telemetry/systems/{pipelineSystemId}/observations",
                                 "/v1/telemetry/systems/{pipelineSystemId}/observations/{readingId}/assessment").authenticated()
+                        .requestMatchers(HttpMethod.GET, "/v1/monitoring/systems/{pipelineSystemId}/lookups/{catalog}",
+                                "/v1/monitoring/systems/{pipelineSystemId}/rules",
+                                "/v1/monitoring/systems/{pipelineSystemId}/rules/{ruleId}/thresholds").authenticated()
+                        .requestMatchers(HttpMethod.POST, "/v1/monitoring/systems/{pipelineSystemId}/rules",
+                                "/v1/monitoring/systems/{pipelineSystemId}/rules/{ruleId}/thresholds",
+                                "/v1/monitoring/systems/{pipelineSystemId}/rules/{ruleId}/evaluations").authenticated()
                         .anyRequest().denyAll())
                 .addFilterBefore(new BearerAuthenticationFilter(tokens, sessions), AnonymousAuthenticationFilter.class)
                 .build();

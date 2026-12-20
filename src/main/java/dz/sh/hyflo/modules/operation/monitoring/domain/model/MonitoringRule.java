@@ -35,6 +35,7 @@ import lombok.NoArgsConstructor;
 
 @Entity
 @org.hibernate.annotations.Check(name = "T_40_02_03_CK_01", constraints = "(F_06 IS NOT NULL AND F_11 IS NULL) OR (F_06 IS NULL AND F_11 IS NOT NULL AND F_11 > 0)")
+@org.hibernate.annotations.Check(name = "T_40_02_03_CK_02", constraints = "(F_12 IS NULL AND F_13 IS NULL) OR (F_12 IS NOT NULL AND F_13 IS NOT NULL AND F_12 > 0 AND F_13 > 0)")
 @Table(name = "T_40_02_03", uniqueConstraints = {@UniqueConstraint(name = "T_40_02_03_UK_01", columnNames = {"F_01"})})
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
@@ -85,6 +86,12 @@ public class MonitoringRule {
 
     @Column(name = "F_11", nullable = true, updatable = false)
     private Long measurementMetricId;
+
+    @Column(name = "F_12", updatable = false)
+    private Long ownerCompanyId;
+
+    @Column(name = "F_13", updatable = false)
+    private Long telemetryPointBindingId;
 
     public MonitoringRule(String code, String nameAr, String nameFr, String nameEn, String targetTypeCode, String metricCode, boolean active, Long createdByActorId, Long targetId, Long telemetryPointId) {
         this(code, nameAr, nameFr, nameEn, targetTypeCode, metricCode, active, createdByActorId, targetId, telemetryPointId, null);
@@ -153,6 +160,16 @@ public class MonitoringRule {
         this.createdByActorId = createdByActorId;
         this.targetId = targetId;
         this.telemetryPointId = telemetryPointId;
+    }
+
+    public MonitoringRule(String code, String nameAr, String nameFr, String nameEn, Long actorId,
+            Long companyId, Long systemId, Long pointId, Long bindingId, MeasurementReference.Metric metric) {
+        this(code, nameAr, nameFr, nameEn, "PIPELINE_SYSTEM", null, true, actorId, systemId, pointId, metric);
+        if (companyId == null || companyId <= 0 || bindingId == null || bindingId <= 0
+                || pointId == null || metric == null || !"PRESSURE".equals(metric.domainCode()))
+            throw new IllegalArgumentException("Invalid pressure monitoring context");
+        this.ownerCompanyId = companyId;
+        this.telemetryPointBindingId = bindingId;
     }
 
     public void retire() {

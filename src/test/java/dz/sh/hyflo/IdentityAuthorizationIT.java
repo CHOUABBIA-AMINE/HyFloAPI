@@ -8474,4 +8474,317 @@ class IdentityAuthorizationIT {
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM T_40_01_11", Long.class)).isEqualTo(2L);
         assertProblem(post(endpoint, body, f.capture()), 403, "ACCESS_DENIED");
     }
+
+    private record R10Fixture(R08Fixture telemetry,long configId,long evaluatorId,long otherId,long evaluateGrant,
+            long severity,String config,String evaluator,String other) {
+        String url(String suffix) { return "/v1/monitoring/systems/" + telemetry.system() + suffix + "?companyId=" + telemetry.company(); }
+    }
+    private long monitoringRole(String admin,String capability) throws Exception {
+        long role = responseId(post("/v1/platform/roles",networkBody(
+                "'code':'R10_%s','displayName':'Synthetic monitoring role','platformRole':false",
+                capability.substring("monitoring.".length()).toUpperCase(java.util.Locale.ROOT)),admin),201);
+        long definition=jdbc.queryForObject("SELECT F_00 FROM T_10_01_09 WHERE F_01=?",Long.class,capability);
+        assertConfigured(post("/v1/platform/roles/"+role+"/permissions/"+definition+"/associate",
+                "{\"reason\":\"Synthetic monitoring role setup\"}",admin),204);
+        return role;
+    }
+    private static String monitoringAppointment(long user,long company,String capability) {
+        return "/v1/identity/users/"+user+"/role-grants/monitoring-initialize?companyId="+company+"&capability="+capability;
+    }
+    private R10Fixture monitoringFixture(boolean race) throws Exception {
+        var f=telemetryFixture(false);
+        long config=createAccount(f.company(),"r10-config"), evaluator=createAccount(f.company(),"r10-eval"),
+                other=createAccount(f.company(),"r10-other");
+        long admin=jdbc.queryForObject("SELECT F_00 FROM T_10_01_08 WHERE F_01='map-bootstrap'",Long.class);
+        new TransactionTemplate(transactions).executeWithoutResult(tx -> {
+            var actor=entityManager.find(User.class,admin);
+            var network=entityManager.createQuery("select r from Role r where r.code='R08_NETWORK'",Role.class).getSingleResult();
+            for(long user:List.of(config,evaluator,other))
+                grant(entityManager.find(User.class,user),network,AuthorizationScope.global(f.company()),Instant.now().minusSeconds(10),null,actor);
+        });
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM T_10_01_14 rp JOIN T_10_01_09 p ON rp.F_02=p.F_00 WHERE p.F_01 LIKE 'monitoring.%'",Long.class)).isZero();
+        long configRole=monitoringRole(f.admin(),"monitoring.configure");
+        long evalRole=monitoringRole(f.admin(),"monitoring.evaluate");
+        assertConfigured(post(monitoringAppointment(config,f.company(),"monitoring.configure"),appointmentBody(configRole),f.admin()),201);
+        String configToken=login("r10-config");
+        String appointment=monitoringAppointment(evaluator,f.company(),"monitoring.evaluate");
+        long foreign=jdbc.queryForObject("SELECT F_00 FROM T_10_01_08 WHERE F_01='r08-foreign'",Long.class);
+        assertProblem(post(monitoringAppointment(foreign,f.company(),"monitoring.evaluate"),appointmentBody(evalRole),f.admin()),403,"ACCESS_DENIED");
+        assertProblem(post(monitoringAppointment(admin,f.company(),"monitoring.evaluate"),appointmentBody(evalRole),f.admin()),403,"ACCESS_DENIED");
+        assertProblem(post(appointment,appointmentBody(evalRole),configToken),403,"ACCESS_DENIED");
+        assertProblem(post(appointment,appointmentBody(configRole),f.admin()),409,"ACCOUNT_OPERATION_REJECTED");
+        long winner=evaluator,loser=other,grantId;
+        String name="r10-eval",otherName="r10-other";
+        if(race) {
+            jdbc.execute("CREATE TRIGGER hyflo_test_r10_appointment BEFORE INSERT ON T_20_02_02 FOR EACH ROW "
+                    +"SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='synthetic monitoring appointment audit failure'");
+            try {
+                assertProblem(post(appointment,appointmentBody(evalRole),f.admin()),503,"IDENTITY_UNAVAILABLE");
+            } finally { jdbc.execute("DROP TRIGGER hyflo_test_r10_appointment"); }
+            assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM T_10_01_15 WHERE F_09=?",Long.class,evalRole)).isZero();
+            assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM T_20_02_01 WHERE F_02='monitoring-evaluate.initialize'",Long.class)).isZero();
+            var a=client.sendAsync(postRequest(appointment,appointmentBody(evalRole),f.admin()),HttpResponse.BodyHandlers.ofString());
+            var b=client.sendAsync(postRequest(monitoringAppointment(other,f.company(),"monitoring.evaluate"),appointmentBody(evalRole),f.admin()),HttpResponse.BodyHandlers.ofString());
+            var left=a.get(25,java.util.concurrent.TimeUnit.SECONDS);
+            var right=b.get(25,java.util.concurrent.TimeUnit.SECONDS);
+            assertThat(List.of(left.statusCode(),right.statusCode())).containsExactlyInAnyOrder(201,409);
+            if(right.statusCode()==201){winner=other;loser=evaluator;name="r10-other";otherName="r10-eval";}
+            grantId=JsonPath.<Number>read((left.statusCode()==201?left:right).body(),"$.id").longValue();
+        } else grantId=responseId(post(appointment,appointmentBody(evalRole),f.admin()),201);
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM T_10_01_15 WHERE F_09=?",Long.class,evalRole)).isOne();
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM T_20_02_01 WHERE F_02='monitoring-evaluate.initialize' AND F_06=?",Long.class,f.company())).isOne();
+        // Synthetic independent evaluator role has no implicit telemetry access.
+        String evaluatorToken=login(name),otherToken=login(otherName);
+        long severity=new TransactionTemplate(transactions).execute(tx -> {
+            var severityRow=new dz.sh.hyflo.modules.operation.monitoring.domain.model.MonitoringSeverity("WARNING",null,"Avertissement","Warning",null,null,null,true);
+            entityManager.persist(severityRow);
+            for(String outcome:List.of("IN_RANGE","BELOW_LIMIT","ABOVE_LIMIT"))
+                entityManager.persist(new dz.sh.hyflo.modules.operation.monitoring.domain.model.MonitoringOutcome(outcome,null,null,outcome,null,null,null,true));
+            for(var row:List.of(new AlarmClassification("TYPE","THRESHOLD_BREACH",null,null,"Threshold breach",null,null,true),
+                    new AlarmClassification("SEVERITY","WARNING",null,null,"Warning",null,null,true),
+                    new AlarmClassification("STATUS","RAISED",null,null,"Raised",null,null,true))) entityManager.persist(row);
+            return severityRow.getId();
+        });
+        return new R10Fixture(f,config,winner,loser,grantId,severity,configToken,evaluatorToken,otherToken);
+    }
+    private long monitoringReadGrant(R10Fixture f) {
+        long admin=jdbc.queryForObject("SELECT F_00 FROM T_10_01_08 WHERE F_01='map-bootstrap'",Long.class);
+        return new TransactionTemplate(transactions).execute(tx -> {
+            var role=entityManager.find(UserRoleGrant.class,f.telemetry().readGrant()).getRole();
+            return grant(entityManager.find(User.class,f.evaluatorId()),role,AuthorizationScope.global(f.telemetry().company()),
+                    Instant.now().minusSeconds(1),null,entityManager.find(User.class,admin)).getId();
+        });
+    }
+    private static String r10Threshold(R10Fixture f,Instant from,Instant to,String low,String high,String tolerance) {
+        return networkBody("'unitId':'%s','lowValue':'%s','highValue':'%s','tolerance':'%s','pressureBasis':'ABSOLUTE','severityId':'%s','validFrom':'%s','validTo':'%s'",
+                f.telemetry().catalog().unit(),low,high,tolerance,f.severity(),from,to);
+    }
+    private static String r10Rule(R10Fixture f,Instant from,Instant to,String low,String high) {
+        return ("{\"code\":\"R10_PRESSURE\",\"nameEn\":\"Pressure limits\",\"nameFr\":\"Limites de pression\",\"pointId\":\"%s\",\"bindingId\":\"%s\",\"metricId\":\"%s\","
+                .formatted(f.telemetry().point(),f.telemetry().binding(),f.telemetry().catalog().metric()))
+                +r10Threshold(f,from,to,low,high,"1").substring(1);
+    }
+    private record R10Reading(String raw,String trusted,String assessment) {
+        String body() { return networkBody("'rawReadingId':'%s','trustedReadingId':'%s'",raw,trusted); }
+    }
+    private R10Reading r10Reading(R10Fixture f,String value,Instant at) throws Exception {
+        var t=f.telemetry();
+        String raw=r08Id(post(t.url("/observations"),telemetryCapture(t,submission(),value,at),t.capture()),201);
+        var accepted=post(t.url("/observations/"+raw+"/assessment"),telemetryAssessment(t.catalog().accepted(),t.catalog().good()),t.qualify());
+        assertConfigured(accepted,201);
+        return new R10Reading(raw,JsonPath.read(accepted.body(),"$.trustedReadingId"),JsonPath.read(accepted.body(),"$.assessment.id"));
+    }
+    private static void awaitObservationTime(Instant at) throws InterruptedException {
+        long wait=Duration.between(Instant.now(),at.plusMillis(100)).toMillis();
+        if(wait>0) Thread.sleep(wait);
+    }
+    private static String r10Outcome(HttpResponse<String> response,int status,String code,R10Reading reading,int revision) {
+        assertConfigured(response,status);
+        assertThat(JsonPath.<String>read(response.body(),"$.outcomeCode")).isEqualTo(code);
+        assertThat(JsonPath.<String>read(response.body(),"$.rawReadingId")).isEqualTo(reading.raw());
+        assertThat(JsonPath.<String>read(response.body(),"$.trustedReadingId")).isEqualTo(reading.trusted());
+        assertThat(JsonPath.<String>read(response.body(),"$.assessmentId")).isEqualTo(reading.assessment());
+        assertThat(JsonPath.<Integer>read(response.body(),"$.revisionNumber")).isEqualTo(revision);
+        assertThat(JsonPath.<Object>read(response.body(),"$.alarmId")!=null).isEqualTo(!"IN_RANGE".equals(code));
+        assertThat(JsonPath.<Object>read(response.body(),"$.candidateId")!=null).isEqualTo(!"IN_RANGE".equals(code));
+        assertThat(JsonPath.<Object>read(response.body(),"$.raisedEventId")!=null).isEqualTo(!"IN_RANGE".equals(code));
+        return JsonPath.read(response.body(),"$.id");
+    }
+
+    @Test
+    void evaluatesVersionedPressureThresholdsAndRaisesScopedAlarms() throws Exception {
+        var f=monitoringFixture(false);
+        var t=f.telemetry();
+        assertProblem(get(f.url("/rules"),t.read()),403,"ACCESS_DENIED");
+        assertProblem(get(f.url("/rules"),f.evaluator()),403,"ACCESS_DENIED");
+        assertConfigured(get(f.url("/lookups/severities")+"&language=fr",f.config()),200);
+        assertThat(JsonPath.<String>read(get(f.url("/lookups/severities")+"&language=fr",f.config()).body(),"$.items[0].label")).isEqualTo("Avertissement");
+        Instant start=Instant.now().truncatedTo(java.time.temporal.ChronoUnit.SECONDS).plusSeconds(12);
+        Instant next=start.plusSeconds(4),end=next.plusSeconds(600);
+        String input=r10Rule(f,start,next,"50","70");
+        assertProblem(post(f.url("/rules"),input,t.read()),403,"ACCESS_DENIED");
+        assertProblem(post(f.url("/rules"),input.replace("\"ABSOLUTE\"","\"STANDARD\""),f.config()),400,"INVALID_REQUEST");
+        assertProblem(post(f.url("/rules"),input.replace("\"50\"","\"50.1234567891\""),f.config()),400,"INVALID_REQUEST");
+        assertProblem(post(f.url("/rules"),input.replace("\"unitId\":\""+t.catalog().unit()+"\"","\"unitId\":\""+t.catalog().wrongUnit()+"\""),f.config()),400,"INVALID_REQUEST");
+        assertProblem(post(f.url("/rules"),input.replace("\"bindingId\":\""+t.binding()+"\"","\"bindingId\":\""+Long.MAX_VALUE+"\""),f.config()),403,"ACCESS_DENIED");
+        assertProblem(post(f.url("/rules"),r10Rule(f,Instant.now().minusSeconds(60).truncatedTo(java.time.temporal.ChronoUnit.SECONDS),next,"50","70"),f.config()),400,"INVALID_REQUEST");
+        // Catalog availability is a prerequisite, not a hidden default.
+        jdbc.update("UPDATE T_50_01_01 SET F_08=false WHERE F_01='TYPE' AND F_02='THRESHOLD_BREACH'");
+        try {assertProblem(post(f.url("/rules"),input,f.config()),409,"MONITORING_CONFLICT");}
+        finally {jdbc.update("UPDATE T_50_01_01 SET F_08=true WHERE F_01='TYPE' AND F_02='THRESHOLD_BREACH'");}
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM T_40_02_03",Long.class)).isZero();
+        // Set the finite revision window immediately before successful configuration.
+        start=Instant.now().truncatedTo(java.time.temporal.ChronoUnit.SECONDS).plusSeconds(5);
+        next=start.plusSeconds(4);end=next.plusSeconds(600);
+        var created=post(f.url("/rules"),r10Rule(f,start,next,"50","70"),f.config());
+        assertConfigured(created,201);
+        String rule=JsonPath.read(created.body(),"$.rule.id"),firstThreshold=JsonPath.read(created.body(),"$.threshold.id");
+        assertThat(JsonPath.<String>read(created.body(),"$.rule.bindingId")).isEqualTo(t.binding());
+        String history=f.url("/rules/"+rule+"/thresholds");
+        assertProblem(post(history,r10Threshold(f,start.plusSeconds(1),end,"50","80","1"),f.config()),409,"MONITORING_CONFLICT");
+        var appended=post(history,r10Threshold(f,next,end,"50","80","1"),f.config());
+        assertConfigured(appended,201);
+        String secondThreshold=JsonPath.read(appended.body(),"$.id");
+        assertThat(JsonPath.<Integer>read(appended.body(),"$.revisionNumber")).isEqualTo(2);
+        assertThat(JsonPath.<List<Object>>read(get(history,f.config()).body(),"$.items")).hasSize(2);
+        assertThat(JsonPath.<List<Object>>read(get(history+"&afterId="+firstThreshold,f.config()).body(),"$.items")).hasSize(1);
+        assertThat(JsonPath.<String>read(get(f.url("/rules")+"&language=fr",f.config()).body(),"$.items[0].label")).isEqualTo("Limites de pression");
+        assertThat(JsonPath.<List<Object>>read(get(f.url("/rules")+"&afterId="+rule,f.config()).body(),"$.items")).isEmpty();
+        assertProblem(get("/v1/monitoring/systems/"+t.otherSystem()+"/rules/"+rule+"/thresholds?companyId="+t.company(),f.config()),403,"ACCESS_DENIED");
+        assertProblem(get("/v1/monitoring/systems/"+t.foreignSystem()+"/rules?companyId="+t.company(),f.config()),403,"ACCESS_DENIED");
+        awaitObservationTime(next.plusSeconds(1));
+        var in=r10Reading(f,"60",start.plusSeconds(1));
+        String evaluation=f.url("/rules/"+rule+"/evaluations");
+        assertProblem(post(evaluation,in.body(),f.evaluator()),403,"ACCESS_DENIED");
+        long readGrant=monitoringReadGrant(f);
+        assertProblem(post(evaluation,in.body(),f.config()),403,"ACCESS_DENIED");
+        assertProblem(post(evaluation,in.body(),f.other()),403,"ACCESS_DENIED");
+        r10Outcome(post(evaluation,in.body(),f.evaluator()),201,"IN_RANGE",in,1);
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM T_50_01_02",Long.class)).isZero();
+        for(String value:List.of("49","71")){
+            var edge=r10Reading(f,value,start.plusSeconds(2));
+            r10Outcome(post(evaluation,edge.body(),f.evaluator()),201,"IN_RANGE",edge,1);
+        }
+        var low=r10Reading(f,"48.999999999",start.plusSeconds(2));
+        var high=r10Reading(f,"71.000000001",start.plusSeconds(3));
+        var first=post(evaluation,low.body(),f.evaluator());
+        String lowEval=r10Outcome(first,201,"BELOW_LIMIT",low,1);
+        String alarm=JsonPath.read(first.body(),"$.alarmId");
+        String candidate=JsonPath.read(first.body(),"$.candidateId");
+        assertThat(JsonPath.<String>read(first.body(),"$.thresholdId")).isEqualTo(firstThreshold);
+        assertThat(JsonPath.<String>read(first.body(),"$.numericValue")).isEqualTo("48.999999999");
+        var replay=post(evaluation,low.body(),f.evaluator());
+        assertConfigured(replay,200);assertThat(replay.body()).isEqualTo(first.body());
+        assertProblem(post(evaluation,low.body().replace("Synthetic topology test","Different reason"),f.evaluator()),409,"MONITORING_CONFLICT");
+        assertProblem(post(evaluation,low.body().replace("\"rawReadingId\":\""+low.raw()+"\"","\"rawReadingId\":\""+Long.MAX_VALUE+"\""),f.evaluator()),403,"ACCESS_DENIED");
+        assertProblem(post("/v1/monitoring/systems/"+t.otherSystem()+"/rules/"+rule+"/evaluations?companyId="+t.company(),low.body(),f.evaluator()),403,"ACCESS_DENIED");
+        assertThat(jdbc.queryForObject("SELECT F_12 FROM T_40_02_05 WHERE F_00=?",Long.class,Long.valueOf(lowEval))).isEqualTo(Long.valueOf(firstThreshold));
+        assertThat(jdbc.queryForObject("SELECT F_10 FROM T_40_02_05 WHERE F_00=?",Long.class,Long.valueOf(lowEval))).isEqualTo(Long.valueOf(low.trusted()));
+        assertThat(jdbc.queryForObject("SELECT F_05 FROM T_40_02_08 WHERE F_00=?",Long.class,Long.valueOf(candidate))).isEqualTo(Long.valueOf(lowEval));
+        assertThat(jdbc.queryForObject("SELECT F_10 FROM T_50_01_02 WHERE F_00=?",Long.class,Long.valueOf(alarm))).isEqualTo(Long.valueOf(candidate));
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM T_50_01_03 WHERE F_07=? AND F_01=1 AND F_02='RAISED'",Long.class,Long.valueOf(alarm))).isOne();
+        var highResult=post(evaluation,high.body(),f.evaluator());
+        r10Outcome(highResult,201,"ABOVE_LIMIT",high,1);
+        assertThat(JsonPath.<String>read(highResult.body(),"$.alarmId")).isNotEqualTo(alarm);
+        var newer=r10Reading(f,"75",next);
+        var newerResult=post(evaluation,newer.body(),f.evaluator());
+        r10Outcome(newerResult,201,"IN_RANGE",newer,2);
+        assertThat(JsonPath.<String>read(newerResult.body(),"$.thresholdId")).isEqualTo(secondThreshold);
+        assertProblem(post(evaluation,networkBody("'rawReadingId':'%s','trustedReadingId':'%s'",low.raw(),high.trusted()),f.evaluator()),403,"ACCESS_DENIED");
+        String pending=r08Id(post(t.url("/observations"),telemetryCapture(t,submission(),"80",next),t.capture()),201);
+        assertProblem(post(evaluation,networkBody("'rawReadingId':'%s','trustedReadingId':'%s'",pending,Long.MAX_VALUE),f.evaluator()),409,"MONITORING_CONFLICT");
+        assertConfigured(post(t.url("/observations/"+pending+"/assessment"),telemetryAssessment(t.catalog().rejected(),t.catalog().bad()),t.qualify()),201);
+        assertProblem(post(evaluation,networkBody("'rawReadingId':'%s','trustedReadingId':'%s'",pending,Long.MAX_VALUE),f.evaluator()),409,"MONITORING_CONFLICT");
+        long suspect=new TransactionTemplate(transactions).execute(tx -> {
+            var flag=new dz.sh.hyflo.modules.operation.telemetry.domain.model.QualityFlag("SUSPECT",null,null,"Suspect",null,null,null,true,"INFO");
+            entityManager.persist(flag);
+            return flag.getId();
+        });
+        String suspectRaw=r08Id(post(t.url("/observations"),telemetryCapture(t,submission(),"83",next),t.capture()),201);
+        var suspectAccepted=post(t.url("/observations/"+suspectRaw+"/assessment"),telemetryAssessment(t.catalog().accepted(),suspect),t.qualify());
+        assertConfigured(suspectAccepted,201);
+        String suspectTrusted=JsonPath.read(suspectAccepted.body(),"$.trustedReadingId");
+        assertProblem(post(evaluation,networkBody("'rawReadingId':'%s','trustedReadingId':'%s'",suspectRaw,suspectTrusted),f.evaluator()),400,"INVALID_REQUEST");
+
+        // A legacy rule with matching target but no explicit owner/binding must not be listed or evaluated.
+        long legacy=new TransactionTemplate(transactions).execute(tx -> {
+            var legacyRule=new dz.sh.hyflo.modules.operation.monitoring.domain.model.MonitoringRule(
+                    "R10_LEGACY",null,null,"Unpinned legacy rule","PIPELINE_SYSTEM","LEGACY_PRESSURE",true,
+                    f.configId(),t.system(),Long.valueOf(t.point()));
+            entityManager.persist(legacyRule);
+            return legacyRule.getId();
+        });
+        assertThat(JsonPath.<List<Object>>read(get(f.url("/rules"),f.config()).body(),"$.items")).hasSize(1);
+        assertProblem(post(f.url("/rules/"+legacy+"/evaluations"),low.body(),f.evaluator()),403,"ACCESS_DENIED");
+
+        // Test actual 50-row keyset limit using isolated catalog fixtures, with exact Alarm severity mapping.
+        new TransactionTemplate(transactions).executeWithoutResult(tx -> {
+            for(int n=0;n<50;n++){
+                String code="R10_CATALOG_"+n;
+                entityManager.persist(new dz.sh.hyflo.modules.operation.monitoring.domain.model.MonitoringSeverity(code,null,null,code,null,null,null,true));
+                entityManager.persist(new AlarmClassification("SEVERITY",code,null,null,code,null,null,true));
+            }
+        });
+        var page=get(f.url("/lookups/severities"),f.config());
+        assertConfigured(page,200);
+        assertThat(JsonPath.<List<Object>>read(page.body(),"$.items")).hasSize(50);
+        String cursor=JsonPath.read(page.body(),"$.nextAfterId");
+        assertThat(cursor).isEqualTo(JsonPath.<String>read(page.body(),"$.items[49].id"));
+        var tail=get(f.url("/lookups/severities")+"&afterId="+cursor,f.config());
+        assertConfigured(tail,200);
+        assertThat(JsonPath.<List<Object>>read(tail.body(),"$.items")).hasSize(1);
+        assertThat(JsonPath.<Object>read(tail.body(),"$.nextAfterId")).isNull();
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM T_40_02_05",Long.class)).isEqualTo(6L);
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM T_50_01_02",Long.class)).isEqualTo(2L);
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM T_20_02_01 WHERE F_01='monitoring' AND F_02='threshold.evaluate'",Long.class)).isEqualTo(6L);
+        // Remove only the ordinary network scope first, while both business permissions remain effective.
+        long scopeGrant=jdbc.queryForObject("SELECT g.F_00 FROM T_10_01_15 g JOIN T_10_01_04 r ON r.F_00=g.F_09 WHERE g.F_08=? AND r.F_01='R08_NETWORK'",Long.class,f.evaluatorId());
+        assertConfigured(post(alarmGrants(f.evaluatorId())+"/"+scopeGrant+"/revoke?companyId="+t.company(),"",t.admin()),204);
+        assertProblem(post(evaluation,low.body(),f.evaluator()),403,"ACCESS_DENIED");
+        // Restore an ordinary synthetic scope grant to isolate independent telemetry.read revocation.
+        new TransactionTemplate(transactions).executeWithoutResult(tx -> {
+            var role=entityManager.find(UserRoleGrant.class,scopeGrant).getRole();
+            long actor=jdbc.queryForObject("SELECT F_00 FROM T_10_01_08 WHERE F_01='map-bootstrap'",Long.class);
+            grant(entityManager.find(User.class,f.evaluatorId()),role,AuthorizationScope.global(t.company()),
+                    Instant.now().minusSeconds(1),null,entityManager.find(User.class,actor));
+        });
+        assertConfigured(post(evaluation,low.body(),f.evaluator()),200);
+        assertConfigured(post(alarmGrants(f.evaluatorId())+"/"+readGrant+"/revoke?companyId="+t.company(),"",t.admin()),204);
+        assertProblem(post(evaluation,low.body(),f.evaluator()),403,"ACCESS_DENIED");
+        var api=get("/api-docs",t.admin());assertThat(api.statusCode()).isEqualTo(200);
+        Map<String,Object> paths=JsonPath.read(api.body(),"$.paths");
+        String prefix="/v1/monitoring/systems/{pipelineSystemId}";
+        assertThat(paths).containsKeys(prefix+"/lookups/{catalog}",prefix+"/rules",prefix+"/rules/{ruleId}/thresholds",
+                prefix+"/rules/{ruleId}/evaluations","/v1/identity/users/{userId}/role-grants/monitoring-initialize");
+        assertThat(paths.get(prefix+"/rules").toString()).contains("get=","post=");
+    }
+
+    @Test
+    void serializesMonitoringAppointmentsAndEvaluationReplayWithAtomicAudit() throws Exception {
+        var f=monitoringFixture(true);
+        monitoringReadGrant(f);
+        Instant start=Instant.now().truncatedTo(java.time.temporal.ChronoUnit.SECONDS).plusSeconds(3);
+        var created=post(f.url("/rules"),r10Rule(f,start,start.plusSeconds(600),"50","70"),f.config());
+        assertConfigured(created,201);
+        String rule=JsonPath.read(created.body(),"$.rule.id");
+        awaitObservationTime(start.plusSeconds(1));
+        var reading=r10Reading(f,"80",start.plusSeconds(1));
+        String endpoint=f.url("/rules/"+rule+"/evaluations");
+        jdbc.execute("CREATE TRIGGER hyflo_test_r10_evaluation BEFORE INSERT ON T_20_02_02 FOR EACH ROW "
+                +"SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='synthetic monitoring audit failure'");
+        try {assertProblem(post(endpoint,reading.body(),f.evaluator()),503,"IDENTITY_UNAVAILABLE");}
+        finally {jdbc.execute("DROP TRIGGER hyflo_test_r10_evaluation");}
+        for(String table:List.of("T_40_02_05","T_40_02_08","T_50_01_02","T_50_01_03"))
+            assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM "+table,Long.class)).isZero();
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM T_20_02_01 WHERE F_01='monitoring' AND F_02='threshold.evaluate'",Long.class)).isZero();
+        jdbc.execute("CREATE TRIGGER hyflo_test_r10_raise BEFORE INSERT ON T_50_01_03 FOR EACH ROW "
+                +"SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='synthetic alarm lifecycle failure'");
+        try {assertProblem(post(endpoint,reading.body(),f.evaluator()),503,"IDENTITY_UNAVAILABLE");}
+        finally {jdbc.execute("DROP TRIGGER hyflo_test_r10_raise");}
+        for(String table:List.of("T_40_02_05","T_40_02_08","T_50_01_02","T_50_01_03"))
+            assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM "+table,Long.class)).isZero();
+        var a=client.sendAsync(postRequest(endpoint,reading.body(),f.evaluator()),HttpResponse.BodyHandlers.ofString());
+        var b=client.sendAsync(postRequest(endpoint,reading.body(),f.evaluator()),HttpResponse.BodyHandlers.ofString());
+        var left=a.get(25,java.util.concurrent.TimeUnit.SECONDS);
+        var right=b.get(25,java.util.concurrent.TimeUnit.SECONDS);
+        assertThat(List.of(left.statusCode(),right.statusCode())).containsExactlyInAnyOrder(201,200);
+        assertThat(left.body()).isEqualTo(right.body());
+        r10Outcome(left,left.statusCode(),"ABOVE_LIMIT",reading,1);
+        for(String table:List.of("T_40_02_05","T_40_02_08","T_50_01_02","T_50_01_03"))
+            assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM "+table,Long.class)).isOne();
+        var another=r10Reading(f,"81",start.plusSeconds(1));
+        jdbc.update("UPDATE T_10_01_15 SET F_02=? WHERE F_00=?",Timestamp.from(Instant.now().plusSeconds(5)),f.evaluateGrant());
+        var waiting=new java.util.concurrent.atomic.AtomicReference<java.util.concurrent.CompletableFuture<HttpResponse<String>>>();
+        new TransactionTemplate(transactions).executeWithoutResult(tx -> {
+            jdbc.queryForObject("SELECT F_00 FROM T_40_02_03 WHERE F_00=? FOR UPDATE",Long.class,Long.valueOf(rule));
+            waiting.set(client.sendAsync(postRequest(endpoint,another.body(),f.evaluator()),HttpResponse.BodyHandlers.ofString()));
+            try {Thread.sleep(1000);assertThat(waiting.get().isDone()).isFalse();Thread.sleep(5000);assertThat(waiting.get().isDone()).isFalse();}
+            catch(InterruptedException ex){Thread.currentThread().interrupt();throw new AssertionError(ex);}
+        });
+        assertProblem(waiting.get().get(25,java.util.concurrent.TimeUnit.SECONDS),403,"ACCESS_DENIED");
+        assertProblem(post(endpoint,reading.body(),f.evaluator()),403,"ACCESS_DENIED");
+        for(String table:List.of("T_40_02_05","T_40_02_08","T_50_01_02","T_50_01_03"))
+            assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM "+table,Long.class)).isOne();
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM T_20_02_01 WHERE F_01='monitoring' AND F_02='threshold.evaluate'",Long.class)).isOne();
+    }
 }

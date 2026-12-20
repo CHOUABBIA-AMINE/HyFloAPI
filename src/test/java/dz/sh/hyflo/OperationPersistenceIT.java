@@ -630,6 +630,15 @@ class OperationPersistenceIT {
         assertThat(entityManager.find(PlanTarget.class, planTargetId).getMeasurementMetricId()).isEqualTo(measurementMetricId);
         assertThat(entityManager.find(PlanTarget.class, planTargetId).getMetricCode()).isNull();
         assertThat(entityManager.find(MonitoringRule.class, monitoringRuleId).getMeasurementMetricId()).isEqualTo(measurementMetricId);
+        var legacyRule = entityManager.find(MonitoringRule.class, monitoringRuleId);
+        assertThat(legacyRule.getOwnerCompanyId()).isNull();
+        assertThat(legacyRule.getTelemetryPointBindingId()).isNull();
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM information_schema.TABLE_CONSTRAINTS WHERE CONSTRAINT_SCHEMA=DATABASE() AND TABLE_NAME='T_40_02_03' AND CONSTRAINT_NAME='T_40_02_03_CK_02' AND CONSTRAINT_TYPE='CHECK'", Long.class)).isOne();
+        assertThatThrownBy(() -> jdbc.update("UPDATE T_40_02_03 SET F_12=1 WHERE F_00=?", monitoringRuleId))
+                .isInstanceOf(DataIntegrityViolationException.class);
+        assertThatThrownBy(() -> jdbc.update("UPDATE T_40_02_03 SET F_12=1,F_13=0 WHERE F_00=?", monitoringRuleId))
+                .isInstanceOf(DataIntegrityViolationException.class);
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM T_40_02_03 WHERE F_00=? AND F_12 IS NULL AND F_13 IS NULL",Long.class,monitoringRuleId)).isOne();
         assertThat(entityManager.find(TelemetryPoint.class, telemetryPointId).getMeasurementMetricId()).isEqualTo(measurementMetricId);
         assertThat(entityManager.find(TelemetryReading.class, telemetryReadingId).getOperationTypeId()).isEqualTo(operationTypeId);
         assertThat(entityManager.find(TelemetryReading.class, optionalOperationId).getOperationTypeId()).isNull();
