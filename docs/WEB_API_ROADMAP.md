@@ -323,3 +323,12 @@ Preserve all independent Phase 1 qualification gates, including A10 provisioning
 W13 is the next registered candidate, subject to its existing envelope, accepted engineering contracts and separate execution selection. W14 follows W13. Preserve the topology architecture/UX acceptance gate and W9B → API-F2 → W9C → W15 → W16 → W17 sequence, all independent Phase 1 gates, and numerical simulation deferral. No API implementation, deployment or operational acceptance is implied.
 
 Publication scope: WEB `docs/WEB_API_ROADMAP.md` and `docs/WEB_Roadmap_Details.md`; API `docs/WEB_API_ROADMAP.md` (identical shared content). Documentation only. Commit message for each repository: `docs(roadmap): record W12 owner acceptance`. Owner publishes replacement files to existing main; verify applicable exact-SHA CI after publication.
+
+
+### Phase 1 — W13 CI baseline and owner-approved workspace refinements — 2026-12-21
+
+**W13 — CI passed at baseline; owner acceptance pending; refinements approved.** WEB main `b29298dd46a8003a3eb54bc608396ddad802514e`, [HyFloWEB Build #363](https://github.com/CHOUABBIA-AMINE/HyFloWEB/actions/runs/50811669817) SUCCESS. This records technical evidence, not functional/visual acceptance. Owner confirmed pipeline navigation consolidation and segment navigation. W13 remains open; W14 remains blocked until W13 acceptance. Preserve W12 acceptance and all existing downstream sequencing and independent gates.
+
+Execute bounded W13 refinement packages A (pipeline navigation and information), B (segment workspace and coordinates), C (elevation and schematic), followed by integrated owner acceptance. These are packages under W13, not new roadmap task IDs. Technical scope and acceptance reside in WEB `docs/WEB_Roadmap_Details.md`. Select one package at a time after applicable predecessor evidence; no automatic advancement. No API implementation or simulation scope change.
+
+Publication: identical shared roadmap in WEB and API; WEB also updates its detail register. Documentation only. Commit message in both repositories: `docs(roadmap): register approved W13 workspace refinements`. Owner publishes to existing main; verify exact-SHA CI after publication.
