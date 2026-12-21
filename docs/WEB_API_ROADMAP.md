@@ -289,3 +289,28 @@ Paired documentation scope follows W11. Update docs/WEB_API_ROADMAP.md identical
 All six tasks are WEB-first, using existing accepted HyFloAPI contracts. If a concrete missing API contract is found, register a separately selected API task and dependency before affected WEB implementation; no speculative API ID or schema change. Preserve existing stack, server-side company/resource authority, version/freeze/approval rules, exact engineering precision, EN/FR/AR and RTL, and capability-gated telemetry. Each task requires a source-backed exact implementation envelope in WEB_Roadmap_Details.md (and API registers only if needed), exact API pin, file allowlist, commit message, focused tests and acceptance before executable selection. Roadmap registration alone is not an implementation envelope. No release, deployment, SITE, live OT or simulation activation.
 
 **Publication scope:** identical append-only update of docs/WEB_API_ROADMAP.md in both repositories (each 0 create/1 update/0 delete). No detail register or source changes. Message `docs(roadmap): register W12-W17 unified workspace tasks`. Guarded non-force existing main; confirm applicable exact-SHA CI startup and stop.
+
+
+### Phase 1 — Owner sequencing amendment: topology before Assets — 2026-12-21
+
+**APPROVED — shared roadmap only; no implementation selected.** Avoid redundant Facility UI work before the unified topology workspace pattern is accepted. This amendment supersedes earlier W9B-first sequencing, including the W12 dependency on W9C, while retaining historical records, accepted API-F1 and all other completed scope. W12–W17 detail envelopes were subsequently registered in HyFloWEB at `d2cf77a6b83abadba6cf8fc7e0e2166d888df2f0` ([Build #342](https://github.com/CHOUABBIA-AMINE/HyFloWEB/actions/runs/50752009251) SUCCESS); their sequencing references require separate reconciliation before execution.
+
+| Task | Active status | Revised dependency / disposition |
+|---|---|---|
+| W12 | Planned — next candidate | P1-05, W3, W4, W4A–W4D-B, W5, W10; remove W9C prerequisite to avoid a cycle. Reconcile detail envelope and refresh accepted API pin before selection. |
+| W13 | Planned | W12, W10 and accepted engineering contracts. |
+| W14 | Planned | W13, W10 and accepted system read/write contracts. |
+| W9B | Blocked | Await W12–W14 development acceptance and owner architecture/UX review; then reassess pagination and reference-label integration against the accepted reusable pattern and API-F1. |
+| API-F2 | Planned — postponed | After topology acceptance and W9B in the revised cross-platform sequence; API selection remains governed by docs/ROADMAP.md. No API implementation selected. |
+| W9C | Blocked | Await topology acceptance, W9B and accepted API-F2; reassess geographic selection against the accepted workspace pattern. |
+| W15 | Planned | W14, W9, W9A, W9B, W9C, P1-05; apply the accepted topology workspace principles to Facilities without duplicating business ownership. |
+| W16 | Planned | W15, W11; apply the accepted pattern to Equipment. |
+| W17 | Planned | W12–W16 accepted with functional parity and owner review. |
+
+**Active planned execution order:** W12 → W13 → W14 → topology architecture/UX acceptance → W9B → API-F2 → W9C → W15 → W16 → W17. W9B/W9C are blocked now, not cancelled; their required outcomes remain, with scope to be reconciled after topology acceptance. The topology review is an acceptance gate, not a new executable task ID. Establish one business object/one workspace, common map/register entry, read-only default and contextual inline editing, aligned nonduplicated labels, reusable master/detail and child navigation, consistent pagination/search/filtering where applicable, independent permissions and fresh authorized readback. Reuse existing stack and owner components; no premature generic framework or API expansion. W9A visual acceptance remains independent and required before W15.
+
+Preserve all independent Phase 1 qualification gates, including A10 provisioning, 36 symbol mappings/artwork/license/seed/visual approval, general eligible network graphical review, applicable Windows evidence, CI-02, and R07.3.7 → R07.4.6 → P1-07 before Phase 1 closure. R12 and numerical simulation remain deferred. No new API task, schema change, release or deployment.
+
+**Reconciliation gate:** this owner-selected publication changes only the shared roadmap in both repositories. Existing WEB detail envelopes and API task register sequencing remain historically recorded and are not silently overridden for executable selection. Before executing W12, separately reconcile affected WEB detail dependencies and API sequencing records where necessary, refresh exact source/pin/CI and obtain task selection. W12 is the next candidate for that reconciliation, not yet executable under the unchanged detail envelope.
+
+**Publication:** identical append-only update of docs/WEB_API_ROADMAP.md in both repositories, each 0 create/1 update/0 delete. Message `docs(roadmap): prioritize topology workspace unification`. Guarded non-force main, verify exact scope and applicable CI startup, then stop.
