@@ -323,4 +323,3 @@ Preserve all independent Phase 1 qualification gates, including A10 provisioning
 W13 is the next registered candidate, subject to its existing envelope, accepted engineering contracts and separate execution selection. W14 follows W13. Preserve the topology architecture/UX acceptance gate and W9B → API-F2 → W9C → W15 → W16 → W17 sequence, all independent Phase 1 gates, and numerical simulation deferral. No API implementation, deployment or operational acceptance is implied.
 
 Publication scope: WEB `docs/WEB_API_ROADMAP.md` and `docs/WEB_Roadmap_Details.md`; API `docs/WEB_API_ROADMAP.md` (identical shared content). Documentation only. Commit message for each repository: `docs(roadmap): record W12 owner acceptance`. Owner publishes replacement files to existing main; verify applicable exact-SHA CI after publication.
-
