@@ -332,3 +332,12 @@ Publication scope: WEB `docs/WEB_API_ROADMAP.md` and `docs/WEB_Roadmap_Details.m
 Execute bounded W13 refinement packages A (pipeline navigation and information), B (segment workspace and coordinates), C (elevation and schematic), followed by integrated owner acceptance. These are packages under W13, not new roadmap task IDs. Technical scope and acceptance reside in WEB `docs/WEB_Roadmap_Details.md`. Select one package at a time after applicable predecessor evidence; no automatic advancement. No API implementation or simulation scope change.
 
 Publication: identical shared roadmap in WEB and API; WEB also updates its detail register. Documentation only. Commit message in both repositories: `docs(roadmap): register approved W13 workspace refinements`. Owner publishes to existing main; verify exact-SHA CI after publication.
+
+
+### Phase 1 — W13 closure and common workspace standard — 2026-12-23
+
+W13 accepted by owner following WEB `bddf67bd82354d2c0a2de4a667368f0c9d2623c8`, [Build #387](https://github.com/CHOUABBIA-AMINE/HyFloWEB/actions/runs/51276637975) SUCCESS (independently verified). Remaining functional gaps, design changes and deferred improvements are postponed to end-of-Phase-1 consolidation. This supersedes earlier pending W13 status, without certifying outstanding regression coverage or operational acceptance.
+
+[Common Workspace Design and Interaction Standard](WORKSPACE_STANDARD.md) is the normative reference for subsequent workspace envelopes. W14 is the next candidate subject to registered prerequisites and separate selection. Preserve the topology architecture/UX gate, W9B → API-F2 → W9C → W15 → W16 → W17 and independent Phase 1 gates. No API implementation or simulation scope change.
+
+Documentation-only publication to both repositories; shared roadmap and standard identical. Commit: `docs(governance): adopt common workspace design and interaction standard`. Owner publishes to existing main and verifies applicable exact-SHA CI.
