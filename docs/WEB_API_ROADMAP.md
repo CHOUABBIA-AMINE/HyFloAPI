@@ -341,3 +341,12 @@ W13 accepted by owner following WEB `bddf67bd82354d2c0a2de4a667368f0c9d2623c8`, 
 [Common Workspace Design and Interaction Standard](WORKSPACE_STANDARD.md) is the normative reference for subsequent workspace envelopes. W14 is the next candidate subject to registered prerequisites and separate selection. Preserve the topology architecture/UX gate, W9B → API-F2 → W9C → W15 → W16 → W17 and independent Phase 1 gates. No API implementation or simulation scope change.
 
 Documentation-only publication to both repositories; shared roadmap and standard identical. Commit: `docs(governance): adopt common workspace design and interaction standard`. Owner publishes to existing main and verifies applicable exact-SHA CI.
+
+
+### Phase 1 — owner-directed workspace sequencing exception — 2026-12-24
+
+**Approved sequencing amendment.** W14 corrective WEB commit `e8cc0196a0de213e180dc6628a2a32cc3ddb3db2` passed [Build #390](https://github.com/CHOUABBIA-AMINE/HyFloWEB/actions/runs/51651278525). W14 functional/engineering acceptance remains blocked and deferred to end-of-Phase-1 consolidation. W13 owner acceptance remains unchanged.
+
+Active development order: **W15 → W16 → W17**, one separately selected stage at a time. W15 is selected; W16 and W17 are subsequent candidates. This supersedes the earlier topology-acceptance-first and W9B/API-F2/W9C-before-W15 sequencing requirements only. W9B, API-F2, W9C and the topology architecture/UX review are postponed, not cancelled; preserve accepted API-F1 evidence and all outstanding W9A visual acceptance requirements. Reassess deferred work at the end of Phase 1 before final P1-07 acceptance.
+
+Reuse existing verified facility/equipment contracts and the common workspace standard. Do not infer identity mappings, waive authorization, version/readback safeguards, technical dependencies or applicable CI. Where deferred capabilities prevent parity, retain existing access and record the gap; W17 must not remove unique functionality or legacy access without verified parity. No new API implementation, schema change, deployment, simulation scope or operational acceptance is authorized. All independent Phase 1 acceptance gates remain in force.
