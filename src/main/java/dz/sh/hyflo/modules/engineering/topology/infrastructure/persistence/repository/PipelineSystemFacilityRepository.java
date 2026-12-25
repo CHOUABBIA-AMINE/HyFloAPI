@@ -52,5 +52,14 @@ public interface PipelineSystemFacilityRepository extends Repository<PipelineSys
             """)
     java.util.List<PipelineSystemFacility> managementPage(long parent, long cursor, org.springframework.data.domain.Pageable page);
 
+    /** Facility-oriented cursor: recorded links only, not inferred operational scope. */
+    @Query("""
+            select x from PipelineSystemFacility x where x.facilityId = :facilityId
+            and x.id > :cursor order by x.id
+            """)
+    java.util.List<PipelineSystemFacility> facilityManagementPage(
+            @Param("facilityId") long facilityId, @Param("cursor") long cursor,
+            org.springframework.data.domain.Pageable page);
+
     void delete(PipelineSystemFacility link);
 }

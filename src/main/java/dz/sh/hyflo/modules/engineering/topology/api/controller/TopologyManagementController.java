@@ -551,6 +551,18 @@ public class TopologyManagementController {
                 new Scope(principal, id(companyId)), id(systemId), cursor(afterId), locale)));
     }
 
+    @GetMapping("/topology/facilities/{facilityId}/systems")
+    @ApiResponse(responseCode = "200", content = @Content(schema = @Schema(implementation = FacilitySystemPage.class)))
+    public ResponseEntity<?> facilitySystemPage(
+            @AuthenticationPrincipal CurrentIdentity principal,
+            @RequestParam("companyId") String companyId,
+            @PathVariable("facilityId") String facilityId,
+            @RequestParam(name = "afterId", defaultValue = "0") String afterId,
+            Locale locale) {
+        return reply(HttpStatus.OK, () -> response(service.facilitySystemPage(
+                new Scope(principal, id(companyId)), id(facilityId), cursor(afterId), locale)));
+    }
+
     @PostMapping(path = "/topology/systems/{systemId}/facilities", consumes = MediaType.APPLICATION_JSON_VALUE)
     @ApiResponse(responseCode = "201", content = @Content(schema = @Schema(implementation = CommandResult.class)))
     public ResponseEntity<?> systemFacilityLink(

@@ -216,6 +216,7 @@ public class IdentitySecurityConfiguration {
                                 "/v1/topology/systems/{systemId}/connections",
                                 "/v1/topology/systems/{systemId}/pipelines/{pipelineId}/suppliers",
                                 "/v1/topology/systems/{systemId}/facilities",
+                                "/v1/topology/facilities/{facilityId}/systems",
                                 "/v1/topology/lookups/{catalog}").authenticated()
                         .requestMatchers(HttpMethod.PUT,
                                 "/v1/topology/systems/{systemId}/profile",

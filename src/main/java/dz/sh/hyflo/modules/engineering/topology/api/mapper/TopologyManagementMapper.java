@@ -349,4 +349,16 @@ public final class TopologyManagementMapper {
                 text(r.nextAfterId()));
     }
 
+    public static TopologyManagementResponses.FacilitySystemEntry response(TopologyManagementService.FacilitySystemEntry r) {
+        return r == null ? null : new TopologyManagementResponses.FacilitySystemEntry(
+                text(r.facilityId()), text(r.associationId()), text(r.systemId()), text(r.version()),
+                r.revisionBlocked(), response(r.system()));
+    }
+
+    public static TopologyManagementResponses.FacilitySystemPage response(TopologyManagementService.FacilitySystemPage r) {
+        return r == null ? null : new TopologyManagementResponses.FacilitySystemPage(
+                text(r.facilityId()), r.items().stream().map(TopologyManagementMapper::response).toList(),
+                text(r.nextAfterId()));
+    }
+
 }

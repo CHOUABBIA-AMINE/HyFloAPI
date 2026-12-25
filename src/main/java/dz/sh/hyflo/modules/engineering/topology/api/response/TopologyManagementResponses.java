@@ -121,4 +121,12 @@ public final class TopologyManagementResponses {
             String systemId, String version, boolean revisionBlocked, List<SystemFacilityEntry> items,
             String nextAfterId) {}
 
+    /** Facility-indexed, topology-authorized recorded system memberships. */
+    public record FacilitySystemEntry(
+            String facilityId, String associationId, String systemId, String version,
+            boolean revisionBlocked, Reference system) {}
+
+    public record FacilitySystemPage(
+            String facilityId, List<FacilitySystemEntry> items, String nextAfterId) {}
+
 }

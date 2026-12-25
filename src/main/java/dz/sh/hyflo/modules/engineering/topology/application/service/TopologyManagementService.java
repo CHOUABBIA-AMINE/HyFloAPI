@@ -271,6 +271,14 @@ public class TopologyManagementService implements TopologyDependencies {
     public record SystemFacilityPage(
             Long systemId, Long version, boolean revisionBlocked, List<SystemFacilityEntry> items, Long nextAfterId) {}
 
+    /** An explicitly recorded facility-system association. The version belongs to the system aggregate. */
+    public record FacilitySystemEntry(
+            Long facilityId, Long associationId, Long systemId, Long version,
+            boolean revisionBlocked, Reference system) {}
+
+    public record FacilitySystemPage(
+            Long facilityId, List<FacilitySystemEntry> items, Long nextAfterId) {}
+
     private static LocalDate today() { return LocalDate.now(ZoneOffset.UTC); }
     private static AccessDeniedException denied() { return new AccessDeniedException("Access denied"); }
     private static IllegalStateException conflict() { return new IllegalStateException("Network conflict"); }
@@ -672,6 +680,24 @@ public class TopologyManagementService implements TopologyDependencies {
                 rows.size() > 100 ? rows.get(99).getId() : null);
     }
 
+
+    /** Read a facility's recorded system memberships without scanning company systems or
+     * deriving membership from geographic or endpoint context. Both Facility and System
+     * are independently re-admitted before a single association is disclosed. */
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    public FacilitySystemPage facilitySystemPage(Scope scope, long facilityId, long after, Locale locale) {
+        var ctx = reader(scope, locale);
+        facilities.selected(ctx.owners(), ctx.day(), facilityId, false);
+        var rows = links.facilityManagementPage(facilityId, after, WINDOW);
+        var items = rows.stream().limit(100).map(row -> {
+            var root = system(ctx, row.getPipelineSystem().getId());
+            return new FacilitySystemEntry(facilityId, row.getId(), root.getId(),
+                    root.getVersion(), blocked(root), new Reference(root.getId(), root.getCode(),
+                    label(locale, root.getCode(), root.getNameAr(), root.getNameFr(), root.getNameEn()), true));
+        }).toList();
+        return new FacilitySystemPage(facilityId, items,
+                rows.size() > 100 ? rows.get(99).getId() : null);
+    }
 
     private void checkInterval(PipelineSegment row, LocalDate day) {
         if ((row.getRetirementDate() == null || row.getRetirementDate().isAfter(day))
