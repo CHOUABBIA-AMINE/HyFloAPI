@@ -4441,3 +4441,18 @@ See the synchronized [shared roadmap](WEB_API_ROADMAP.md) for baseline SHAs, dep
 #### W15-E — Diagram read readiness
 
 D supplies the authorized configuration revision, members and typed edges consumed by WEB E. E is WEB-only under this envelope. If D cannot supply the needed projection, separately register a narrow Assets read amendment before E. No new API schema or command is selected for E.
+
+
+### W15-A/API — Owner selection and candidate implementation record — 2026-12-25
+
+Baseline: `e7903f03963202c8b356f10db7ecb5739f76f4fd`; [Build #438](https://github.com/CHOUABBIA-AMINE/HyFloAPI/actions/runs/51837148300) SUCCESS for the governance baseline only. Owner explicitly approved the unordered unique Facility pair and selected W15-A/API. No TopologyX dependency, direction, ports, multiplicity, WEB implementation or subsequent package is authorized here.
+
+Candidate delivery: create FacilityConnection, FacilityConnectionRepository and FacilityConnectionIT; update FacilityManagementRequests, FacilityManagementResponses, FacilityManagementMapper, FacilityManagementService, FacilityManagementController, IdentitySecurityConfiguration, EngineeringPersistenceIT, docs/ARCHITECTURE.md and this register. The conditional FacilityManagementAuditService change is omitted because the existing transactional management operation is reused. Twelve candidate files total.
+
+Candidate contracts retain decimal-string identifiers, company scope, cursor pagination, expected origin Facility version on link and expected connection version on unlink, and mandatory reason. The command acknowledgement distinguishes Facility and connection versions; unlink returns a null connection version. The service candidate increments the origin Facility version on link and unlink. Audit action codes are facility.connection.link and facility.connection.unlink. These implementation decisions require acceptance verification.
+
+Candidate schema: T_30_02_16, with canonical endpoint order, two named Facility foreign keys, pair uniqueness and optimistic version. Historical allocation verification remains open; do not treat the table number as finalized. Fresh-schema MySQL constraint proof is outstanding. No migration or production data change is claimed.
+
+Evidence state: candidate source and synthetic test files prepared individually, not compiled or executed. FacilityConnectionIT invokes the controller with stubbed identity admission; it is not live JWT or HTTP transport proof. Hosted CI discovery, runtime HTTP/OpenAPI, actual authorization, concurrent mutation, transactional audit and database constraint acceptance remain outstanding. Verify the complete envelope and exact file scope before owner publication. No new commit, push or CI run is claimed.
+
+Intended commit: `feat(assets): manage facility-to-facility connections`. W15-A/API remains in progress; W15-A/WEB is gated by API acceptance. W15-B through W15-E and W16 remain unselected.

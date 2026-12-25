@@ -33,6 +33,7 @@ import dz.sh.hyflo.modules.engineering.assets.domain.model.AssetLifecycleEvent;
 import dz.sh.hyflo.modules.engineering.assets.domain.model.MaintenanceWorkOrder;
 import dz.sh.hyflo.modules.engineering.assets.domain.model.FacilityProduct;
 import dz.sh.hyflo.modules.engineering.assets.domain.model.FacilityParty;
+import dz.sh.hyflo.modules.engineering.assets.domain.model.FacilityConnection;
 import dz.sh.hyflo.modules.engineering.party.domain.model.PartyType;
 import dz.sh.hyflo.modules.engineering.party.domain.model.PartyStatus;
 import dz.sh.hyflo.modules.engineering.party.domain.model.PartyRole;
@@ -118,6 +119,7 @@ class EngineeringPersistenceIT {
         Map.entry(FacilityParty.class, "T_30_02_13"),
         Map.entry(FacilityCategory.class, "T_30_02_14"),
         Map.entry(GraphicalSymbol.class, "T_30_02_15"),
+        Map.entry(FacilityConnection.class, "T_30_02_16"),
         Map.entry(PartyType.class, "T_30_03_01"),
         Map.entry(PartyStatus.class, "T_30_03_02"),
         Map.entry(PartyRole.class, "T_30_03_03"),
@@ -1043,6 +1045,48 @@ class EngineeringPersistenceIT {
             assertThat(equipment.getEquipmentModel().getId()).isEqualTo(fixture.equipmentModelId());
         });
         return connections;
+    }
+
+    @Test
+    void enforcesFacilityConnectionPhysicalConstraints() {
+        var tx = new TransactionTemplate(transactions);
+        long[] ids = tx.execute(status -> {
+            var type = persist(new FacilityType("CONNECTION_TYPE", null, null, "Connection type", true));
+            var assetStatus = persist(new AssetStatus("CONNECTION_STATUS", null, null, "Connection status", true));
+            var a = persist(new Facility("CONNECTION_A", "Endpoint A", null, null, null, null, null,
+                    null, 1L, null, null, type, assetStatus, null));
+            var b = persist(new Facility("CONNECTION_B", "Endpoint B", null, null, null, null, null,
+                    null, 1L, null, null, type, assetStatus, null));
+            var connection = persist(new FacilityConnection(b, a));
+            entityManager.flush();
+            entityManager.clear();
+            var saved = entityManager.find(FacilityConnection.class, connection.getId());
+            assertThat(saved.getFirstFacility().getId()).isEqualTo(a.getId());
+            assertThat(saved.getSecondFacility().getId()).isEqualTo(b.getId());
+            assertThat(saved.getVersion()).isZero();
+            return new long[]{a.getId(), b.getId(), connection.getId()};
+        });
+        assertThat(jdbc.queryForObject("""
+                SELECT COUNT(*) FROM information_schema.TABLE_CONSTRAINTS
+                WHERE CONSTRAINT_SCHEMA = DATABASE() AND TABLE_NAME = 'T_30_02_16'
+                    AND CONSTRAINT_NAME = 'T_30_02_16_CK_01' AND CONSTRAINT_TYPE = 'CHECK'
+                    AND ENFORCED = 'YES'
+                """, Integer.class)).isEqualTo(1);
+        String insert = "INSERT INTO T_30_02_16 (F_01,F_02,A_01) VALUES (?,?,0)";
+        for (long[] pair : List.of(new long[]{ids[0], ids[1]}, new long[]{ids[1], ids[0]},
+                new long[]{ids[0], ids[0]}, new long[]{ids[0], Long.MAX_VALUE})) {
+            assertThatThrownBy(() -> tx.executeWithoutResult(status -> jdbc.update(insert, pair[0], pair[1])))
+                    .isInstanceOf(DataIntegrityViolationException.class);
+        }
+        assertThatThrownBy(() -> tx.executeWithoutResult(status ->
+                jdbc.update("DELETE FROM T_30_02_04 WHERE F_00 = ?", ids[0])))
+                .isInstanceOf(DataIntegrityViolationException.class);
+        tx.executeWithoutResult(status -> {
+            entityManager.remove(entityManager.find(FacilityConnection.class, ids[2]));
+            entityManager.flush();
+            assertThat(entityManager.find(Facility.class, ids[0])).isNotNull();
+            assertThat(entityManager.find(Facility.class, ids[1])).isNotNull();
+        });
     }
 
     @Test

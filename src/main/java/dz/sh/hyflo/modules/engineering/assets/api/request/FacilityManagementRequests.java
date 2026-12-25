@@ -115,6 +115,12 @@ public final class FacilityManagementRequests {
             @NotBlank @JsonDeserialize(using = DecimalText.class) String expectedVersion,
             @NotBlank @Size(max = 255) String reason) {}
 
+    // Link uses the origin Facility version; unlink uses the connection version.
+    public record FacilityConnectionLink(
+            @NotBlank @JsonDeserialize(using = DecimalText.class) String peerFacilityId,
+            @NotBlank @JsonDeserialize(using = DecimalText.class) String expectedVersion,
+            @NotBlank @Size(max = 255) String reason) {}
+
     public record FacilityUnlink(
             @NotBlank @JsonDeserialize(using = DecimalText.class) String expectedVersion,
             @NotBlank @Size(max = 255) String reason) {}

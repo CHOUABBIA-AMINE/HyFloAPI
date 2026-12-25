@@ -65,6 +65,7 @@ public class FacilityManagementService {
     private final AssetStatusRepository statuses;
     private final FacilityProductRepository productLinks;
     private final FacilityPartyRepository partyLinks;
+    private final FacilityConnectionRepository connectionLinks;
     private final EquipmentPlacementDependencyService dependencies;
     private final EntityManager persistence;
 
@@ -87,6 +88,9 @@ public class FacilityManagementService {
             String localityLabel, String capacityUnitCode, String capacityUnitLabel) {}
     public record ProductLink(long associationId, long facilityId, Ref product) {}
     public record PartyLink(long associationId, long facilityId, Ref party, Ref role) {}
+
+    public record ConnectionLink(long connectionId, long version, Summary peer) {}
+    public record ConnectionResult(long facilityId, long facilityVersion, long connectionId, Long connectionVersion) {}
 
     private static LocalDate today() { return LocalDate.now(ZoneOffset.UTC); }
     private static AccessDeniedException denied() { return new AccessDeniedException("Access denied"); }
@@ -424,6 +428,88 @@ public class FacilityManagementService {
         access.write(scope.user(), scope.company());
         partyLinks.delete(link);
         return linked(scope, row, revision, association, null, link.getPartyId(), link.getPartyRoleId(), false);
+    }
+
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    public Page<ConnectionLink> connections(Scope scope, long id, long after, Locale locale) {
+        read(scope, id);
+        var admitted = owners(scope);
+        if (connectionLinks.existsOutsideOwnerScope(id, admitted)) throw denied();
+        return page(connectionLinks.findPage(id, after, WINDOW), FacilityConnection::getId, link -> {
+            var peer = link.peerOf(id);
+            if (!admitted.contains(peer.getOwnerOrganizationUnitId())) throw denied();
+            return new ConnectionLink(link.getId(), link.getVersion(), summary(peer, locale));
+        });
+    }
+
+    private Facility lockConnectionEndpoints(Scope scope, long id, long peerId) {
+        access.write(scope.user(), scope.company());
+        var first = locked(scope, Math.min(id, peerId));
+        var second = locked(scope, Math.max(id, peerId));
+        // Revalidate both managed entities after acquiring the locks.
+        persistence.refresh(first, LockModeType.PESSIMISTIC_WRITE);
+        persistence.refresh(second, LockModeType.PESSIMISTIC_WRITE);
+        requireUnit(scope, first.getOwnerOrganizationUnitId());
+        requireUnit(scope, second.getOwnerOrganizationUnitId());
+        access.write(scope.user(), scope.company());
+        return id == first.getId() ? first : second;
+    }
+
+    private static void validateConnectionRevision(Revision revision) {
+        if (revision == null || revision.expectedVersion() < 0 || revision.reason() == null
+                || revision.reason().isBlank() || revision.reason().length() > 255)
+            throw new IllegalArgumentException();
+    }
+
+    public ConnectionResult connect(Scope scope, long id, Revision revision, long peerId) {
+        access.write(scope.user(), scope.company());
+        validateConnectionRevision(revision);
+        if (id == peerId) {
+            locked(scope, id);
+            throw conflict();
+        }
+        var origin = lockConnectionEndpoints(scope, id, peerId);
+        if (origin.getVersion() != revision.expectedVersion()) throw conflict();
+        if (connectionLinks.existsByFirstFacilityIdAndSecondFacilityId(Math.min(id, peerId), Math.max(id, peerId)))
+            throw conflict();
+        var peer = facilities.findById(peerId).orElseThrow(FacilityManagementService::denied);
+        var link = connectionLinks.save(new FacilityConnection(origin, peer));
+        persistence.flush();
+        persistence.lock(origin, LockModeType.PESSIMISTIC_FORCE_INCREMENT);
+        persistence.flush();
+        if (origin.getVersion() != revision.expectedVersion() + 1) throw conflict();
+        auditConnection(scope, link, revision, true);
+        return new ConnectionResult(id, origin.getVersion(), link.getId(), link.getVersion());
+    }
+
+    public ConnectionResult unlinkConnection(Scope scope, long id, Revision revision, long connectionId) {
+        access.write(scope.user(), scope.company());
+        validateConnectionRevision(revision);
+        read(scope, id);
+        var candidate = connectionLinks.findForEndpoint(id, connectionId)
+                .orElseThrow(FacilityManagementService::denied);
+        long peerId = candidate.peerOf(id).getId();
+        var origin = lockConnectionEndpoints(scope, id, peerId);
+        var link = connectionLinks.lockForEndpoint(id, connectionId)
+                .orElseThrow(FacilityManagementService::denied);
+        persistence.refresh(link, LockModeType.PESSIMISTIC_WRITE);
+        if (link.peerOf(id).getId() != peerId || link.getVersion() != revision.expectedVersion()) throw conflict();
+        auditConnection(scope, link, revision, false);
+        connectionLinks.delete(link);
+        persistence.flush();
+        persistence.lock(origin, LockModeType.PESSIMISTIC_FORCE_INCREMENT);
+        persistence.flush();
+        return new ConnectionResult(id, origin.getVersion(), connectionId, null);
+    }
+
+    private void auditConnection(Scope scope, FacilityConnection link, Revision revision, boolean add) {
+        var actor = access.write(scope.user(), scope.company());
+        audit.management(add ? "facility.connection.link" : "facility.connection.unlink",
+                "FacilityConnection", link.getId(), scope.company(), actor.id(), actor.name(),
+                revision.reason(), UUID.randomUUID().toString(), List.of(
+                        delta("firstFacilityId", link.getFirstFacility().getId(), add),
+                        delta("secondFacilityId", link.getSecondFacility().getId(), add),
+                        Change.value("connectionVersion", add ? null : link.getVersion(), add ? link.getVersion() : null)));
     }
 
     private Result linked(Scope scope, Facility row, Revision revision, long association, Long product,

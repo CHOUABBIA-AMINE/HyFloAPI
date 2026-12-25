@@ -45,6 +45,10 @@ public final class FacilityManagementResponses {
             String capacityUnitLabel) {}
     public record ProductEntry(String associationId, String facilityId, LookupEntry product) {}
     public record PartyEntry(String associationId, String facilityId, LookupEntry party, LookupEntry partyRole) {}
+    public record ConnectionEntry(String connectionId, String version, FacilitySummary peer) {}
+    public record ConnectionPage(List<ConnectionEntry> items, String nextAfterId) {}
+    public record ConnectionCommandResult(String facilityId, String facilityVersion,
+            String connectionId, String connectionVersion) {}
     public record FacilityPage(List<FacilitySummary> items, String nextAfterId) {}
     public record ProductPage(List<ProductEntry> items, String nextAfterId) {}
     public record PartyPage(List<PartyEntry> items, String nextAfterId) {}

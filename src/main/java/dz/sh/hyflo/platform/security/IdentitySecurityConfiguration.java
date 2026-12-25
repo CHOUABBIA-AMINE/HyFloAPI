@@ -169,6 +169,7 @@ public class IdentitySecurityConfiguration {
                                 "/v1/facilities/{facilityId}",
                                 "/v1/facilities/lookups/{catalog}",
                                 "/v1/facilities/{facilityId}/products",
+                                "/v1/facilities/{facilityId}/connections",
                                 "/v1/facilities/{facilityId}/parties").authenticated()
                         .requestMatchers(HttpMethod.POST,
                                 "/v1/facilities",
@@ -176,6 +177,8 @@ public class IdentitySecurityConfiguration {
                                 "/v1/facilities/{facilityId}/products/{associationId}/unlink",
                                 "/v1/facilities/{facilityId}/parties",
                                 "/v1/facilities/{facilityId}/parties/{associationId}/unlink",
+                                "/v1/facilities/{facilityId}/connections",
+                                "/v1/facilities/{facilityId}/connections/{connectionId}/unlink",
                                 "/v1/identity/users/{userId}/role-grants/facility-manager-initialize").authenticated()
                         .requestMatchers(HttpMethod.PUT,
                                 "/v1/facilities/{facilityId}/profile",

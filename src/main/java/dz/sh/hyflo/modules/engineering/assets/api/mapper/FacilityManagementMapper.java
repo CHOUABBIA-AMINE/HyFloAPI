@@ -73,10 +73,26 @@ public final class FacilityManagementMapper {
                 r.categoryCode(), r.categoryLabel(), r.station(), r.markerKind(), GraphicalSymbolResponse.reference(r.graphicalSymbolRef()));
     }
 
-    public static FacilityPage facilities(Page<Summary> page) {
-        return new FacilityPage(page.items().stream().map(s -> new FacilitySummary(text(s.facilityId()), s.code(), s.name(),
+    private static FacilitySummary summary(Summary s) {
+        return new FacilitySummary(text(s.facilityId()), s.code(), s.name(),
                 text(s.version()), lookup(s.type()), lookup(s.status()), text(s.locationId()),
-                s.decommissioningDate(), s.retirementDate())).toList(), text(page.nextAfterId()));
+                s.decommissioningDate(), s.retirementDate());
+    }
+
+    public static FacilityPage facilities(Page<Summary> page) {
+        return new FacilityPage(page.items().stream().map(FacilityManagementMapper::summary).toList(),
+                text(page.nextAfterId()));
+    }
+
+    public static ConnectionPage connections(Page<ConnectionLink> page) {
+        return new ConnectionPage(page.items().stream().map(r -> new ConnectionEntry(
+                text(r.connectionId()), text(r.version()), summary(r.peer()))).toList(),
+                text(page.nextAfterId()));
+    }
+
+    public static ConnectionCommandResult connectionResult(ConnectionResult r) {
+        return new ConnectionCommandResult(text(r.facilityId()), text(r.facilityVersion()),
+                text(r.connectionId()), text(r.connectionVersion()));
     }
 
     public static FacilityDetail detail(Detail d) {

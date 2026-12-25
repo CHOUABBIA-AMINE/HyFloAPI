@@ -7,7 +7,7 @@
  *
  * @Name        : FacilityManagementController
  * @CreatedOn   : 12-12-2026
- * @UpdatedOn   : 12-12-2026
+ * @UpdatedOn   : 12-25-2026
  *
  * @Type        : Class
  * @Layer       : Controller
@@ -254,6 +254,44 @@ public class FacilityManagementController {
                 service.unlinkParty(new Scope(principal, id(companyId)), id(facilityId),
                         new Revision(cursor(r.expectedVersion()), r.reason()),
                         id(associationId))));
+    }
+
+    @GetMapping("/{facilityId:(?!lookups$).+}/connections")
+    @ApiResponse(responseCode = "200", content = @Content(schema = @Schema(implementation = ConnectionPage.class)))
+    public ResponseEntity<?> connectionsFacility(
+            @AuthenticationPrincipal CurrentIdentity principal,
+            @RequestParam("companyId") String companyId,
+            @PathVariable("facilityId") String facilityId,
+            @RequestParam(name = "afterId", defaultValue = "0") String afterId,
+            Locale locale) {
+        return reply(HttpStatus.OK, () -> FacilityManagementMapper.connections(
+                service.connections(new Scope(principal, id(companyId)), id(facilityId),
+                        cursor(afterId), locale)));
+    }
+
+    @PostMapping("/{facilityId}/connections")
+    @ApiResponse(responseCode = "201", content = @Content(schema = @Schema(implementation = ConnectionCommandResult.class)))
+    public ResponseEntity<?> connectFacility(
+            @AuthenticationPrincipal CurrentIdentity principal,
+            @RequestParam("companyId") String companyId,
+            @PathVariable("facilityId") String facilityId,
+            @Valid @RequestBody FacilityConnectionLink r) {
+        return reply(HttpStatus.CREATED, () -> FacilityManagementMapper.connectionResult(
+                service.connect(new Scope(principal, id(companyId)), id(facilityId),
+                        new Revision(cursor(r.expectedVersion()), r.reason()), id(r.peerFacilityId()))));
+    }
+
+    @PostMapping("/{facilityId}/connections/{connectionId}/unlink")
+    @ApiResponse(responseCode = "200", content = @Content(schema = @Schema(implementation = ConnectionCommandResult.class)))
+    public ResponseEntity<?> unlinkConnectionFacility(
+            @AuthenticationPrincipal CurrentIdentity principal,
+            @RequestParam("companyId") String companyId,
+            @PathVariable("facilityId") String facilityId,
+            @PathVariable("connectionId") String connectionId,
+            @Valid @RequestBody FacilityUnlink r) {
+        return reply(HttpStatus.OK, () -> FacilityManagementMapper.connectionResult(
+                service.unlinkConnection(new Scope(principal, id(companyId)), id(facilityId),
+                        new Revision(cursor(r.expectedVersion()), r.reason()), id(connectionId))));
     }
 
     static ResponseEntity<?> reply(HttpStatus status, Supplier<?> action) {
