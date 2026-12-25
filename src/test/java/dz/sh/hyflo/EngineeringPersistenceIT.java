@@ -1073,11 +1073,21 @@ class EngineeringPersistenceIT {
                     AND ENFORCED = 'YES'
                 """, Integer.class)).isEqualTo(1);
         String insert = "INSERT INTO T_30_02_16 (F_01,F_02,A_01) VALUES (?,?,0)";
-        for (long[] pair : List.of(new long[]{ids[0], ids[1]}, new long[]{ids[1], ids[0]},
-                new long[]{ids[0], ids[0]}, new long[]{ids[0], Long.MAX_VALUE})) {
+        assertThatThrownBy(() -> tx.executeWithoutResult(status -> jdbc.update(insert, ids[0], ids[1])))
+                .isInstanceOf(DataIntegrityViolationException.class);
+        for (long[] pair : List.of(new long[]{ids[1], ids[0]}, new long[]{ids[0], ids[0]})) {
             assertThatThrownBy(() -> tx.executeWithoutResult(status -> jdbc.update(insert, pair[0], pair[1])))
-                    .isInstanceOf(DataIntegrityViolationException.class);
+                    .isInstanceOf(org.springframework.dao.DataAccessException.class)
+                    .hasRootCauseInstanceOf(java.sql.SQLException.class)
+                    .satisfies(failure -> {
+                        var cause = (java.sql.SQLException) failure.getCause();
+                        assertThat(cause.getErrorCode()).isEqualTo(3819);
+                        assertThat(cause.getSQLState()).isEqualTo("HY000");
+                        assertThat(cause.getMessage()).contains("T_30_02_16_CK_01");
+                    });
         }
+        assertThatThrownBy(() -> tx.executeWithoutResult(status -> jdbc.update(insert, ids[0], Long.MAX_VALUE)))
+                .isInstanceOf(DataIntegrityViolationException.class);
         assertThatThrownBy(() -> tx.executeWithoutResult(status ->
                 jdbc.update("DELETE FROM T_30_02_04 WHERE F_00 = ?", ids[0])))
                 .isInstanceOf(DataIntegrityViolationException.class);
