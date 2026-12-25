@@ -83,7 +83,8 @@ class FacilityConnectionIT {
         assertThat(response.getStatusCode().value()).isEqualTo(200);
         return (ConnectionPage) response.getBody();
     }
-    @Test void bidirectionalConnectionsAndVersionedRemoval() {
+    @Test
+    void bidirectionalConnectionsAndVersionedRemoval() {
         var f = fixture();
         assertThat(link(f.a(), f.a(), "0").getStatusCode().value()).isEqualTo(409);
         assertThat(link(f.a(), f.foreign(), "0").getStatusCode().value()).isEqualTo(403);
@@ -109,7 +110,8 @@ class FacilityConnectionIT {
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM T_30_02_04 WHERE F_00 IN (?,?)", Long.class, f.a(), f.b())).isEqualTo(2L);
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM T_20_02_01 WHERE F_02='facility.connection.unlink'", Long.class)).isPositive();
     }
-    @Test void deniesWholePageWhenPeerOutsideScope() {
+    @Test
+    void deniesWholePageWhenPeerOutsideScope() {
         var f = fixture();
         new TransactionTemplate(transactions).executeWithoutResult(tx -> em.persist(new FacilityConnection(
                 em.find(Facility.class, Long.valueOf(f.a())), em.find(Facility.class, Long.valueOf(f.foreign())))));
@@ -119,7 +121,8 @@ class FacilityConnectionIT {
         doThrow(new AccessDeniedException("Access denied")).when(access).read(actor, 7L);
         assertThat(controller.connectionsFacility(actor, COMPANY, f.b(), "0", Locale.ENGLISH).getStatusCode().value()).isEqualTo(403);
     }
-    @Test void concurrentReverseLinksProduceOneConnection() throws Exception {
+    @Test
+    void concurrentReverseLinksProduceOneConnection() throws Exception {
         var f = fixture();
         try (var executor = Executors.newVirtualThreadPerTaskExecutor()) {
             var start = new CountDownLatch(1);

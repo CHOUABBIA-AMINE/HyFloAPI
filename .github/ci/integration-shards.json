@@ -36,7 +36,8 @@
     "C": {
       "classes": [
         "HistoricalSafetyRiskEvidenceIT",
-        "MySqlMetadataCaseIT"
+        "MySqlMetadataCaseIT",
+        "FacilityConnectionIT"
       ],
       "methods": {
         "IdentityAuthorizationIT": [
@@ -129,6 +130,7 @@
       "mapsEveryEngineeringTableConstraintAndOwnerRepository",
       "roundTripsSyntheticEngineeringRecords",
       "roundTripsDistinctGasAndLiquidNetworksUsingSharedModels",
+      "enforcesFacilityConnectionPhysicalConstraints",
       "rejectsDuplicateCodeAndDanglingSegmentReference"
     ],
     "EvidenceAdmissionIT": [
@@ -137,6 +139,11 @@
       "bindsWorkflowDecisionsToExactTargetsAndCurrentAuthority",
       "checksNominationAndCustodyAgainstOwningEvidence",
       "checksSteadyAndTransientSimulationInputsBeforeAdmission"
+    ],
+    "FacilityConnectionIT": [
+      "bidirectionalConnectionsAndVersionedRemoval",
+      "deniesWholePageWhenPeerOutsideScope",
+      "concurrentReverseLinksProduceOneConnection"
     ],
     "HistoricalSafetyRiskEvidenceIT": [
       "routesHistoricalSegmentIndicatorsByDocumentedMeaning",

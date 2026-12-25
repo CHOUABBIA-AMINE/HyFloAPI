@@ -4456,3 +4456,8 @@ Candidate schema: T_30_02_16, with canonical endpoint order, two named Facility 
 Evidence state: candidate source and synthetic test files prepared individually, not compiled or executed. FacilityConnectionIT invokes the controller with stubbed identity admission; it is not live JWT or HTTP transport proof. Hosted CI discovery, runtime HTTP/OpenAPI, actual authorization, concurrent mutation, transactional audit and database constraint acceptance remain outstanding. Verify the complete envelope and exact file scope before owner publication. No new commit, push or CI run is claimed.
 
 Intended commit: `feat(assets): manage facility-to-facility connections`. W15-A/API remains in progress; W15-A/WEB is gated by API acceptance. W15-B through W15-E and W16 remain unselected.
+
+
+#### W15-A/API corrective envelope - Build #439
+
+At `10a6ba569544df6524fb34367429fb18f678cfb9`, [Build #439](https://github.com/CHOUABBIA-AMINE/HyFloAPI/actions/runs/51846378703) failed in integration inventory before compilation. Separate the three FacilityConnectionIT @Test annotations from their method declarations to match existing discovery. Register all three cases in shard C and the new EngineeringPersistenceIT constraint case in its existing shard F. Preserve existing selectors and verification gates. Scope: FacilityConnectionIT.java, .github/ci/integration-shards.json and this append-only register. Commit `fix(ci): register W15 facility connection integration cases`. Owner publication and exact-SHA CI pending; no runtime acceptance claimed.
