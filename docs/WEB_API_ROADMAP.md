@@ -359,3 +359,19 @@ Baseline: API `f8d991b4d694983f36445d456ce8e01a915718c7`, [Build #436](https://g
 W15 remains IN PROGRESS. Register bounded packages W15-A connectivity, W15-B subordinate facilities, W15-C equipment association and creation navigation, W15-D installation configuration, W15-E physical diagram, then integrated W15 acceptance. These are subordinate package labels, not new top-level IDs. W15-A is the next candidate for source audit and exact implementation-envelope registration after governance publication; no implementation is selected by this documentation alone. B follows A; C follows B and verified Equipment creation capability; D follows B/C; E follows D. If Equipment creation is absent, register a narrowly scoped prerequisite and obtain explicit selection before advancing it; do not advance W16 wholesale. W16/W17 and all deferred Phase 1 gates retain their existing status.
 
 This owner-directed extension supersedes the earlier no-new-API scope only for separately registered and selected W15 dependencies. Technical scope and acceptance are in the API and WEB detail registers. Documentation-only owner-applied envelopes: API `docs/ROADMAP.md`, `docs/API_Roadmap_Details.md`, `docs/WEB_API_ROADMAP.md`; WEB `docs/WEB_Roadmap_Details.md`, `docs/WEB_API_ROADMAP.md`. Shared roadmap identical. Commit both: `docs(roadmap): register W15 facility composition and physical configuration`. Preserve all previous bytes and unrelated files. No code, schema, dependency, deployment or numerical simulation changes. Verify exact-SHA documentation CI after owner publication and stop.
+
+### W15-A through W15-E — Nested implementation envelopes — 2026-12-25
+
+W15 remains IN PROGRESS. Source baselines: API `8fad9de47918b79cda006abd89d17a2aac4ce8ba` ([Build #437](https://github.com/CHOUABBIA-AMINE/HyFloAPI/actions/runs/51835432673)); WEB `3e8fe8209e677ed8411ec1a53aa7ae8fe950c569` ([Build #412](https://github.com/CHOUABBIA-AMINE/HyFloWEB/actions/runs/51835688747)). Both builds succeeded.
+
+| Package | Delivery | Depends on | Outcome |
+|---|---|---|---|
+| W15-A | API, then WEB | Owner selects A and confirms the connection model | Connected Facilities, independently of containment and Pipeline System membership. |
+| W15-B | API, then WEB | A acceptance | Composition of existing subordinate facilities using the Facility parent relationship. |
+| W15-C | API as needed, then WEB | B acceptance and facility-only Equipment installation contract verified | Explicit Equipment association plus the create-and-return flow through Equipment Workspace. |
+| W15-D | API, then WEB | B/C acceptance and selected physical configuration contract | Versioned installation configuration with separate hydraulic paths and mechanical drives. |
+| W15-E | WEB | D API and WEB acceptance | Separate Facility Physical Diagram tab backed by the admitted D read contract. |
+
+No package may add a dependency on the retiring TopologyX models, endpoints, repositories or graph projections. Use Assets-owned records and contracts. Existing TopologyX removal is out of scope. Preserve the accepted Pipeline Systems association, the independent permissions, and current W16/W17 sequencing.
+
+The repository details specify candidate file scopes, commands and acceptance. Candidate routes, schema, file scopes and permissions are finalized and frozen at selection after refreshing main and CI. Run applicable exact-SHA hosted CI with synthetic inputs, then obtain the relevant owner acceptance before advancing. WEB live CI must use the accepted API SHA that actually supplies the required contract. This append selects no application implementation.
