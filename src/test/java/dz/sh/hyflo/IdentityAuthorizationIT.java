@@ -7765,6 +7765,19 @@ class IdentityAuthorizationIT {
         return role;
     }
 
+    // An ordinary role can be delegated only from the actor's existing exact-role grant.
+    // Seed that finite source explicitly for this synthetic test; no production/bootstrap grant is implied.
+    private void seedEquipmentInstallationDelegation(long administrator, long company, long roleId) {
+        new TransactionTemplate(transactions).executeWithoutResult(tx -> {
+            User actor = entityManager.find(User.class, administrator);
+            Role role = entityManager.find(Role.class, roleId);
+            Instant now = Instant.now().truncatedTo(java.time.temporal.ChronoUnit.SECONDS);
+            grant(actor, role, AuthorizationScope.global(company),
+                    now.minusSeconds(60), now.plusSeconds(3600), actor);
+            entityManager.flush();
+        });
+    }
+
     private static String appointEquipment(long user, String company) {
         return alarmGrants(user) + "/equipment-manager-initialize" + company;
     }
@@ -7909,6 +7922,7 @@ class IdentityAuthorizationIT {
         var place = "'installationDate':'2021-01-01','facilityId':'%d'";
         assertConfigured(post(history + query, change(3, place, network.station()), token), 403);
         long installationRole = equipmentInstallationRole(admin, "EQ_INSTALL");
+        seedEquipmentInstallationDelegation(setup.administrator(), company, installationRole);
         long installationGrant = responseId(post(alarmGrants(manager) + query,
                 grantBody(installationRole, end.minusSeconds(60)), admin), 201);
         long installer = createAccount(company, "eq-installer");
@@ -8082,6 +8096,7 @@ class IdentityAuthorizationIT {
         boolean won = left.statusCode() == 201;
         String token = login(won ? "facility-a" : "facility-b");
         long installationRole = equipmentInstallationRole(admin, "EQ_RACE_INSTALL");
+        seedEquipmentInstallationDelegation(setup.administrator(), company, installationRole);
         assertConfigured(post(alarmGrants(won ? a : b) + query,
                 grantBody(installationRole, Instant.now().truncatedTo(java.time.temporal.ChronoUnit.SECONDS)
                         .plusSeconds(1800)), admin), 201);

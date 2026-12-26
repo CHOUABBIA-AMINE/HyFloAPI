@@ -4542,3 +4542,12 @@ No local compilation, tests, publication or candidate CI claimed. Parent/tree ve
 ### W15-C/API - Candidate packaging reconciliation - 2026-12-26
 
 All 17 registered paths reconciled against the current main blob inventory using the local archive and published governance envelope (CRLF normalized for Git comparison). Candidate source diffs reviewed; no compilation or test execution performed. Parent/tree metadata unavailable from the connector. Packaging is not acceptance; complete runtime authorization, persistence, concurrency, OpenAPI and CI gates remain pending. Owner publication only; no new commit or CI claimed.
+
+
+### W15-C/API — Build #444 corrective envelope — 2026-12-26
+
+Published implementation commit `d95259a4188dfcfdc448eabe0fb08cc2c1ca6e3a` failed [HyFloAPI Build #444](https://github.com/CHOUABBIA-AMINE/HyFloAPI/actions/runs/51949302623). Unit/package and integration shards A, B, C, E, F, G passed; integration shard D failed two `IdentityAuthorizationIT` scenarios (12 executed, 2 failed, 0 errors) at lines 7912/8085 with expected HTTP 201 but received 403 on direct role grants. Aggregate verification correctly failed.
+
+Cause: `UserAdministrationService.assignRoleGrant` requires the grantor to hold an active, GLOBAL, exact same-role grant whose validity covers the delegated interval. The new synthetic `equipment-installation.manage` role was created and associated with its permission, but the test administrator did not hold that new role before attempting HTTP delegation. The 403 was the required least-privilege behavior; production authorization must not be weakened.
+
+Corrective scope is limited to `src/test/java/dz/sh/hyflo/IdentityAuthorizationIT.java` and this append-only register. Add a finite, company-scoped, exact-role synthetic source grant to the administrator through the existing test fixture helper before the two HTTP role-delegation scenarios. Continue using the real HTTP role-grant API for delegation and revocation, preserving the independent permission and denial assertions. Do not add a bootstrap/default role assignment, bypass `assignRoleGrant`, relax assertions, change production code or modify CI shard inventory. Commit `fix(test): seed exact-role installation delegation for W15-C`. Static correction prepared only; no execution or CI pass claimed. W15-C/WEB and W15-D/E remain gated.
