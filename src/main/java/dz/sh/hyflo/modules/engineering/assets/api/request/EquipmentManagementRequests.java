@@ -7,7 +7,7 @@
  *
  * @Name        : EquipmentManagementRequests
  * @CreatedOn   : 12-13-2026
- * @UpdatedOn   : 12-13-2026
+ * @UpdatedOn   : 12-26-2026
  *
  * @Type        : Class
  * @Layer       : API
@@ -91,6 +91,14 @@ public final class EquipmentManagementRequests {
             @JsonProperty(required = true) @JsonDeserialize(using = StrictText.class) String decommissioningDate,
             @JsonProperty(required = true) @JsonDeserialize(using = StrictText.class) String retirementDate,
             @NotBlank @JsonDeserialize(using = StrictText.class) String expectedVersion,
+            @NotBlank @Size(max = 255) @JsonDeserialize(using = StrictText.class) String reason) implements StrictCommand {}
+
+    public record PortCreate(
+            @NotBlank @Size(max = 64) @JsonDeserialize(using = StrictText.class) String code,
+            @NotBlank @Pattern(regexp = "INLET|OUTLET") @JsonDeserialize(using = StrictText.class) String direction,
+            @NotBlank @Size(max = 64) @JsonDeserialize(using = StrictText.class) String compatibilityKey,
+            @NotNull @JsonDeserialize(using = StrictBoolean.class) Boolean required,
+            @NotBlank @Pattern(regexp = "[0-9]+") @JsonDeserialize(using = StrictText.class) String expectedVersion,
             @NotBlank @Size(max = 255) @JsonDeserialize(using = StrictText.class) String reason) implements StrictCommand {}
 
     public record InstallationCreate(

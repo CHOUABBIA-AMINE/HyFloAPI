@@ -7047,3 +7047,20 @@ Owner approved independent `equipment.installation.manage`; W15-C/API IN PROGRES
 ### W15-C/API — Candidate implementation status — 2026-12-26
 
 W15-C/API remains IN PROGRESS. Owner approved the corrected permission spelling `equipment-installation.manage`; the prior spelling is superseded. See [implementation and acceptance register](API_Roadmap_Details.md). Baseline API `ad2dd8f537bb63f5b5b0f3aedd965feb00143d63` [CI](https://github.com/CHOUABBIA-AMINE/HyFloAPI/actions/runs/51928077352) passed; candidate compilation, integration acceptance, publication and exact-SHA CI remain pending. W15-C/WEB remains gated; W15-D/E and other deferred stages are unchanged.
+
+
+### W15-D/API — Owner selection and candidate envelope — 2026-12-26
+
+**IN PROGRESS — governance preparation only; executable gate remains open.** Owner approved directed compatible hydraulic ports, valid incomplete configurations and protection against installation removal or reassignment that would invalidate the current configuration. API main `702ff39790071743e600108b522a903cc3574cec` Build #445 SUCCESS; WEB main `0d221c3e0b187d07db68010028d9225aab8f0eee` [Build #420](https://github.com/CHOUABBIA-AMINE/HyFloWEB/actions/runs/51967564099) SUCCESS. Baseline CI is not W15-D acceptance.
+
+See [W15-D/API candidate implementation envelope](API_Roadmap_Details.md#w15-dapi--owner-selection-and-implementation-envelope-registration--2026-12-26) for the 33-path candidate allowlist, dependencies, physical allocations, contracts and acceptance. Commit: `feat(assets): manage facility physical configuration`. Historical table allocation, authorization/audit reuse, lock protocol and source allowlist reconciliation remain required before application edits. File-by-file preparation is not separate publication. No implementation, publication or acceptance claimed. Shared roadmap unchanged; W15-D/WEB and W15-E remain gated.
+
+
+### W15-D/API — Technical owner approval — 2026-12-26
+
+Owner approved current-inventory allocations T_30_02_17–T_30_02_22 and shared-port hydraulic branching/merging. See [technical approval and port preparation](API_Roadmap_Details.md#w15-dapi--owner-technical-approval-and-port-preparation--2026-12-26). Historical verification limitation accepted; full implementation gate remains subject to remaining source reconciliation. No publication or acceptance.
+
+
+### W15-D/API — Technical reconciliation and executable preparation — 2026-12-26
+
+IN PROGRESS — technical design frozen for local source preparation. Owner-approved allocations and shared-port branching retained. See [technical reconciliation and envelope freeze](API_Roadmap_Details.md#w15-dapi--technical-reconciliation-and-envelope-freeze--2026-12-26). The preceding candidate-only source-preparation restriction is superseded by that amendment; exact 33-path allowlist and commit `feat(assets): manage facility physical configuration` remain unchanged. Begin file 03 EquipmentPort.java. API #445 and WEB #420 are baseline successes only. Parent/tree verification remains outstanding for publication; no implementation, publication or acceptance claimed. Shared roadmap unchanged; W15-D/WEB and W15-E remain gated.

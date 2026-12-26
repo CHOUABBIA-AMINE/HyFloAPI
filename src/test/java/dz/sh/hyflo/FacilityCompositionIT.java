@@ -1,6 +1,7 @@
 package dz.sh.hyflo;
 
 import dz.sh.hyflo.modules.engineering.assets.api.controller.FacilityManagementController;
+import dz.sh.hyflo.modules.engineering.assets.application.service.FacilityPhysicalConfigurationService;
 import dz.sh.hyflo.modules.engineering.assets.api.request.FacilityManagementRequests.*;
 import dz.sh.hyflo.modules.engineering.assets.api.response.FacilityManagementResponses.*;
 import dz.sh.hyflo.modules.engineering.assets.domain.model.*;
@@ -46,6 +47,7 @@ class FacilityCompositionIT {
         r.add("spring.datasource.password", MYSQL::getPassword);
     }
     @Autowired FacilityManagementController controller;
+    @Autowired FacilityPhysicalConfigurationService configuration;
     @Autowired PlatformTransactionManager transactions;
     @Autowired JdbcTemplate jdbc;
     @PersistenceContext EntityManager em;
@@ -202,4 +204,42 @@ class FacilityCompositionIT {
         }
         assertThat(page(f.a(), "0", 100).items().size() + page(f.b(), "0", 100).items().size()).isEqualTo(1);
     }
+    @Test
+    void physicalConfigurationPreservesIndependentComposition() {
+        var f = fixture();
+        var day = LocalDate.now(java.time.ZoneOffset.UTC);
+        var selected = installation(f.a(), 12L, day.minusDays(2), null);
+        var unselected = installation(f.a(), 12L, day.minusDays(1), null);
+        var ended = installation(f.a(), 12L, day.minusDays(3), day);
+        installation(f.b(), 12L, day.minusDays(1), null);
+        assertThat(parent(f.b(), f.a(), "0", "0")).isEqualTo(200);
+        var scope = new FacilityPhysicalConfigurationService.Scope(actor, 7L);
+        long facilityId = Long.parseLong(f.a());
+        var saved = configuration.replace(scope, facilityId,
+                new FacilityPhysicalConfigurationService.Replacement(0L, "Synthetic configuration",
+                        List.of(Long.valueOf(selected)), List.of(), List.of()));
+        assertThat(saved.completeness()).isEqualTo("COMPLETE");
+        assertThat(saved.graph().members()).extracting(FacilityPhysicalConfigurationService.Member::installationId)
+                .containsExactly(Long.valueOf(selected));
+        assertThat(equipmentPage(f.a(), day, "0", 100).items())
+                .extracting(EquipmentEntry::installationId).containsExactly(selected, unselected);
+        assertThat(equipmentPage(f.a(), day.minusDays(1), "0", 100).items())
+                .extracting(EquipmentEntry::installationId).containsExactly(selected, unselected, ended);
+        assertThat(page(f.a(), "0", 100).items()).singleElement()
+                .satisfies(row -> assertThat(row.facilityId()).isEqualTo(f.b()));
+        assertThat(parent(f.b(), null, "1", f.a())).isEqualTo(200);
+        assertThat(page(f.a(), "0", 100).items()).isEmpty();
+        assertThat(configuration.current(scope, facilityId)).isEqualTo(saved);
+        configuration.replace(scope, facilityId,
+                new FacilityPhysicalConfigurationService.Replacement(saved.version(), "Clear configuration",
+                        List.of(), List.of(), List.of()));
+        assertThat(equipmentPage(f.a(), day, "0", 100).items())
+                .extracting(EquipmentEntry::installationId).containsExactly(selected, unselected);
+        assertThat(configuration.revision(scope, facilityId, saved.revisionId()).graph()).isEqualTo(saved.graph());
+        doThrow(new AccessDeniedException("Access denied")).when(equipmentAccess).read(actor, 7L);
+        var denied = controller.equipmentFacility(actor, COMPANY, f.a(), day, "0", 1, Locale.ENGLISH);
+        assertThat(denied.getStatusCode().value()).isEqualTo(403);
+        assertThat(denied.getBody()).isNotInstanceOf(EquipmentPage.class);
+    }
+
 }

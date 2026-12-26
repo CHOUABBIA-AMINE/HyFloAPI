@@ -7,7 +7,7 @@
  *
  * @Name        : EquipmentManagementResponses
  * @CreatedOn   : 12-13-2026
- * @UpdatedOn   : 12-13-2026
+ * @UpdatedOn   : 12-26-2026
  *
  * @Type        : Class
  * @Layer       : API
@@ -129,6 +129,20 @@ public final class EquipmentManagementResponses {
             String equipmentId,
             String version,
             List<AttributeValueDetail> items,
+            String nextAfterId) {}
+
+    public record PortDetail(
+            String portId,
+            String equipmentId,
+            String code,
+            String direction,
+            String compatibilityKey,
+            boolean required) {}
+
+    public record EquipmentPortPage(
+            String equipmentId,
+            String version,
+            List<PortDetail> items,
             String nextAfterId) {}
 
     public record EquipmentLookupPage(

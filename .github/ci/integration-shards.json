@@ -38,7 +38,8 @@
         "HistoricalSafetyRiskEvidenceIT",
         "MySqlMetadataCaseIT",
         "FacilityConnectionIT",
-        "FacilityCompositionIT"
+        "FacilityCompositionIT",
+        "FacilityPhysicalConfigurationIT"
       ],
       "methods": {
         "IdentityAuthorizationIT": [
@@ -47,7 +48,8 @@
           "managesAuthorizedOrganizationAndSharedPositions",
           "serializesOrganizationAppointmentsAndRollsBackFailedChanges",
           "managesAuthorizedExternalCounterparties",
-          "serializesPartyAppointmentsAndRoleIntervalsAndRollsBackFailedChanges"
+          "serializesPartyAppointmentsAndRoleIntervalsAndRollsBackFailedChanges",
+          "protectsPhysicalConfigurationAndEquipmentPorts"
         ]
       }
     },
@@ -133,7 +135,8 @@
       "roundTripsDistinctGasAndLiquidNetworksUsingSharedModels",
       "enforcesFacilityConnectionPhysicalConstraints",
       "enforcesFacilityParentPersistenceAndUnlink",
-      "rejectsDuplicateCodeAndDanglingSegmentReference"
+      "rejectsDuplicateCodeAndDanglingSegmentReference",
+      "mapsPhysicalConfigurationVersionAndRestrictiveConstraints"
     ],
     "EvidenceAdmissionIT": [
       "verifiesExactRetainedTopologyAndConsumerSources",
@@ -145,7 +148,15 @@
     "FacilityCompositionIT": [
       "paginatedCompositionAndExplicitTransitions",
       "deniesUnauthorizedCompositionAndCycles",
-      "concurrentOppositeParentAssignmentsCannotCreateCycle"
+      "concurrentOppositeParentAssignmentsCannotCreateCycle",
+      "physicalConfigurationPreservesIndependentComposition"
+    ],
+    "FacilityPhysicalConfigurationIT": [
+      "lifecycleHistoryAndCompleteness",
+      "rejectsInvalidGraphAndUnauthorizedReads",
+      "portProvisioningDoesNotRewriteHistoryAndRemovalRequiresClear",
+      "auditFailureRollsBackConfiguration",
+      "concurrentSaveAndRemovalCannotBothSucceed"
     ],
     "FacilityConnectionIT": [
       "bidirectionalConnectionsAndVersionedRemoval",
@@ -197,6 +208,7 @@
       "serializesOrganizationAppointmentsAndRollsBackFailedChanges",
       "managesAuthorizedExternalCounterparties",
       "serializesPartyAppointmentsAndRoleIntervalsAndRollsBackFailedChanges",
+      "protectsPhysicalConfigurationAndEquipmentPorts",
       "managesAuthorizedCoreFacilitiesAndRecordedMapReadback",
       "serializesFacilityAppointmentsHierarchyAndRollsBackFailedChanges",
       "managesAuthorizedCoreNetworkAndRecordedGeometryReadback",

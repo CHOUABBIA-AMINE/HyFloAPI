@@ -172,6 +172,9 @@ public class IdentitySecurityConfiguration {
                                 "/v1/facilities/{facilityId}/children",
                                 "/v1/facilities/{facilityId}/equipment",
                                 "/v1/facilities/{facilityId}/connections",
+                                "/v1/facilities/{facilityId}/configuration",
+                                "/v1/facilities/{facilityId}/configuration/revisions",
+                                "/v1/facilities/{facilityId}/configuration/revisions/{revisionId}",
                                 "/v1/facilities/{facilityId}/parties").authenticated()
                         .requestMatchers(HttpMethod.POST,
                                 "/v1/facilities",
@@ -188,17 +191,20 @@ public class IdentitySecurityConfiguration {
                                 "/v1/facilities/{facilityId}/status",
                                 "/v1/facilities/{facilityId}/parent",
                                 "/v1/facilities/{facilityId}/lifecycle",
+                                "/v1/facilities/{facilityId}/configuration",
                                 "/v1/facilities/{facilityId}/location").authenticated()
                         .requestMatchers(HttpMethod.GET,
                                 "/v1/equipment",
                                 "/v1/equipment/{equipmentId}",
                                 "/v1/equipment/{equipmentId}/installations",
                                 "/v1/equipment/{equipmentId}/attributes",
+                                "/v1/equipment/{equipmentId}/ports",
                                 "/v1/equipment/lookups/{catalog}").authenticated()
                         .requestMatchers(HttpMethod.POST,
                                 "/v1/equipment",
                                 "/v1/equipment/{equipmentId}/installations",
                                 "/v1/equipment/{equipmentId}/attributes",
+                                "/v1/equipment/{equipmentId}/ports",
                                 "/v1/equipment/{equipmentId}/attributes/{valueId}/supersede",
                                 "/v1/identity/users/{userId}/role-grants/equipment-manager-initialize").authenticated()
                         .requestMatchers(HttpMethod.PUT,

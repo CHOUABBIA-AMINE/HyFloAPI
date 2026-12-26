@@ -8054,6 +8054,100 @@ class IdentityAuthorizationIT {
     }
 
     @Test
+    void protectsPhysicalConfigurationAndEquipmentPorts() throws Exception {
+        var setup = mapCuratorSetup();
+        long company = setup.companies().first();
+        String query = "?companyId=" + company;
+        String foreignQuery = "?companyId=" + setup.companies().second();
+        String admin = setup.token();
+        long manager = createAccount(company, "physical-manager");
+        long reader = createAccount(company, "physical-reader");
+        long facilityOnly = createAccount(company, "physical-facility");
+        long equipmentOnly = createAccount(company, "physical-equipment");
+        var network = createNetworkFixture(setup.companies(), setup.administrator(), reader, true);
+        long fr = facilityRole(admin, "PHYS_F_READ", "read");
+        long fw = facilityRole(admin, "PHYS_F_WRITE", "manage");
+        long er = equipmentRole(admin, "PHYS_E_READ", "read");
+        long ew = equipmentRole(admin, "PHYS_E_WRITE", "manage");
+        String fields = "'readRoleId':%d,'manageRoleId':%d";
+        assertConfigured(post(appointFacility(manager, query), networkBody(fields, fr, fw), admin), 201);
+        assertConfigured(post(appointEquipment(manager, query), networkBody(fields, er, ew), admin), 201);
+        long identity = jdbc.queryForObject("SELECT F_00 FROM T_10_01_04 WHERE F_01='IDENTITY_ADMIN'", Long.class);
+        Instant end = Instant.now().truncatedTo(java.time.temporal.ChronoUnit.SECONDS).plusSeconds(1800);
+        long temporary = responseId(post(alarmGrants(manager) + query, grantBody(identity, end), admin), 201);
+        String token = login("physical-manager");
+        for (long user : List.of(reader, facilityOnly))
+            assertConfigured(post(alarmGrants(user) + query, grantBody(fr, end.minusSeconds(60)), token), 201);
+        for (long user : List.of(reader, equipmentOnly))
+            assertConfigured(post(alarmGrants(user) + query, grantBody(er, end.minusSeconds(60)), token), 201);
+        assertConfigured(post(alarmGrants(manager) + "/" + temporary + "/revoke" + query, "", admin), 204);
+        long ir = equipmentInstallationRole(admin, "PHYS_INSTALL");
+        seedEquipmentInstallationDelegation(setup.administrator(), company, ir);
+        assertConfigured(post(alarmGrants(manager) + query, grantBody(ir, end), admin), 201);
+        String read = login("physical-reader");
+        String fOnly = login("physical-facility");
+        String eOnly = login("physical-equipment");
+        var data = equipmentData(setup.companies(), network, network.selected());
+        String equipmentId = acknowledged(post(EQUIPMENT + query, equipmentBody(data, company), token), 201, 0);
+        String row = EQUIPMENT + "/" + equipmentId;
+        String installation = acknowledged(post(row + "/installations" + query,
+                change(0, "'installationDate':'2021-01-01','facilityId':'%d'", network.station()), token), 201, 1);
+        String ports = row + "/ports";
+        String config = FACILITIES + "/" + network.station() + "/configuration";
+        String history = config + "/revisions";
+        String portBody = change(1, "'code':'SUCTION','direction':'INLET','compatibilityKey':'GAS','required':false");
+        String replacement = change(0, "'installationIds':['%s'],'hydraulic':[],'mechanical':[]", installation);
+        for (String path : List.of(config, history, history + "/1", ports))
+            assertProblem(get(path + query, null), 401, "AUTHENTICATION_REQUIRED");
+        assertProblem(post(ports + query, portBody, null), 401, "AUTHENTICATION_REQUIRED");
+        assertProblem(client.send(HttpRequest.newBuilder(uri(config + query)).timeout(Duration.ofSeconds(20))
+                .header("Content-Type", "application/json").PUT(HttpRequest.BodyPublishers.ofString(replacement)).build(),
+                HttpResponse.BodyHandlers.ofString()), 401, "AUTHENTICATION_REQUIRED");
+        for (String restricted : List.of(fOnly, eOnly)) {
+            for (String path : List.of(config, history, history + "/1"))
+                assertProblem(get(path + query, restricted), 403, "ACCESS_DENIED");
+            assertConfigured(putOrganization(config + query, replacement, restricted), 403);
+        }
+        assertConfigured(get(ports + query, fOnly), 403);
+        assertConfigured(get(ports + query, eOnly), 200);
+        assertConfigured(post(ports + query, portBody, read), 403);
+        assertConfigured(post(ports + query, portBody, eOnly), 403);
+        assertConfigured(putOrganization(config + query, replacement, read), 403);
+        assertConfigured(get(config + query, read), 200);
+        assertConfigured(get(config + foreignQuery, read), 403);
+        assertConfigured(get(ports + foreignQuery, read), 403);
+        assertConfigured(post(ports + foreignQuery, portBody, token), 403);
+        assertConfigured(putOrganization(config + foreignQuery, replacement, token), 403);
+        assertConfigured(get(FACILITIES + "/" + network.foreignFacility() + "/configuration" + query, read), 403);
+        acknowledged(post(ports + query, portBody, token), 201, 2);
+        var saved = putOrganization(config + query, replacement, token);
+        assertConfigured(saved, 200);
+        String revision = JsonPath.read(saved.body(), "$.revisionId");
+        String version = JsonPath.read(saved.body(), "$.version");
+        assertConfigured(get(history + query, read), 200);
+        assertConfigured(get(history + "/" + revision + query, read), 200);
+        assertConfigured(get(history + "/" + revision + foreignQuery, read), 403);
+        assertConfigured(putOrganization(config + query,
+                change(Integer.parseInt(version), "'installationIds':[],'hydraulic':[],'mechanical':[]"), token), 200);
+        // Synthetic scope change after clearance: history must still authorize every captured member.
+        jdbc.update("UPDATE T_30_02_05 SET F_08=? WHERE F_00=?", setup.companies().second(), Long.valueOf(equipmentId));
+        assertConfigured(get(config + query, read), 200);
+        assertConfigured(get(ports + query, read), 403);
+        assertConfigured(get(history + query, read), 403);
+        assertConfigured(get(history + "/" + revision + query, read), 403);
+        var api = get("/api-docs", token);
+        assertConfigured(api, 200);
+        String base = "/v1/facilities/{facilityId}/configuration";
+        for (String path : List.of(base, base + "/revisions", base + "/revisions/{revisionId}",
+                "/v1/equipment/{equipmentId}/ports"))
+            assertThat(JsonPath.<Map<String, Object>>read(api.body(), "$.paths['" + path + "'].get.responses"))
+                    .containsKey("200");
+        assertThat(JsonPath.<Map<String, Object>>read(api.body(), "$.paths['" + base + "'].put.responses")).containsKey("200");
+        assertThat(JsonPath.<Map<String, Object>>read(api.body(), "$.paths['/v1/equipment/{equipmentId}/ports'].post.responses"))
+                .containsKey("201");
+    }
+
+    @Test
     void serializesEquipmentAppointmentsPlacementsAndRollsBackFailedChanges() throws Exception {
         var setup = mapCuratorSetup();
         long company = setup.companies().first();

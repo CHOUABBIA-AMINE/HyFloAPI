@@ -7,7 +7,7 @@
  *
  * @Name        : EquipmentManagementMapper
  * @CreatedOn   : 12-13-2026
- * @UpdatedOn   : 12-13-2026
+ * @UpdatedOn   : 12-26-2026
  *
  * @Type        : Class
  * @Layer       : API
@@ -273,6 +273,26 @@ public final class EquipmentManagementMapper {
 
     public static EquipmentManagementResponses.EquipmentLookupPage mapEquipmentLookupPage(EquipmentManagementService.Page<EquipmentManagementService.LookupEntry> page) {
         return new EquipmentManagementResponses.EquipmentLookupPage(
+                page.items().stream().map(EquipmentManagementMapper::response).toList(),
+                page.next() == null ? null : page.next().toString());
+    }
+
+    public static EquipmentManagementService.PortCreate command(EquipmentManagementRequests.PortCreate r) {
+        if (r.required() == null) throw new IllegalArgumentException();
+        return new EquipmentManagementService.PortCreate(
+                r.code(), r.direction(), r.compatibilityKey(), r.required());
+    }
+
+    public static EquipmentManagementResponses.PortDetail response(EquipmentManagementService.PortDetail r) {
+        return r == null ? null : new EquipmentManagementResponses.PortDetail(
+                r.portId() == null ? null : r.portId().toString(),
+                r.equipmentId() == null ? null : r.equipmentId().toString(),
+                r.code(), r.direction(), r.compatibilityKey(), r.required());
+    }
+
+    public static EquipmentManagementResponses.EquipmentPortPage mapEquipmentPortPage(EquipmentManagementService.Page<EquipmentManagementService.PortDetail> page) {
+        return new EquipmentManagementResponses.EquipmentPortPage(
+                page.root().toString(), page.version().toString(),
                 page.items().stream().map(EquipmentManagementMapper::response).toList(),
                 page.next() == null ? null : page.next().toString());
     }

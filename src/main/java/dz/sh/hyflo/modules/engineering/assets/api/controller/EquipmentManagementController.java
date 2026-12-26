@@ -7,7 +7,7 @@
  *
  * @Name        : EquipmentManagementController
  * @CreatedOn   : 12-13-2026
- * @UpdatedOn   : 12-13-2026
+ * @UpdatedOn   : 12-26-2026
  *
  * @Type        : Class
  * @Layer       : API
@@ -173,6 +173,43 @@ public class EquipmentManagementController {
         return reply(HttpStatus.OK, () -> {
             query(http);
             return response(service.equipmentLifecycle(
+                    new Scope(principal, id(companyId)),
+                    id(equipmentId),
+                    command(request),
+                    new Revision(cursor(request.expectedVersion()), request.reason().strip(), UUID.randomUUID().toString())));
+        });
+    }
+
+    @GetMapping(path = "/equipment/{equipmentId}/ports")
+    @ApiResponse(responseCode = "200", content = @Content(schema = @Schema(implementation = EquipmentPortPage.class)))
+    public ResponseEntity<?> equipmentPortPage(
+            @AuthenticationPrincipal CurrentIdentity principal,
+            @RequestParam("companyId") String companyId,
+            HttpServletRequest http,
+            @PathVariable("equipmentId") String equipmentId,
+            @RequestParam(name = "afterId", defaultValue = "0") String afterId,
+            Locale locale) {
+        return reply(HttpStatus.OK, () -> {
+            query(http, "afterId");
+            return mapEquipmentPortPage(service.equipmentPortPage(
+                    new Scope(principal, id(companyId)),
+                    id(equipmentId),
+                    cursor(afterId),
+                    locale));
+        });
+    }
+
+    @PostMapping(path = "/equipment/{equipmentId}/ports", consumes = MediaType.APPLICATION_JSON_VALUE)
+    @ApiResponse(responseCode = "201", content = @Content(schema = @Schema(implementation = EquipmentCommandResult.class)))
+    public ResponseEntity<?> portCreate(
+            @AuthenticationPrincipal CurrentIdentity principal,
+            @RequestParam("companyId") String companyId,
+            HttpServletRequest http,
+            @PathVariable("equipmentId") String equipmentId,
+            @Valid @RequestBody PortCreate request) {
+        return reply(HttpStatus.CREATED, () -> {
+            query(http);
+            return response(service.portCreate(
                     new Scope(principal, id(companyId)),
                     id(equipmentId),
                     command(request),

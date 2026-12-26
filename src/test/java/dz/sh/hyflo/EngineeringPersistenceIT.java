@@ -34,6 +34,12 @@ import dz.sh.hyflo.modules.engineering.assets.domain.model.MaintenanceWorkOrder;
 import dz.sh.hyflo.modules.engineering.assets.domain.model.FacilityProduct;
 import dz.sh.hyflo.modules.engineering.assets.domain.model.FacilityParty;
 import dz.sh.hyflo.modules.engineering.assets.domain.model.FacilityConnection;
+import dz.sh.hyflo.modules.engineering.assets.domain.model.EquipmentPort;
+import dz.sh.hyflo.modules.engineering.assets.domain.model.FacilityPhysicalConfiguration;
+import dz.sh.hyflo.modules.engineering.assets.domain.model.FacilityPhysicalConfigurationRevision;
+import dz.sh.hyflo.modules.engineering.assets.domain.model.FacilityConfigurationMember;
+import dz.sh.hyflo.modules.engineering.assets.domain.model.FacilityHydraulicConnection;
+import dz.sh.hyflo.modules.engineering.assets.domain.model.FacilityMechanicalCoupling;
 import dz.sh.hyflo.modules.engineering.party.domain.model.PartyType;
 import dz.sh.hyflo.modules.engineering.party.domain.model.PartyStatus;
 import dz.sh.hyflo.modules.engineering.party.domain.model.PartyRole;
@@ -120,6 +126,12 @@ class EngineeringPersistenceIT {
         Map.entry(FacilityCategory.class, "T_30_02_14"),
         Map.entry(GraphicalSymbol.class, "T_30_02_15"),
         Map.entry(FacilityConnection.class, "T_30_02_16"),
+        Map.entry(EquipmentPort.class, "T_30_02_17"),
+        Map.entry(FacilityPhysicalConfiguration.class, "T_30_02_18"),
+        Map.entry(FacilityPhysicalConfigurationRevision.class, "T_30_02_19"),
+        Map.entry(FacilityConfigurationMember.class, "T_30_02_20"),
+        Map.entry(FacilityHydraulicConnection.class, "T_30_02_21"),
+        Map.entry(FacilityMechanicalCoupling.class, "T_30_02_22"),
         Map.entry(PartyType.class, "T_30_03_01"),
         Map.entry(PartyStatus.class, "T_30_03_02"),
         Map.entry(PartyRole.class, "T_30_03_03"),
@@ -167,6 +179,13 @@ class EngineeringPersistenceIT {
             var model = mapping.getKey();
             var table = mapping.getValue();
             assertThat(model.getAnnotation(Table.class).name()).isEqualTo(table);
+            // Revision children are persisted through their owning revision, not independent repositories.
+            if (model == FacilityConfigurationMember.class || model == FacilityHydraulicConnection.class
+                    || model == FacilityMechanicalCoupling.class) {
+                assertThat(repositories.getRepositoryFor(model)).isEmpty();
+                assertPhysicalMapping(model, table);
+                continue;
+            }
             var repository = repositories.getRepositoryInformationFor(model).orElseThrow();
             assertThat(repository.getIdType()).isEqualTo(Long.class);
             assertThat(applicationContext.getBeansOfType(repository.getRepositoryInterface())).hasSize(1);
@@ -293,6 +312,29 @@ class EngineeringPersistenceIT {
                 .filter(field -> field.getName().equals("outsideDiameterMm") || field.getName().equals("wallThicknessMm"))
                 .map(field -> field.getName() + ":" + field.getAnnotation(Column.class).name()))
                 .containsExactlyInAnyOrder("outsideDiameterMm:F_03", "wallThicknessMm:F_04");
+    }
+
+    @Test
+    void mapsPhysicalConfigurationVersionAndRestrictiveConstraints() {
+        assertThat(jdbc.queryForObject("""
+                SELECT IS_NULLABLE FROM information_schema.COLUMNS
+                WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'T_30_02_18'
+                    AND COLUMN_NAME = 'A_01' AND DATA_TYPE = 'bigint'
+                """, String.class)).isEqualTo("NO");
+        assertThat(jdbc.queryForList("""
+                SELECT CONSTRAINT_NAME FROM information_schema.TABLE_CONSTRAINTS
+                WHERE CONSTRAINT_SCHEMA = DATABASE() AND CONSTRAINT_TYPE = 'CHECK'
+                    AND TABLE_NAME IN ('T_30_02_17','T_30_02_18','T_30_02_19','T_30_02_21','T_30_02_22')
+                """, String.class)).containsExactlyInAnyOrder(
+                "T_30_02_17_CK_01", "T_30_02_18_CK_01", "T_30_02_19_CK_01",
+                "T_30_02_21_CK_01", "T_30_02_22_CK_01");
+        var deleteRules = jdbc.queryForList("""
+                SELECT DELETE_RULE FROM information_schema.REFERENTIAL_CONSTRAINTS
+                WHERE CONSTRAINT_SCHEMA = DATABASE()
+                    AND TABLE_NAME IN ('T_30_02_17','T_30_02_18','T_30_02_19',
+                        'T_30_02_20','T_30_02_21','T_30_02_22')
+                """, String.class);
+        assertThat(deleteRules).hasSize(11).allMatch(rule -> rule.equals("RESTRICT") || rule.equals("NO ACTION"));
     }
 
     private void assertPhysicalMapping(Class<?> model, String table) {

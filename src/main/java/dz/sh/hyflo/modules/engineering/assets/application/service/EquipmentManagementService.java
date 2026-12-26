@@ -63,6 +63,8 @@ public class EquipmentManagementService implements AssetDependencies {
     private final EquipmentAttributeDefinitionRepository definitions;
     private final EquipmentAttributeValueRepository values;
     private final EquipmentInstallationRepository installations;
+    private final EquipmentPortRepository ports;
+    private final FacilityConfigurationDependencyService configurationDependencies;
     private final AssetStatusRepository statuses;
     private final AssetLifecycleEventRepository events;
     private final EntityManager persistence;
@@ -99,6 +101,11 @@ public class EquipmentManagementService implements AssetDependencies {
     public record EquipmentLifecycle(
             LocalDate decommissioningDate,
             LocalDate retirementDate) {}
+
+    public record PortCreate(String code, String direction, String compatibilityKey, boolean required) {}
+
+    public record PortDetail(Long portId, Long equipmentId, String code, String direction,
+            String compatibilityKey, boolean required) {}
 
     public record InstallationCreate(
             LocalDate installationDate,
@@ -386,6 +393,32 @@ public class EquipmentManagementService implements AssetDependencies {
     public EquipmentDetail equipmentDetail(Scope scope, long id, Locale locale) {
         var ctx = reader(scope, locale);
         return detail(ctx, selected(ctx, id, false));
+    }
+
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    public Page<PortDetail> equipmentPortPage(Scope scope, long id, long after, Locale locale) {
+        var ctx = reader(scope, locale);
+        var root = selected(ctx, id, false);
+        if (after < 0) throw new IllegalArgumentException();
+        return page(root, ports.findByEquipmentIdAndIdGreaterThanOrderById(id, after, WINDOW),
+                EquipmentPort::getId, port -> new PortDetail(port.getId(), root.getId(), port.getCode(),
+                        port.getDirection(), port.getCompatibilityKey(), port.isRequired()));
+    }
+
+    public EquipmentCommandResult portCreate(Scope scope, long id, PortCreate data, Revision rev) {
+        access.read(scope.user(), scope.company());
+        var ctx = writer(scope);
+        var root = begin(ctx, id, rev);
+        recheck(ctx);
+        access.read(scope.user(), scope.company());
+        var port = new EquipmentPort(root, data.code(), data.direction(), data.compatibilityKey(), data.required());
+        if (ports.existsByEquipmentIdAndCode(id, port.getCode())) throw conflict();
+        var row = ports.save(port);
+        return finish(ctx, root, rev, "equipment.port.create", "EquipmentPort", row.getId(), List.of(
+                Change.value("code", null, row.getCode()),
+                Change.value("direction", null, row.getDirection()),
+                Change.value("compatibilityKey", null, row.getCompatibilityKey()),
+                Change.value("required", null, row.isRequired())));
     }
 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
@@ -707,7 +740,9 @@ public class EquipmentManagementService implements AssetDependencies {
         var root = begin(ctx, id, rev);
         var row = installations.findByIdAndEquipmentId(child, id).orElseThrow(EquipmentManagementService::denied);
         placement(ctx, root, row);
+        var host = facility(ctx, row.getFacility() == null ? null : row.getFacility().getId(), true);
         recheck(ctx);
+        if (host != null) configurationDependencies.checkRemoval(host.getId(), row.getId());
         row.remove(data.removalDate());
         hosts(ctx, root, row, null, null, true);
         return placed(ctx, root, row, rev, "remove");

@@ -68,4 +68,24 @@ public interface EquipmentInstallationRepository extends Repository<EquipmentIns
     java.util.List<EquipmentInstallation> findByEquipmentIdOrderByInstallationDate(long equipment);
     java.util.List<EquipmentInstallation> findByFacilityIdAndIdGreaterThanOrderById(long facility, long after, org.springframework.data.domain.Pageable page);
     java.util.List<EquipmentInstallation> findByPipelineSegmentIdInAndIdGreaterThanOrderById(java.util.Collection<Long> segments, long after, org.springframework.data.domain.Pageable page);
+    // Discovery returns identities only; callers must authorize and lock Equipment
+    // roots in ascending order before acquiring the Facility lock.
+    @Query("""
+            select distinct i.equipment.id from EquipmentInstallation i
+            where i.facility.id = :facilityId and i.id in :installationIds
+            order by i.equipment.id
+            """)
+    List<Long> findConfigurationEquipmentIds(long facilityId, Set<Long> installationIds);
+
+    // Re-read effective membership after locks. Do not filter by owner: the
+    // application must reject the entire request if any member is unauthorized.
+    @Query("""
+            select i from EquipmentInstallation i join fetch i.equipment
+            where i.facility.id = :facilityId and i.id in :installationIds
+              and i.installationDate <= :date
+              and (i.removalDate is null or i.removalDate > :date)
+            order by i.id
+            """)
+    List<EquipmentInstallation> findEffectiveConfigurationInstallations(
+            long facilityId, Set<Long> installationIds, LocalDate date);
 }
