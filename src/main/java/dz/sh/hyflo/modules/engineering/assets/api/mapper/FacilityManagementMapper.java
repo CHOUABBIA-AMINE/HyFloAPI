@@ -37,6 +37,11 @@ public final class FacilityManagementMapper {
     public static Long optional(String value) { return value == null ? null : id(value); }
     public static long cursor(String value) { return "0".equals(value) ? 0 : id(value); }
 
+    // Null means legacy request; zero explicitly asserts no current parent.
+    public static Long expectedCurrentParent(FacilityParent request) {
+        return request.expectedCurrentParentId() == null ? null : cursor(request.expectedCurrentParentId());
+    }
+
     private static String text(Long value) { return value == null ? null : value.toString(); }
     private static String key(Ref ref) { return ref == null ? null : text(ref.id()); }
     private static String label(Ref ref) { return ref == null ? null : ref.label(); }
@@ -81,6 +86,11 @@ public final class FacilityManagementMapper {
 
     public static FacilityPage facilities(Page<Summary> page) {
         return new FacilityPage(page.items().stream().map(FacilityManagementMapper::summary).toList(),
+                text(page.nextAfterId()));
+    }
+
+    public static ChildPage children(Page<Summary> page) {
+        return new ChildPage(page.items().stream().map(FacilityManagementMapper::summary).toList(),
                 text(page.nextAfterId()));
     }
 

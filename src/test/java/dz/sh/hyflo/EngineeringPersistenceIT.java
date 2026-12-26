@@ -1048,6 +1048,42 @@ class EngineeringPersistenceIT {
     }
 
     @Test
+    void enforcesFacilityParentPersistenceAndUnlink() {
+        var tx = new TransactionTemplate(transactions);
+        long[] ids = tx.execute(status -> {
+            var type = persist(new FacilityType("COMPOSITION_TYPE", null, null, "Composition type", true));
+            var assetStatus = persist(new AssetStatus("COMPOSITION_STATUS", null, null, "Composition status", true));
+            var parent = persist(new Facility("COMPOSITION_PARENT", "Parent", null, null, null, null, null,
+                    null, 1L, null, null, type, assetStatus, null));
+            var child = persist(new Facility("COMPOSITION_CHILD", "Child", null, null, null, null, null,
+                    null, 1L, null, null, type, assetStatus, parent));
+            entityManager.flush();
+            return new long[]{parent.getId(), child.getId(), child.getVersion()};
+        });
+        assertThat(jdbc.queryForObject("SELECT F_14 FROM T_30_02_04 WHERE F_00 = ?", Long.class, ids[1]))
+                .isEqualTo(ids[0]);
+        assertThatThrownBy(() -> tx.executeWithoutResult(status ->
+                jdbc.update("UPDATE T_30_02_04 SET F_14 = ? WHERE F_00 = ?", Long.MAX_VALUE, ids[1])))
+                .isInstanceOf(DataIntegrityViolationException.class);
+        assertThatThrownBy(() -> tx.executeWithoutResult(status ->
+                jdbc.update("DELETE FROM T_30_02_04 WHERE F_00 = ?", ids[0])))
+                .isInstanceOf(DataIntegrityViolationException.class);
+        tx.executeWithoutResult(status -> {
+            var child = entityManager.find(Facility.class, ids[1]);
+            assertThat(child.getParentFacility().getId()).isEqualTo(ids[0]);
+            child.changeParent(null);
+            entityManager.flush();
+            entityManager.clear();
+            var saved = entityManager.find(Facility.class, ids[1]);
+            assertThat(saved.getParentFacility()).isNull();
+            assertThat(saved.getVersion()).isGreaterThan(ids[2]);
+            assertThat(entityManager.find(Facility.class, ids[0])).isNotNull();
+        });
+        assertThat(jdbc.queryForObject("SELECT F_14 FROM T_30_02_04 WHERE F_00 = ?", Long.class, ids[1]))
+                .isNull();
+    }
+
+    @Test
     void enforcesFacilityConnectionPhysicalConstraints() {
         var tx = new TransactionTemplate(transactions);
         long[] ids = tx.execute(status -> {

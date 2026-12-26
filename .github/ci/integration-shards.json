@@ -37,7 +37,8 @@
       "classes": [
         "HistoricalSafetyRiskEvidenceIT",
         "MySqlMetadataCaseIT",
-        "FacilityConnectionIT"
+        "FacilityConnectionIT",
+        "FacilityCompositionIT"
       ],
       "methods": {
         "IdentityAuthorizationIT": [
@@ -131,6 +132,7 @@
       "roundTripsSyntheticEngineeringRecords",
       "roundTripsDistinctGasAndLiquidNetworksUsingSharedModels",
       "enforcesFacilityConnectionPhysicalConstraints",
+      "enforcesFacilityParentPersistenceAndUnlink",
       "rejectsDuplicateCodeAndDanglingSegmentReference"
     ],
     "EvidenceAdmissionIT": [
@@ -139,6 +141,11 @@
       "bindsWorkflowDecisionsToExactTargetsAndCurrentAuthority",
       "checksNominationAndCustodyAgainstOwningEvidence",
       "checksSteadyAndTransientSimulationInputsBeforeAdmission"
+    ],
+    "FacilityCompositionIT": [
+      "paginatedCompositionAndExplicitTransitions",
+      "deniesUnauthorizedCompositionAndCycles",
+      "concurrentOppositeParentAssignmentsCannotCreateCycle"
     ],
     "FacilityConnectionIT": [
       "bidirectionalConnectionsAndVersionedRemoval",

@@ -7,7 +7,7 @@
  *
  * @Name        : FacilityManagementController
  * @CreatedOn   : 12-12-2026
- * @UpdatedOn   : 12-25-2026
+ * @UpdatedOn   : 12-26-2026
  *
  * @Type        : Class
  * @Layer       : Controller
@@ -173,7 +173,7 @@ public class FacilityManagementController {
         return reply(HttpStatus.OK, () -> FacilityManagementMapper.result(
                 service.parent(new Scope(principal, id(companyId)), id(facilityId),
                         new Revision(cursor(r.expectedVersion()), r.reason()),
-                        optional(r.parentFacilityId()))));
+                        optional(r.parentFacilityId()), expectedCurrentParent(r))));
     }
 
     @PutMapping("/{facilityId}/lifecycle")
@@ -254,6 +254,20 @@ public class FacilityManagementController {
                 service.unlinkParty(new Scope(principal, id(companyId)), id(facilityId),
                         new Revision(cursor(r.expectedVersion()), r.reason()),
                         id(associationId))));
+    }
+
+    @GetMapping("/{facilityId:(?!lookups$).+}/children")
+    @ApiResponse(responseCode = "200", content = @Content(schema = @Schema(implementation = ChildPage.class)))
+    public ResponseEntity<?> childrenFacility(
+            @AuthenticationPrincipal CurrentIdentity principal,
+            @RequestParam("companyId") String companyId,
+            @PathVariable("facilityId") String facilityId,
+            @RequestParam(name = "afterId", defaultValue = "0") String afterId,
+            @RequestParam(name = "limit", defaultValue = "100") int limit,
+            Locale locale) {
+        return reply(HttpStatus.OK, () -> FacilityManagementMapper.children(
+                service.children(new Scope(principal, id(companyId)), id(facilityId),
+                        cursor(afterId), limit, locale)));
     }
 
     @GetMapping("/{facilityId:(?!lookups$).+}/connections")

@@ -123,6 +123,17 @@ public interface FacilityRepository extends Repository<Facility, Long> {
     List<Facility> findCurrentChildren(long id, Set<Long> owners, LocalDate date, long afterId,
             Pageable page);
 
+    // Recorded composition is independent of the operational effective-date projection.
+    @Query("""
+            select f from Facility f join fetch f.facilityType t left join fetch t.graphicalSymbol
+            left join fetch t.facilityCategory join fetch f.assetStatus
+            where f.parentFacility.id = :parentId and f.ownerOrganizationUnitId in :owners
+              and f.id > :afterId
+            order by f.id
+            """)
+    List<Facility> managementChildrenPage(@Param("parentId") long parentId,
+            @Param("owners") Set<Long> owners, @Param("afterId") long afterId, Pageable page);
+
     Facility save(Facility facility);
     @Query("select f from Facility f join fetch f.facilityType t left join fetch t.graphicalSymbol left join fetch t.facilityCategory join fetch f.assetStatus where f.id = :id")
     Optional<Facility> findById(long id);

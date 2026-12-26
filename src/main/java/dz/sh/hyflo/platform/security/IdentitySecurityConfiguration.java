@@ -169,6 +169,7 @@ public class IdentitySecurityConfiguration {
                                 "/v1/facilities/{facilityId}",
                                 "/v1/facilities/lookups/{catalog}",
                                 "/v1/facilities/{facilityId}/products",
+                                "/v1/facilities/{facilityId}/children",
                                 "/v1/facilities/{facilityId}/connections",
                                 "/v1/facilities/{facilityId}/parties").authenticated()
                         .requestMatchers(HttpMethod.POST,

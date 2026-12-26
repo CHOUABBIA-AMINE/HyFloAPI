@@ -4466,3 +4466,30 @@ At `10a6ba569544df6524fb34367429fb18f678cfb9`, [Build #439](https://github.com/C
 #### W15-A/API corrective envelope - Build #440
 
 At `d075448d25b1cf223df8da1ebf78f828d897c4fa`, [Build #440](https://github.com/CHOUABBIA-AMINE/HyFloAPI/actions/runs/51846931007) passed unit-and-package and shards A-E, but failed F and G. MySQL rejected invalid endpoint ordering with error 3819/HY000 and named check T_30_02_16_CK_01; Spring translated it to UncategorizedSQLException. Assert the exact vendor error and constraint for reverse/self pairs, retaining duplicate and foreign-key rejection assertions. Update global module entity count from 228 to 229 for FacilityConnection, preserving operation-specific inventory. Scope: EngineeringPersistenceIT.java, OperationPersistenceIT.java and this append-only register. Commit `fix(test): reconcile facility connection persistence assertions`. No production source or CI selector changes; no local execution or new acceptance claimed. Owner publication and exact-SHA CI pending.
+
+
+### W15-B/API — Selected candidate implementation — 2026-12-26
+
+Status: IN PROGRESS. API baseline `ccc587f79380024aa9d3c1d64d27bb9860294c0d`, [Build #441](https://github.com/CHOUABBIA-AMINE/HyFloAPI/actions/runs/51848594101) SUCCESS. Preceding WEB W15-A baseline `a0c613a89b2a1438489297182cfd66b484d3c867`, [Build #414](https://github.com/CHOUABBIA-AMINE/HyFloWEB/actions/runs/51852086393) previously verified SUCCESS; owner selected B with Next. W15-A visual acceptance remains separately outstanding.
+
+Selected mechanism: reuse Facility.parentFacility, recorded subordinate listing independent of operational effective dates, bounded cursor pagination and existing child-scoped parent PUT. Composition supplies expectedCurrentParentId (0 asserts no parent, positive ID asserts existing parent); omitted selector preserves legacy compatibility. Require company scope, version, reason, authorization before disclosure, ancestry and cycle validation under transactional locking. Unlink preserves both Facilities. No new entity, table, permission, dependency or TopologyX integration.
+
+Candidate allowlist (create FacilityCompositionIT.java; update all other listed paths):
+
+- `.github/ci/integration-shards.json`
+- `src/main/java/dz/sh/hyflo/modules/engineering/assets/api/controller/FacilityManagementController.java`
+- `src/main/java/dz/sh/hyflo/modules/engineering/assets/api/mapper/FacilityManagementMapper.java`
+- `src/main/java/dz/sh/hyflo/modules/engineering/assets/api/request/FacilityManagementRequests.java`
+- `src/main/java/dz/sh/hyflo/modules/engineering/assets/api/response/FacilityManagementResponses.java`
+- `src/main/java/dz/sh/hyflo/modules/engineering/assets/application/service/FacilityManagementService.java`
+- `src/main/java/dz/sh/hyflo/modules/engineering/assets/infrastructure/persistence/repository/FacilityRepository.java`
+- `src/main/java/dz/sh/hyflo/platform/security/IdentitySecurityConfiguration.java`
+- `src/test/java/dz/sh/hyflo/EngineeringPersistenceIT.java`
+- `src/test/java/dz/sh/hyflo/FacilityCompositionIT.java`
+- `docs/API_Roadmap_Details.md`
+
+Acceptance: exact child identity/version and pagination; deny entire page when a child is outside admitted scope; explicit link, reassignment and unlink; reject stale version, unexpected parent, self-parenting and cycles; authorize old and proposed ancestry; concurrent opposite assignments must not persist a cycle; verify audit and preservation of records, existing MySQL parent FK and optimistic version. Register three FacilityCompositionIT methods in shard C and one EngineeringPersistenceIT method in shard F without weakening existing CI inventory.
+
+Evidence: eleven candidate files prepared individually; cross-file review and packaging pending. No compilation, test execution, new commit or new CI claimed. Controller-direct integration tests with mocked admission are not live HTTP/security-filter proof. Runtime OpenAPI, HTTP authorization, concurrency/rollback and database acceptance remain pending. Legacy optional selector is a compatibility decision, not a guarantee of explicit intent for legacy callers.
+
+Commit: `feat(assets): expose subordinate facility composition`. Owner publication and exact-SHA CI pending. W15-B/WEB remains gated; W15-C through E are not selected.

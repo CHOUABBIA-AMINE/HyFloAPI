@@ -88,7 +88,15 @@ public final class FacilityManagementRequests {
     public record FacilityParent(
             @JsonProperty(required = true) @JsonDeserialize(using = DecimalText.class) String parentFacilityId,
             @JsonProperty(required = true) @NotBlank @JsonDeserialize(using = DecimalText.class) String expectedVersion,
-            @JsonProperty(required = true) @NotBlank @Size(max = 255) String reason) {}
+            @JsonProperty(required = true) @NotBlank @Size(max = 255) String reason,
+            // Null preserves the existing parent editor contract. Zero asserts no current parent.
+            @io.swagger.v3.oas.annotations.media.Schema(description = "Expected current parent ID; 0 means no parent. Required by Composition clients; omitted for legacy parent editing.")
+            @Pattern(regexp = "0|[1-9][0-9]{0,18}")
+            @JsonDeserialize(using = DecimalText.class) String expectedCurrentParentId) {
+        public FacilityParent(String parentFacilityId, String expectedVersion, String reason) {
+            this(parentFacilityId, expectedVersion, reason, null);
+        }
+    }
 
     public record FacilityLifecycle(
             @JsonProperty(required = true) LocalDate decommissioningDate,

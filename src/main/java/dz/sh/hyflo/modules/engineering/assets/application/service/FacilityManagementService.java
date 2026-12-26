@@ -196,6 +196,16 @@ public class FacilityManagementService {
     }
 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    public Page<Summary> children(Scope scope, long id, long after, int limit, Locale locale) {
+        read(scope, id);
+        var admitted = owners(scope);
+        if (facilities.existsByParentFacilityIdAndOwnerOrganizationUnitIdNotIn(id, admitted)) throw denied();
+        if (after < 0 || limit < 1 || limit > 100) throw new IllegalArgumentException("Invalid facility page selector");
+        return page(facilities.managementChildrenPage(id, admitted, after, PageRequest.of(0, limit + 1)),
+                Facility::getId, row -> summary(row, locale), limit);
+    }
+
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public Page<ProductLink> products(Scope scope, long id, long after, Locale locale) {
         read(scope, id);
         return page(productLinks.findByFacilityIdAndIdGreaterThanOrderById(id, after, WINDOW), FacilityProduct::getId, link -> {
@@ -341,10 +351,22 @@ public class FacilityManagementService {
     }
 
     public Result parent(Scope scope, long id, Revision revision, Long parentId) {
+        return parent(scope, id, revision, parentId, null);
+    }
+
+    public Result parent(Scope scope, long id, Revision revision, Long parentId,
+            Long expectedCurrentParentId) {
         var row = begin(scope, id, revision);
-        var before = snapshot(row);
-        var container = parent(scope, parentId, id, !Objects.equals(parentId(row), parentId));
+        Long currentParentId = parentId(row);
+        // Authorize and lock the recorded ancestry, including on unlink.
+        parent(scope, currentParentId, id, false);
+        var container = parent(scope, parentId, id, !Objects.equals(currentParentId, parentId));
         access.write(scope.user(), scope.company());
+        if (expectedCurrentParentId != null
+                && expectedCurrentParentId.longValue() != (currentParentId == null ? 0L : currentParentId)) {
+            throw conflict();
+        }
+        var before = snapshot(row);
         row.changeParent(container);
         return finish(scope, row, "facility.parent", revision.reason(), before);
     }
