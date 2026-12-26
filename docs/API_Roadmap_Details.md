@@ -4493,3 +4493,34 @@ Acceptance: exact child identity/version and pagination; deny entire page when a
 Evidence: eleven candidate files prepared individually; cross-file review and packaging pending. No compilation, test execution, new commit or new CI claimed. Controller-direct integration tests with mocked admission are not live HTTP/security-filter proof. Runtime OpenAPI, HTTP authorization, concurrency/rollback and database acceptance remain pending. Legacy optional selector is a compatibility decision, not a guarantee of explicit intent for legacy callers.
 
 Commit: `feat(assets): expose subordinate facility composition`. Owner publication and exact-SHA CI pending. W15-B/WEB remains gated; W15-C through E are not selected.
+
+
+### W15-C/API — Owner-approved authorization and frozen implementation envelope — 2026-12-26
+
+Status: IN PROGRESS (scope registration only). API baseline `9e2a2e4bd326723c2eb92d355a86d74d0b916de3`, Build #442 success (51916061608); WEB baseline `5f868800f8794eafa64f4147e1e94cd4fd5b982c`, Build #416 success (51922685189). Owner explicitly approved `equipment.installation.manage`.
+
+Commit: `feat(assets): expose facility equipment composition`.
+
+Reuse EquipmentInstallation; no new table, entity, dependency or TopologyX integration. New GET `/v1/facilities/{facilityId}/equipment` with companyId, explicit asOfDate, afterId and limit (1–100); return active-at-date direct installations with exact installation/equipment IDs, equipment version, code, name, localized type and installation/commissioning/removal dates. Require facility.read and equipment.read independently before disclosure; validate current company/owner admission and deny unauthorized resource access. Preserve existing operational projection semantics. Existing installation create/commission/remove use independently granted equipment.installation.manage, not equipment.manage; creation/profile retain equipment.manage. Preserve existing Facility and Equipment scope checks, exclusive LOCAL provider lock, transaction rechecks, audit actor, version and overlap guarantees. Manifest v24, 78 capabilities; new permission initially unassigned, no automatic grants or appointment expansion. Explicit installation and removal dates; no implicit transfer or automatic installation on Equipment creation.
+
+Exact implementation allowlist (all updates; no new files):
+
+- `src/main/java/dz/sh/hyflo/modules/engineering/assets/infrastructure/persistence/repository/EquipmentInstallationRepository.java`
+- `src/main/java/dz/sh/hyflo/modules/engineering/assets/application/service/FacilityManagementService.java`
+- `src/main/java/dz/sh/hyflo/modules/engineering/assets/api/response/FacilityManagementResponses.java`
+- `src/main/java/dz/sh/hyflo/modules/engineering/assets/api/mapper/FacilityManagementMapper.java`
+- `src/main/java/dz/sh/hyflo/modules/engineering/assets/api/controller/FacilityManagementController.java`
+- `src/main/java/dz/sh/hyflo/modules/engineering/assets/application/service/EquipmentManagementService.java`
+- `src/main/java/dz/sh/hyflo/modules/foundation/identity/application/service/EquipmentManagementAuthorizationService.java`
+- `src/main/java/dz/sh/hyflo/modules/foundation/identity/application/service/UserAdministrationService.java`
+- `src/main/java/dz/sh/hyflo/modules/foundation/identity/application/service/CapabilityManifest.java`
+- `src/main/java/dz/sh/hyflo/platform/security/IdentitySecurityConfiguration.java`
+- `src/test/java/dz/sh/hyflo/FacilityCompositionIT.java`
+- `src/test/java/dz/sh/hyflo/IdentityAuthorizationIT.java`
+- `src/test/java/dz/sh/hyflo/IdentityBootstrapIT.java`
+- `src/test/java/dz/sh/hyflo/HyFloApiIT.java`
+- `docs/MODULES.md`
+- `docs/API_Roadmap_Details.md`
+- `docs/ROADMAP.md`
+
+Extend existing test methods in existing shards; no new test inventory entries or workflow changes. Verify independent permission matrix (including install-only denial of creation, create-only denial of installation, commission and remove), revocation, foreign scope, dated pagination, exact readback, stale versions, overlap, historical preservation, audit and rollback. Preserve prior tests and operational read-only access. Existing WEB installation callers and fixtures require explicit permission adaptation in W15-C/WEB; no WEB changes in this API envelope. No runtime evidence claimed. Local archive inspected; full allowlist blob reconciliation and parent/tree verification remain required before implementation.

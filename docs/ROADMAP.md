@@ -7037,3 +7037,8 @@ W15 remains IN PROGRESS. Source baselines: API `8fad9de47918b79cda006abd89d17a2a
 No package may add a dependency on the retiring TopologyX models, endpoints, repositories or graph projections. Use Assets-owned records and contracts. Existing TopologyX removal is out of scope. Preserve the accepted Pipeline Systems association, the independent permissions, and current W16/W17 sequencing.
 
 The repository details specify candidate file scopes, commands and acceptance. Candidate routes, schema, file scopes and permissions are finalized and frozen at selection after refreshing main and CI. Run applicable exact-SHA hosted CI with synthetic inputs, then obtain the relevant owner acceptance before advancing. WEB live CI must use the accepted API SHA that actually supplies the required contract. This append selects no application implementation.
+
+
+### W15-C/API — Selected scope registration — 2026-12-26
+
+Owner approved independent `equipment.installation.manage`; W15-C/API IN PROGRESS. See [exact implementation envelope](API_Roadmap_Details.md). API #442 and WEB #416 passed. Scope registration only; implementation and acceptance pending. W15-C/WEB gated.
