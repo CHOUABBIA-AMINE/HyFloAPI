@@ -205,6 +205,8 @@ public class FacilityPhysicalConfigurationService {
         admit(s); actor = access.write(s.user(), s.company()); if (!day.equals(today())) throw conflict();
         audit.management("facility.configuration.replace", "Facility", facilityId, s.company(), actor.id(), actor.name(), r.getChangeReason(), UUID.randomUUID().toString(), List.of(Change.value("revisionNumber", previous, r.getRevisionNumber()), Change.value("revisionId", null, r.getId())));
         persistence.flush();
+        // Return database-authoritative revision provenance (including stored timestamp precision).
+        persistence.refresh(r);
         return snapshot(c, r, graph(r.getId()));
     }
 }
