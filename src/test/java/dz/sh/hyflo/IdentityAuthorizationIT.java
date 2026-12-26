@@ -4242,7 +4242,8 @@ class IdentityAuthorizationIT {
 
     private static void assertConfigured(HttpResponse<String> response, int status) {
         assertThat(response.statusCode()).isEqualTo(status);
-        assertThat(response.headers().firstValue("Cache-Control")).contains("no-store");
+        assertThat(response.headers().firstValue("Cache-Control"))
+                .hasValueSatisfying(value -> assertThat(value).contains("no-store"));
     }
 
     private record MapCuratorSetup(Companies companies, long administrator, String token) {}

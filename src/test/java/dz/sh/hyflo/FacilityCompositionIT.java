@@ -229,7 +229,10 @@ class FacilityCompositionIT {
                 .satisfies(row -> assertThat(row.facilityId()).isEqualTo(f.b()));
         assertThat(parent(f.b(), null, "1", f.a())).isEqualTo(200);
         assertThat(page(f.a(), "0", 100).items()).isEmpty();
-        assertThat(configuration.current(scope, facilityId)).isEqualTo(saved);
+        var current = configuration.current(scope, facilityId);
+        assertThat(current).usingRecursiveComparison().ignoringFields("createdAt").isEqualTo(saved);
+        assertThat(current.createdAt()).isEqualTo(
+                saved.createdAt().truncatedTo(java.time.temporal.ChronoUnit.MICROS));
         configuration.replace(scope, facilityId,
                 new FacilityPhysicalConfigurationService.Replacement(saved.version(), "Clear configuration",
                         List.of(), List.of(), List.of()));

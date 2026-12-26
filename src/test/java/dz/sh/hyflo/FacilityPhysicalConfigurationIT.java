@@ -5,6 +5,7 @@ import dz.sh.hyflo.modules.engineering.assets.application.service.FacilityPhysic
 import dz.sh.hyflo.modules.engineering.assets.application.service.EquipmentManagementService;
 import dz.sh.hyflo.modules.coordination.audit.application.service.FacilityManagementAuditService;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
+import org.springframework.test.util.AopTestUtils;
 
 
 import dz.sh.hyflo.modules.engineering.assets.domain.model.*;
@@ -172,7 +173,12 @@ class FacilityPhysicalConfigurationIT {
     @Test
     void auditFailureRollsBackConfiguration() {
         var f = fixture();
-        doThrow(new IllegalStateException("Synthetic audit failure")).when(audit).management(eq("facility.configuration.replace"), anyString(), anyLong(), anyLong(), anyLong(), anyString(), anyString(), anyString(), anyList());
+        // Stub the spy target directly: the transactional proxy requires an active
+        // transaction even while Mockito is registering an invocation.
+        FacilityManagementAuditService target = AopTestUtils.getUltimateTargetObject(audit);
+        doThrow(new IllegalStateException("Synthetic audit failure")).when(target).management(
+                eq("facility.configuration.replace"), anyString(), anyLong(), anyLong(), anyLong(),
+                anyString(), anyString(), anyString(), anyList());
         assertThatThrownBy(() -> save(f, 0, ids(f.a()), List.of(), List.of())).isInstanceOf(IllegalStateException.class);
         assertThat(service.current(scope, f.facility()).revisionId()).isNull();
         assertThat(service.history(scope, f.facility(), 0, 100).items()).isEmpty();

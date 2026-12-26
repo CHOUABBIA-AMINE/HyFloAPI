@@ -169,13 +169,13 @@ public class FacilityPhysicalConfigurationService {
             var catalog = ports.findByEquipmentIdOrderById(row.getEquipment().getId()); catalogs.put(row.getId(), catalog);
             for (var p : catalog) endpointPorts.put(new Endpoint(row.getId(), p.getId()), p);
         }
+        // Compute the canonical proposal before validating changed edges. An identical
+        // previously admitted graph must be rejected as a no-op regardless of input order.
+        // New/changed graphs still undergo the complete direction/key/membership checks.
         var connected = new HashSet<Endpoint>();
         for (var h : hydraulic) {
-            var a = endpointPorts.get(h.source()); var b = endpointPorts.get(h.target());
-            if (a == null || b == null || h.source().installationId() == h.target().installationId() || !a.canConnectTo(b) || Objects.equals(a.getId(), b.getId())) throw new IllegalArgumentException("Invalid hydraulic connection");
             connected.add(h.source()); connected.add(h.target());
         }
-        for (var m : mechanical) if (m.driverInstallationId() == m.drivenInstallationId() || !ids.contains(m.driverInstallationId()) || !ids.contains(m.drivenInstallationId())) throw new IllegalArgumentException("Invalid mechanical coupling");
         String completeness = ids.isEmpty() ? FacilityPhysicalConfigurationRevision.EMPTY : endpointPorts.entrySet().stream().anyMatch(e -> e.getValue().isRequired() && !connected.contains(e.getKey())) ? FacilityPhysicalConfigurationRevision.INCOMPLETE : FacilityPhysicalConfigurationRevision.COMPLETE;
         long previous = c == null ? 0 : c.getCurrentRevisionNumber();
         if (c == null) c = new FacilityPhysicalConfiguration(f); else c.advanceRevision();
@@ -185,6 +185,17 @@ public class FacilityPhysicalConfigurationService {
         for (var row : byId.values()) members.put(row.getId(), new FacilityConfigurationMember(r, row, catalogs.get(row.getId())));
         var proposed = new Graph(members.values().stream().map(m -> new Member(m.getEquipmentInstallation().getId(), m.getEquipmentInstallation().getEquipment().getId(), m.getPortSnapshot())).toList(), List.copyOf(input.hydraulic()), List.copyOf(input.mechanical()));
         if (same(before, proposed)) throw conflict();
+        for (var h : hydraulic) {
+            var a = endpointPorts.get(h.source()); var b = endpointPorts.get(h.target());
+            if (a == null || b == null || h.source().installationId() == h.target().installationId()
+                    || !a.canConnectTo(b) || Objects.equals(a.getId(), b.getId())) {
+                throw new IllegalArgumentException("Invalid hydraulic connection");
+            }
+        }
+        for (var m : mechanical) if (m.driverInstallationId() == m.drivenInstallationId()
+                || !ids.contains(m.driverInstallationId()) || !ids.contains(m.drivenInstallationId())) {
+            throw new IllegalArgumentException("Invalid mechanical coupling");
+        }
         if (c.getId() == null) persistence.persist(c);
         persistence.persist(r);
         members.values().forEach(persistence::persist);
