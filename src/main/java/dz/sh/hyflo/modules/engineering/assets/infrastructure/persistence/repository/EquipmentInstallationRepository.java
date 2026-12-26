@@ -41,6 +41,27 @@ public interface EquipmentInstallationRepository extends Repository<EquipmentIns
     List<EquipmentInstallation> findCurrentFacilityInstallations(long id, Set<Long> owners, LocalDate date,
             long afterId, Pageable page);
 
+    // Management composition: do not filter by owner here. The application must
+    // authorize every returned installation before disclosing the page or cursor.
+    @Query("""
+            select i from EquipmentInstallation i join fetch i.equipment e
+            join fetch e.equipmentModel m join fetch m.equipmentType join fetch e.assetStatus
+            where i.facility.id = :id and i.id > :afterId
+              and i.installationDate <= :date and (i.removalDate is null or i.removalDate > :date)
+            order by i.id
+            """)
+    List<EquipmentInstallation> findFacilityCompositionInstallations(long id, LocalDate date,
+            long afterId, Pageable page);
+
+    @Query("""
+            select case when count(i) > 0 then true else false end
+            from EquipmentInstallation i join i.equipment e
+            where i.facility.id = :id and i.installationDate <= :date
+              and (i.removalDate is null or i.removalDate > :date)
+              and (e.ownerOrganizationUnitId is null or e.ownerOrganizationUnitId not in :owners)
+            """)
+    boolean existsFacilityCompositionOutsideOwnerScope(long id, LocalDate date, java.util.Collection<Long> owners);
+
     EquipmentInstallation save(EquipmentInstallation row);
     java.util.Optional<EquipmentInstallation> findByIdAndEquipmentId(long id, long equipment);
     java.util.List<EquipmentInstallation> findByEquipmentIdAndIdGreaterThanOrderById(long equipment, long after, org.springframework.data.domain.Pageable page);

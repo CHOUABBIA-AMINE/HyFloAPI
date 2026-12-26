@@ -122,6 +122,13 @@ public final class FacilityManagementMapper {
         return new LookupPage(page.items().stream().map(FacilityManagementMapper::lookup).toList(), text(page.nextAfterId()));
     }
 
+    public static EquipmentPage equipment(Page<EquipmentLink> page) {
+        return new EquipmentPage(page.items().stream().map(r -> new EquipmentEntry(
+                text(r.installationId()), text(r.equipmentId()), text(r.equipmentVersion()),
+                r.code(), r.name(), lookup(r.equipmentType()), r.installationDate(),
+                r.commissioningDate(), r.removalDate())).toList(), text(page.nextAfterId()));
+    }
+
     public static ProductPage products(Page<ProductLink> page) {
         return new ProductPage(page.items().stream().map(r -> new ProductEntry(text(r.associationId()), text(r.facilityId()),
                 lookup(r.product()))).toList(), text(page.nextAfterId()));

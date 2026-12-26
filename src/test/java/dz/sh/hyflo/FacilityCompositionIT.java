@@ -9,7 +9,9 @@ import dz.sh.hyflo.modules.foundation.identity.application.service.SessionAuthen
 import dz.sh.hyflo.modules.foundation.organization.application.service.OrganizationUnitScopeService;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
+import java.time.LocalDate;
 import java.util.*;
+import dz.sh.hyflo.modules.foundation.identity.application.service.EquipmentManagementAuthorizationService;
 import java.util.concurrent.*;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -48,6 +50,7 @@ class FacilityCompositionIT {
     @Autowired JdbcTemplate jdbc;
     @PersistenceContext EntityManager em;
     @MockitoBean FacilityManagementAuthorizationService access;
+    @MockitoBean EquipmentManagementAuthorizationService equipmentAccess;
     @MockitoBean OrganizationUnitScopeService organization;
     private final CurrentIdentity actor = new CurrentIdentity(9L, "synthetic", 11L);
     private static final String COMPANY = "7";
@@ -81,6 +84,29 @@ class FacilityCompositionIT {
         assertThat(response.getStatusCode().value()).isEqualTo(200);
         return (ChildPage) response.getBody();
     }
+    private String installation(String facilityId, long owner, LocalDate start, LocalDate end) {
+        return new TransactionTemplate(transactions).execute(tx -> {
+            var facility = em.find(Facility.class, Long.valueOf(facilityId));
+            String code = "EC_" + UUID.randomUUID().toString().substring(0, 8);
+            var type = new EquipmentType(code, null, null, "Synthetic pump", true);
+            em.persist(type);
+            var model = new EquipmentModel(code, "Synthetic model", code, null, 1L, type);
+            em.persist(model);
+            var equipment = new Equipment(code, "Synthetic equipment", null, null,
+                    start.minusDays(1), null, null, owner, model, facility.getAssetStatus());
+            em.persist(equipment);
+            var installation = new EquipmentInstallation(start, null, end, null, null, null, equipment, facility);
+            em.persist(installation);
+            em.flush();
+            return installation.getId().toString();
+        });
+    }
+    private EquipmentPage equipmentPage(String facility, LocalDate date, String after, int limit) {
+        var response = controller.equipmentFacility(actor, COMPANY, facility, date, after, limit, Locale.ENGLISH);
+        assertThat(response.getStatusCode().value()).isEqualTo(200);
+        return (EquipmentPage) response.getBody();
+    }
+
     @Test
     void paginatedCompositionAndExplicitTransitions() {
         var f = fixture();
@@ -103,6 +129,31 @@ class FacilityCompositionIT {
         assertThat(page(f.c(), "0", 100).items()).isEmpty();
         assertThat(controller.detailFacility(actor, COMPANY, f.b(), Locale.ENGLISH).getStatusCode().value()).isEqualTo(200);
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM T_20_02_01 WHERE F_02='facility.parent'", Long.class)).isPositive();
+        var date = LocalDate.of(2026, 1, 10);
+        var firstInstallation = installation(f.a(), 12L, date.minusDays(2), null);
+        var secondInstallation = installation(f.a(), 12L, date, null);
+        var ended = installation(f.a(), 12L, date.minusDays(3), date);
+        installation(f.a(), 12L, date.plusDays(1), null);
+        installation(f.b(), 12L, date.minusDays(1), null);
+        var equipmentFirst = equipmentPage(f.a(), date, "0", 1);
+        assertThat(equipmentFirst.items()).singleElement().satisfies(row -> {
+            assertThat(row.installationId()).isEqualTo(firstInstallation);
+            assertThat(row.equipmentId()).matches("[1-9][0-9]*");
+            assertThat(row.equipmentVersion()).isEqualTo("0");
+            assertThat(row.installationDate()).isEqualTo(date.minusDays(2));
+            assertThat(row.equipmentType()).isNotNull();
+        });
+        assertThat(equipmentFirst.nextAfterId()).isEqualTo(firstInstallation);
+        var equipmentSecond = equipmentPage(f.a(), date, equipmentFirst.nextAfterId(), 1);
+        assertThat(equipmentSecond.items()).singleElement().satisfies(row ->
+                assertThat(row.installationId()).isEqualTo(secondInstallation));
+        assertThat(equipmentSecond.nextAfterId()).isNull();
+        assertThat(equipmentPage(f.a(), date.minusDays(1), "0", 100).items())
+                .extracting(EquipmentEntry::installationId).containsExactly(firstInstallation, ended);
+        assertThat(controller.equipmentFacility(actor, COMPANY, f.a(), date, "0", 101, Locale.ENGLISH)
+                .getStatusCode().value()).isEqualTo(400);
+        verify(equipmentAccess, atLeastOnce()).read(actor, 7L);
+
     }
     @Test
     void deniesUnauthorizedCompositionAndCycles() {
@@ -122,7 +173,19 @@ class FacilityCompositionIT {
             em.find(Facility.class, Long.valueOf(f.c())).changeParent(em.find(Facility.class, Long.valueOf(f.foreign())));
         });
         assertThat(parent(f.c(), null, "1", f.foreign())).isEqualTo(403);
+        var date = LocalDate.of(2026, 1, 10);
+        installation(f.b(), 12L, date.minusDays(1), null);
+        installation(f.b(), 99L, date.minusDays(1), null);
+        var deniedEquipment = controller.equipmentFacility(actor, COMPANY, f.b(), date, "0", 1, Locale.ENGLISH);
+        assertThat(deniedEquipment.getStatusCode().value()).isEqualTo(403);
+        assertThat(deniedEquipment.getBody()).isNotInstanceOf(EquipmentPage.class);
+        doThrow(new AccessDeniedException("Access denied")).when(equipmentAccess).read(actor, 7L);
+        assertThat(controller.equipmentFacility(actor, COMPANY, f.c(), date, "0", 1, Locale.ENGLISH)
+                .getStatusCode().value()).isEqualTo(403);
+        doNothing().when(equipmentAccess).read(actor, 7L);
         doThrow(new AccessDeniedException("Access denied")).when(access).read(actor, 7L);
+        assertThat(controller.equipmentFacility(actor, COMPANY, f.c(), date, "0", 1, Locale.ENGLISH)
+                .getStatusCode().value()).isEqualTo(403);
         assertThat(controller.childrenFacility(actor, COMPANY, f.b(), "0", 1, Locale.ENGLISH).getStatusCode().value()).isEqualTo(403);
     }
     @Test

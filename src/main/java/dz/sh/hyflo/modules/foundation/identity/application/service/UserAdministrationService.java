@@ -899,6 +899,7 @@ public class UserAdministrationService {
         IdentityProvider provider = (CapabilityManifest.FACILITY_MANAGE.equals(requiredPermission)
                 || CapabilityManifest.TOPOLOGY_MANAGE.equals(requiredPermission)
                 || CapabilityManifest.EQUIPMENT_MANAGE.equals(requiredPermission)
+                || CapabilityManifest.EQUIPMENT_INSTALLATION_MANAGE.equals(requiredPermission)
                 || TelemetryAuthorizationService.writePermission(requiredPermission)
                 || MonitoringAuthorizationService.writePermission(requiredPermission)
                 || CapabilityManifest.ALARM_ACKNOWLEDGE.equals(requiredPermission)
@@ -982,6 +983,14 @@ public class UserAdministrationService {
     @Transactional(propagation = org.springframework.transaction.annotation.Propagation.MANDATORY)
     EquipmentManagementAuthorizationService.Actor requireEquipmentManager(CurrentIdentity principal, long companyId) {
         var actor = lockAuthority(principal, companyId, CapabilityManifest.EQUIPMENT_MANAGE);
+        if (!actor.getUserType().hasCode(UserType.HUMAN_CODE) || actor.getOwningOrganizationUnitId() != companyId)
+            throw denied();
+        return new EquipmentManagementAuthorizationService.Actor(actor.getId(), actor.getUsername());
+    }
+
+    @Transactional(propagation = org.springframework.transaction.annotation.Propagation.MANDATORY)
+    EquipmentManagementAuthorizationService.Actor requireEquipmentInstallationManager(CurrentIdentity principal, long companyId) {
+        var actor = lockAuthority(principal, companyId, CapabilityManifest.EQUIPMENT_INSTALLATION_MANAGE);
         if (!actor.getUserType().hasCode(UserType.HUMAN_CODE) || actor.getOwningOrganizationUnitId() != companyId)
             throw denied();
         return new EquipmentManagementAuthorizationService.Actor(actor.getId(), actor.getUsername());

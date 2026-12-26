@@ -71,7 +71,7 @@ public class EquipmentManagementService implements AssetDependencies {
     public record Scope(CurrentIdentity user, long company) {}
     public record Revision(long expected, String reason, String correlation) {}
     public record Page<T>(Long root, Long version, List<T> items, Long next) {}
-    private record Context(Scope scope, Set<Long> owners, LocalDate day, Locale locale) {}
+    private record Context(Scope scope, Set<Long> owners, LocalDate day, Locale locale, boolean installationWrite) {}
     public record EquipmentCreate(
             String code,
             String name,
@@ -253,7 +253,7 @@ public class EquipmentManagementService implements AssetDependencies {
         LocalDate day = today();
         var owners = organization.eligibleOperatingOwnerIds(scope.company(), day);
         if (owners.isEmpty()) throw denied();
-        return new Context(scope, owners, day, locale);
+        return new Context(scope, owners, day, locale, false);
     }
 
     private Context reader(Scope scope, Locale locale) {
@@ -266,6 +266,18 @@ public class EquipmentManagementService implements AssetDependencies {
         return context(scope, Locale.ROOT);
     }
 
+    private Context installationWriter(Scope scope) {
+        access.writeInstallation(scope.user(), scope.company());
+        var ctx = context(scope, Locale.ROOT);
+        return new Context(scope, ctx.owners(), ctx.day(), ctx.locale(), true);
+    }
+
+    private EquipmentManagementAuthorizationService.Actor authorizeWrite(Context ctx) {
+        return ctx.installationWrite()
+                ? access.writeInstallation(ctx.scope().user(), ctx.scope().company())
+                : access.write(ctx.scope().user(), ctx.scope().company());
+    }
+
     private void requireUnit(Context ctx, Long unit) {
         if (unit != null && (!ctx.owners().contains(unit)
                 || !organization.lockFacilityUnit(ctx.scope().company(), unit, ctx.day()))) throw denied();
@@ -273,7 +285,7 @@ public class EquipmentManagementService implements AssetDependencies {
 
     private void recheck(Context ctx) {
         if (!ctx.day().equals(today())) throw conflict();
-        access.write(ctx.scope().user(), ctx.scope().company());
+        authorizeWrite(ctx);
     }
 
     private Equipment selected(Context ctx, long id, boolean lock) {
@@ -470,7 +482,7 @@ public class EquipmentManagementService implements AssetDependencies {
         fields.add(Change.value("equipmentId", null, root.getId()));
         fields.add(Change.value("resourceId", null, resource));
         fields.add(Change.value("version", revision.expected() < 0 ? null : revision.expected(), root.getVersion()));
-        var actor = access.write(ctx.scope().user(), ctx.scope().company());
+        var actor = authorizeWrite(ctx);
         audit.management(action, target, resource, ctx.scope().company(), actor.id(), actor.name(),
                 revision.reason(), revision.correlation(), fields);
         return new EquipmentCommandResult(root.getId(), root.getVersion(), resource);
@@ -655,7 +667,7 @@ public class EquipmentManagementService implements AssetDependencies {
     }
 
     public EquipmentCommandResult installationCreate(Scope scope, long id, InstallationCreate data, Revision rev) {
-        var ctx = writer(scope);
+        var ctx = installationWriter(scope);
         var root = begin(ctx, id, rev);
         boolean segment = data.pipelineSegmentId() != null;
         if (segment != (data.systemId() != null) || segment != (data.pipelineId() != null)
@@ -680,7 +692,7 @@ public class EquipmentManagementService implements AssetDependencies {
     }
 
     public EquipmentCommandResult installationCommission(Scope scope, long id, long child, InstallationCommission data, Revision rev) {
-        var ctx = writer(scope);
+        var ctx = installationWriter(scope);
         var root = begin(ctx, id, rev);
         var row = installations.findByIdAndEquipmentId(child, id).orElseThrow(EquipmentManagementService::denied);
         hosts(ctx, root, row, null, null, false);
@@ -691,7 +703,7 @@ public class EquipmentManagementService implements AssetDependencies {
     }
 
     public EquipmentCommandResult installationRemove(Scope scope, long id, long child, InstallationRemove data, Revision rev) {
-        var ctx = writer(scope);
+        var ctx = installationWriter(scope);
         var root = begin(ctx, id, rev);
         var row = installations.findByIdAndEquipmentId(child, id).orElseThrow(EquipmentManagementService::denied);
         placement(ctx, root, row);

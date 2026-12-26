@@ -47,4 +47,8 @@ public class EquipmentManagementAuthorizationService {
     public Actor write(CurrentIdentity principal, long companyId) {
         return users.requireEquipmentManager(principal, companyId);
     }
+
+    public Actor writeInstallation(CurrentIdentity principal, long companyId) {
+        return users.requireEquipmentInstallationManager(principal, companyId);
+    }
 }

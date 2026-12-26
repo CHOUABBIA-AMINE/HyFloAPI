@@ -7042,3 +7042,8 @@ The repository details specify candidate file scopes, commands and acceptance. C
 ### W15-C/API — Selected scope registration — 2026-12-26
 
 Owner approved independent `equipment.installation.manage`; W15-C/API IN PROGRESS. See [exact implementation envelope](API_Roadmap_Details.md). API #442 and WEB #416 passed. Scope registration only; implementation and acceptance pending. W15-C/WEB gated.
+
+
+### W15-C/API — Candidate implementation status — 2026-12-26
+
+W15-C/API remains IN PROGRESS. Owner approved the corrected permission spelling `equipment-installation.manage`; the prior spelling is superseded. See [implementation and acceptance register](API_Roadmap_Details.md). Baseline API `ad2dd8f537bb63f5b5b0f3aedd965feb00143d63` [CI](https://github.com/CHOUABBIA-AMINE/HyFloAPI/actions/runs/51928077352) passed; candidate compilation, integration acceptance, publication and exact-SHA CI remain pending. W15-C/WEB remains gated; W15-D/E and other deferred stages are unchanged.

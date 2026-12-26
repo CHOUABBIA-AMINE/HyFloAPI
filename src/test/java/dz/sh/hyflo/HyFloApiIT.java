@@ -155,7 +155,7 @@ class HyFloApiIT {
         assertThat(applicationContext.getBeansOfType(equipmentAccess)).hasSize(1);
         assertThat(java.util.Arrays.stream(equipmentAccess.getDeclaredMethods())
                 .filter(method -> java.lang.reflect.Modifier.isPublic(method.getModifiers()))
-                .map(java.lang.reflect.Method::getName)).containsExactlyInAnyOrder("read", "write");
+                .map(java.lang.reflect.Method::getName)).containsExactlyInAnyOrder("read", "write", "writeInstallation");
         var dependency = dz.sh.hyflo.modules.engineering.assets.application.service.EquipmentPlacementDependencyService.class;
         var reference = dz.sh.hyflo.modules.engineering.topology.application.service.EquipmentPlacementReferenceService.class;
         for (var service : java.util.List.of(dependency, reference)) {

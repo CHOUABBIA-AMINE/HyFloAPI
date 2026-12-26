@@ -4524,3 +4524,21 @@ Exact implementation allowlist (all updates; no new files):
 - `docs/ROADMAP.md`
 
 Extend existing test methods in existing shards; no new test inventory entries or workflow changes. Verify independent permission matrix (including install-only denial of creation, create-only denial of installation, commission and remove), revocation, foreign scope, dated pagination, exact readback, stale versions, overlap, historical preservation, audit and rollback. Preserve prior tests and operational read-only access. Existing WEB installation callers and fixtures require explicit permission adaptation in W15-C/WEB; no WEB changes in this API envelope. No runtime evidence claimed. Local archive inspected; full allowlist blob reconciliation and parent/tree verification remain required before implementation.
+
+
+### W15-C/API — Approved permission naming amendment and candidate implementation record — 2026-12-26
+
+Status: IN PROGRESS; candidate preparation, not acceptance. Current main `ad2dd8f537bb63f5b5b0f3aedd965feb00143d63`, [baseline CI](https://github.com/CHOUABBIA-AMINE/HyFloAPI/actions/runs/51928077352) SUCCESS. This baseline CI does not cover the candidate implementation.
+
+Owner explicitly approved `equipment-installation.manage` in place of `equipment.installation.manage` to preserve the existing resource.action naming convention. This amendment supersedes the earlier permission spelling only. Java constant `EQUIPMENT_INSTALLATION_MANAGE`, manifest v24 and 78 capabilities remain unchanged as targets. No automatic grant, appointment expansion, permission parser or SecurityHistoryService change is authorized. The existing 17-path update-only allowlist and commit `feat(assets): expose facility equipment composition` remain unchanged.
+
+Candidate contract: GET `/v1/facilities/{facilityId}/equipment` with companyId, explicit asOfDate, afterId and limit 1–100; installation ID cursor, installationDate inclusive and removalDate exclusive. Independent facility.read and equipment.read, company and owner admission before disclosure; deny the entire effective-date composition if any member is outside authorized owner scope, including beyond the requested page. Return exact string identifiers, versions and cursor. Preserve operational projection and installation history. Existing installation create/commission/remove require the independently granted equipment-installation.manage permission; Equipment creation/profile retain equipment.manage. Preserve transaction locking, authorization rechecks, audit, overlap and optimistic version guarantees. No new entity, schema, dependency or TopologyX integration.
+
+Candidate preparation: fourteen Java files and MODULES.md prepared in preceding steps; this register amendment is file 16. ROADMAP.md update and final cross-file/allowlist reconciliation remain pending. Existing test methods/shards are retained by design; verify inventory and all affected callers before packaging. Controller-direct tests with mocked admission do not establish live HTTP authorization. Require independent permission matrix, grant/revocation, no automatic grants, scope denial, dated pagination, stale version, overlap, audit, rollback and historical preservation; verify runtime manifest, JSON/OpenAPI and existing architecture tests. Existing WEB callers and fixtures require adaptation in W15-C/WEB after API acceptance.
+
+No local compilation, tests, publication or candidate CI claimed. Parent/tree verification, full candidate consistency review and exact-SHA acceptance remain outstanding. W15-C/WEB and W15-D/E are not selected by this amendment.
+
+
+### W15-C/API - Candidate packaging reconciliation - 2026-12-26
+
+All 17 registered paths reconciled against the current main blob inventory using the local archive and published governance envelope (CRLF normalized for Git comparison). Candidate source diffs reviewed; no compilation or test execution performed. Parent/tree metadata unavailable from the connector. Packaging is not acceptance; complete runtime authorization, persistence, concurrency, OpenAPI and CI gates remain pending. Owner publication only; no new commit or CI claimed.

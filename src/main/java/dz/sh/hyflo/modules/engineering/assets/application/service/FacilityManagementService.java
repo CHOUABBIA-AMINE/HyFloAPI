@@ -25,6 +25,7 @@ import dz.sh.hyflo.modules.engineering.assets.domain.model.*;
 import dz.sh.hyflo.modules.engineering.assets.infrastructure.persistence.repository.*;
 import dz.sh.hyflo.modules.engineering.party.application.service.PartyFacilityReferenceService;
 import dz.sh.hyflo.modules.foundation.identity.application.service.FacilityManagementAuthorizationService;
+import dz.sh.hyflo.modules.foundation.identity.application.service.EquipmentManagementAuthorizationService;
 import dz.sh.hyflo.modules.foundation.identity.application.service.SessionAuthenticationService.CurrentIdentity;
 import dz.sh.hyflo.modules.foundation.organization.application.service.OrganizationUnitScopeService;
 import dz.sh.hyflo.modules.foundation.reference.application.service.LocationService;
@@ -54,6 +55,8 @@ import org.springframework.transaction.annotation.Transactional;
 public class FacilityManagementService {
     private static final PageRequest WINDOW = PageRequest.of(0, 101);
     private final FacilityManagementAuthorizationService access;
+    private final EquipmentManagementAuthorizationService equipmentAccess;
+    private final EquipmentInstallationRepository installations;
     private final FacilityManagementAuditService audit;
     private final OrganizationUnitScopeService organization;
     private final PartyFacilityReferenceService counterparties;
@@ -86,6 +89,8 @@ public class FacilityManagementService {
     public record Detail(Summary summary, BigDecimal nominalCapacity, LocalDate installationDate, LocalDate commissioningDate,
             Ref owner, Ref manager, Ref supplier, Ref parent, FacilityPoint location,
             String localityLabel, String capacityUnitCode, String capacityUnitLabel) {}
+    public record EquipmentLink(long installationId, long equipmentId, long equipmentVersion, String code, String name,
+            Ref equipmentType, LocalDate installationDate, LocalDate commissioningDate, LocalDate removalDate) {}
     public record ProductLink(long associationId, long facilityId, Ref product) {}
     public record PartyLink(long associationId, long facilityId, Ref party, Ref role) {}
 
@@ -203,6 +208,25 @@ public class FacilityManagementService {
         if (after < 0 || limit < 1 || limit > 100) throw new IllegalArgumentException("Invalid facility page selector");
         return page(facilities.managementChildrenPage(id, admitted, after, PageRequest.of(0, limit + 1)),
                 Facility::getId, row -> summary(row, locale), limit);
+    }
+
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    public Page<EquipmentLink> equipment(Scope scope, long id, LocalDate asOfDate, long after, int limit, Locale locale) {
+        read(scope, id);
+        equipmentAccess.read(scope.user(), scope.company());
+        var admitted = owners(scope);
+        if (asOfDate == null || after < 0 || limit < 1 || limit > 100)
+            throw new IllegalArgumentException("Invalid equipment page selector");
+        if (installations.existsFacilityCompositionOutsideOwnerScope(id, asOfDate, admitted)) throw denied();
+        var rows = installations.findFacilityCompositionInstallations(id, asOfDate, after, PageRequest.of(0, limit + 1));
+        return page(rows, EquipmentInstallation::getId, row -> {
+            var e = row.getEquipment();
+            if (!admitted.contains(e.getOwnerOrganizationUnitId())) throw denied();
+            var t = e.getEquipmentType();
+            return new EquipmentLink(row.getId(), e.getId(), e.getVersion(), e.getCode(), e.getName(),
+                    Ref.basic(t.getId(), t.getCode(), label(locale, t.getCode(), t.getNameAr(), t.getNameFr(), t.getNameEn()), t.isActive()),
+                    row.getInstallationDate(), row.getCommissioningDate(), row.getRemovalDate());
+        }, limit);
     }
 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)

@@ -32,10 +32,12 @@ import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import jakarta.validation.Valid;
+import java.time.LocalDate;
 import java.util.Locale;
 import java.util.UUID;
 import java.util.function.Supplier;
 import lombok.RequiredArgsConstructor;
+import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.*;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
@@ -98,6 +100,21 @@ public class FacilityManagementController {
         return reply(HttpStatus.OK, () -> FacilityManagementMapper.products(
                 service.products(new Scope(principal, id(companyId)), id(facilityId),
                         cursor(afterId), locale)));
+    }
+
+    @GetMapping("/{facilityId:(?!lookups$).+}/equipment")
+    @ApiResponse(responseCode = "200", content = @Content(schema = @Schema(implementation = EquipmentPage.class)))
+    public ResponseEntity<?> equipmentFacility(
+            @AuthenticationPrincipal CurrentIdentity principal,
+            @RequestParam("companyId") String companyId,
+            @PathVariable("facilityId") String facilityId,
+            @RequestParam("asOfDate") @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate asOfDate,
+            @RequestParam(name = "afterId", defaultValue = "0") String afterId,
+            @RequestParam(name = "limit", defaultValue = "100") int limit,
+            Locale locale) {
+        return reply(HttpStatus.OK, () -> FacilityManagementMapper.equipment(
+                service.equipment(new Scope(principal, id(companyId)), id(facilityId),
+                        asOfDate, cursor(afterId), limit, locale)));
     }
 
     @GetMapping("/{facilityId:(?!lookups$).+}/parties")

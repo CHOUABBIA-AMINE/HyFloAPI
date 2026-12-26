@@ -7755,6 +7755,16 @@ class IdentityAuthorizationIT {
         return role;
     }
 
+    private long equipmentInstallationRole(String admin, String code) throws Exception {
+        long role = responseId(post("/v1/platform/roles", networkBody(
+                "'code':'%s','displayName':'Synthetic installation role','platformRole':false", code), admin), 201);
+        long permission = jdbc.queryForObject("SELECT F_00 FROM T_10_01_09 WHERE F_01=?", Long.class,
+                "equipment-installation.manage");
+        assertConfigured(post("/v1/platform/roles/" + role + "/permissions/" + permission + "/associate",
+                "{\"reason\":\"Synthetic installation role setup\"}", admin), 204);
+        return role;
+    }
+
     private static String appointEquipment(long user, String company) {
         return alarmGrants(user) + "/equipment-manager-initialize" + company;
     }
@@ -7897,8 +7907,18 @@ class IdentityAuthorizationIT {
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM T_30_02_07 WHERE F_07=?", Long.class, id)).isZero();
         String history = row + "/installations";
         var place = "'installationDate':'2021-01-01','facilityId':'%d'";
+        assertConfigured(post(history + query, change(3, place, network.station()), token), 403);
+        long installationRole = equipmentInstallationRole(admin, "EQ_INSTALL");
+        long installationGrant = responseId(post(alarmGrants(manager) + query,
+                grantBody(installationRole, end.minusSeconds(60)), admin), 201);
+        long installer = createAccount(company, "eq-installer");
+        assertConfigured(post(alarmGrants(installer) + query,
+                grantBody(installationRole, end.minusSeconds(60)), admin), 201);
+        String installationOnly = login("eq-installer");
+        assertConfigured(post(EQUIPMENT + query, create.replace("EQ_MASTER", "EQ_DENIED"), installationOnly), 403);
+        assertConfigured(putOrganization(row + "/profile" + query, change(3, profile), installationOnly), 403);
         assertConfigured(post(history + query, change(3, place, network.foreignFacility()), token), 403);
-        String install = acknowledged(post(history + query, change(3, place, network.station()), token), 201, 4);
+        String install = acknowledged(post(history + query, change(3, place, network.station()), installationOnly), 201, 4);
         String composition = "/v1/workspace/network/assets/facility:" + network.station() + "/composition";
         assertThat(get(composition, admin).body()).contains("EQ_MASTER");
         String commission = history + "/" + install + "/commission" + query;
@@ -7987,6 +8007,8 @@ class IdentityAuthorizationIT {
                 WHERE e.F_02 LIKE 'equipment.%' AND f.F_01 IN ('serialNumber','batchNumber','textValue')
                 AND f.F_04=TRUE AND f.F_02 IS NULL AND f.F_03 IS NULL
                 """, Long.class)).isEqualTo(3);
+        assertConfigured(post(alarmGrants(manager) + "/" + installationGrant + "/revoke" + query, "", admin), 204);
+        assertConfigured(post(history + query, change(16, place, network.station()), token), 403);
         var api = client.send(HttpRequest.newBuilder(uri("/api-docs")).timeout(Duration.ofSeconds(60))
                 .header("Authorization", "Bearer " + token).GET().build(), HttpResponse.BodyHandlers.ofString());
         assertThat(api.statusCode()).isEqualTo(200);
@@ -8059,6 +8081,10 @@ class IdentityAuthorizationIT {
         assertThat(jdbc.queryForObject(markers, Long.class)).isOne();
         boolean won = left.statusCode() == 201;
         String token = login(won ? "facility-a" : "facility-b");
+        long installationRole = equipmentInstallationRole(admin, "EQ_RACE_INSTALL");
+        assertConfigured(post(alarmGrants(won ? a : b) + query,
+                grantBody(installationRole, Instant.now().truncatedTo(java.time.temporal.ChronoUnit.SECONDS)
+                        .plusSeconds(1800)), admin), 201);
         var network = createNetworkFixture(setup.companies(), setup.administrator(), won ? b : a, true);
         assertConfigured(post(won ? second : first, pair, admin), 409);
         var d = equipmentData(setup.companies(), network, network.empty());

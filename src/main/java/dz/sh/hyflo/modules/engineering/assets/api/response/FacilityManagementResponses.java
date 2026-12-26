@@ -50,6 +50,10 @@ public final class FacilityManagementResponses {
     public record ConnectionCommandResult(String facilityId, String facilityVersion,
             String connectionId, String connectionVersion) {}
     public record FacilityPage(List<FacilitySummary> items, String nextAfterId) {}
+    public record EquipmentEntry(String installationId, String equipmentId, String equipmentVersion,
+            String code, String name, LookupEntry equipmentType, LocalDate installationDate,
+            LocalDate commissioningDate, LocalDate removalDate) {}
+    public record EquipmentPage(List<EquipmentEntry> items, String nextAfterId) {}
     public record ChildPage(List<FacilitySummary> items, String nextAfterId) {}
     public record ProductPage(List<ProductEntry> items, String nextAfterId) {}
     public record PartyPage(List<PartyEntry> items, String nextAfterId) {}
