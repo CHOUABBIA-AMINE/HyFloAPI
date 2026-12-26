@@ -179,7 +179,11 @@ public class FacilityPhysicalConfigurationService {
         String completeness = ids.isEmpty() ? FacilityPhysicalConfigurationRevision.EMPTY : endpointPorts.entrySet().stream().anyMatch(e -> e.getValue().isRequired() && !connected.contains(e.getKey())) ? FacilityPhysicalConfigurationRevision.INCOMPLETE : FacilityPhysicalConfigurationRevision.COMPLETE;
         long previous = c == null ? 0 : c.getCurrentRevisionNumber();
         if (c == null) c = new FacilityPhysicalConfiguration(f); else c.advanceRevision();
-        var now = Instant.now(); if (!day.equals(now.atOffset(ZoneOffset.UTC).toLocalDate())) throw conflict();
+        // MySQL persists Instant timestamps to microsecond precision. Normalize before
+        // constructing the immutable revision so the write acknowledgement and
+        // subsequent database reads represent the same persisted instant.
+        var now = Instant.now().truncatedTo(java.time.temporal.ChronoUnit.MICROS);
+        if (!day.equals(now.atOffset(ZoneOffset.UTC).toLocalDate())) throw conflict();
         var r = new FacilityPhysicalConfigurationRevision(c, completeness, input.reason(), now, actor.id());
         var members = new TreeMap<Long, FacilityConfigurationMember>();
         for (var row : byId.values()) members.put(row.getId(), new FacilityConfigurationMember(r, row, catalogs.get(row.getId())));
@@ -205,8 +209,6 @@ public class FacilityPhysicalConfigurationService {
         admit(s); actor = access.write(s.user(), s.company()); if (!day.equals(today())) throw conflict();
         audit.management("facility.configuration.replace", "Facility", facilityId, s.company(), actor.id(), actor.name(), r.getChangeReason(), UUID.randomUUID().toString(), List.of(Change.value("revisionNumber", previous, r.getRevisionNumber()), Change.value("revisionId", null, r.getId())));
         persistence.flush();
-        // Return database-authoritative revision provenance (including stored timestamp precision).
-        persistence.refresh(r);
         return snapshot(c, r, graph(r.getId()));
     }
 }
