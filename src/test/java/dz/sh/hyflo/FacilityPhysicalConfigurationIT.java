@@ -109,7 +109,7 @@ class FacilityPhysicalConfigurationIT {
         return Arrays.stream(members).map(MemberFixture::installation).toList();
     }
     @Test
-    void lifecycleHistoryAndCompleteness() {
+    void lifecycleHistoryAndCompleteness() throws Exception {
         var f = fixture();
         var empty = service.current(scope, f.facility());
         assertThat(empty.completeness()).isEqualTo("EMPTY"); assertThat(empty.version()).isZero();
@@ -117,11 +117,18 @@ class FacilityPhysicalConfigurationIT {
         assertThatThrownBy(() -> save(f, 0, List.of(), List.of(), List.of())).isInstanceOf(IllegalStateException.class);
         var first = save(f, 0, ids(f.a()), List.of(), List.of());
         assertThat(first.completeness()).isEqualTo("INCOMPLETE");
+        assertThat(first.version()).isEqualTo(1L);
+        assertThatThrownBy(() -> save(f, 0, List.of(), List.of(), List.of())).isInstanceOf(IllegalStateException.class);
+        assertThat(service.current(scope, f.facility())).isEqualTo(first);
+        assertThat(service.history(scope, f.facility(), 0, 100).items()).containsExactly(first);
         var edges = List.of(edge(f.a(), f.b()), edge(f.a(), f.c()), edge(f.b(), f.d()), edge(f.c(), f.d()));
         var members = ids(f.a(), f.b(), f.c(), f.d());
         var mechanical = List.of(new Mechanical(f.a().installation(), f.d().installation()));
         var complete = save(f, first.version(), members, edges, mechanical);
         assertThat(complete.completeness()).isEqualTo("COMPLETE");
+        assertThat(complete.version()).isEqualTo(2L);
+        assertThatThrownBy(() -> save(f, first.version(), ids(f.optional()), List.of(), List.of())).isInstanceOf(IllegalStateException.class);
+        assertThat(service.current(scope, f.facility())).isEqualTo(complete);
         assertThat(complete.graph().hydraulic()).containsExactlyInAnyOrderElementsOf(edges);
         assertThat(complete.graph().mechanical()).containsExactlyElementsOf(mechanical);
         assertThatThrownBy(() -> save(f, first.version(), members, edges, mechanical)).isInstanceOf(IllegalStateException.class);
@@ -132,10 +139,26 @@ class FacilityPhysicalConfigurationIT {
         assertThat(cleared.completeness()).isEqualTo("EMPTY");
         assertThat(service.current(scope, f.facility())).isEqualTo(cleared);
         var historical = service.revision(scope, f.facility(), first.revisionId());
-        assertThat(historical.graph()).isEqualTo(first.graph());
+        assertThat(historical).isEqualTo(first);
         var page = service.history(scope, f.facility(), 0, 1);
         assertThat(page.items()).hasSize(1); assertThat(page.nextAfterId()).isEqualTo(first.revisionId());
-        assertThat(service.history(scope, f.facility(), page.nextAfterId(), 100).items()).hasSize(3);
+        assertThat(page.items()).containsExactly(first);
+        assertThat(service.history(scope, f.facility(), page.nextAfterId(), 100).items()).containsExactly(complete, optional, cleared);
+        // Two different first replacements based on the same virtual empty version.
+        var race = fixture();
+        try (var executor = Executors.newVirtualThreadPerTaskExecutor()) {
+            var start = new CountDownLatch(1);
+            var left = executor.submit(() -> { start.await(); try { return save(race, 0, ids(race.a()), List.of(), List.of()); } catch (IllegalStateException ex) { return (Snapshot) null; } });
+            var right = executor.submit(() -> { start.await(); try { return save(race, 0, ids(race.b()), List.of(), List.of()); } catch (IllegalStateException ex) { return (Snapshot) null; } });
+            start.countDown();
+            var a = left.get(30, TimeUnit.SECONDS);
+            var b = right.get(30, TimeUnit.SECONDS);
+            assertThat((a == null) ^ (b == null)).isTrue();
+            var winner = a == null ? b : a;
+            assertThat(winner.version()).isEqualTo(1L);
+            assertThat(service.current(scope, race.facility())).isEqualTo(winner);
+            assertThat(service.history(scope, race.facility(), 0, 100).items()).containsExactly(winner);
+        }
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM T_20_02_01 WHERE F_02='facility.configuration.replace'", Long.class)).isPositive();
     }
     @Test

@@ -94,7 +94,9 @@ public class FacilityPhysicalConfigurationService {
                 c.getDriverMember().getEquipmentInstallation().getId(), c.getDrivenMember().getEquipmentInstallation().getId())).toList());
     }
     private Snapshot snapshot(FacilityPhysicalConfiguration c, FacilityPhysicalConfigurationRevision r, Graph g) {
-        return new Snapshot(c.getFacility().getId(), c.getVersion(), r.getId(), r.getRevisionNumber(),
+        // Public version is the immutable revision sequence (zero means no revision).
+        // JPA @Version remains an independent internal persistence lock.
+        return new Snapshot(c.getFacility().getId(), r.getRevisionNumber(), r.getId(), r.getRevisionNumber(),
                 r.getCompleteness(), r.getChangeReason(), r.getCreatedAt(), r.getEffectiveDate(), r.getCreatedByActorId(), g);
     }
     private FacilityPhysicalConfigurationRevision currentRevision(FacilityPhysicalConfiguration c) {
@@ -161,7 +163,7 @@ public class FacilityPhysicalConfigurationService {
         if (c != null) persistence.refresh(c);
         Graph before = c == null ? empty(facilityId).graph() : graph(currentRevision(c).getId());
         authorizeGraph(s, before, day);
-        if (input.expectedVersion() != (c == null ? 0 : c.getVersion())) throw conflict();
+        if (input.expectedVersion() != (c == null ? 0 : c.getCurrentRevisionNumber())) throw conflict();
         var catalogs = new TreeMap<Long, List<EquipmentPort>>();
         var endpointPorts = new HashMap<Endpoint, EquipmentPort>();
         for (var row : rows) {
