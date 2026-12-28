@@ -88,4 +88,42 @@ public interface EquipmentInstallationRepository extends Repository<EquipmentIns
             """)
     List<EquipmentInstallation> findEffectiveConfigurationInstallations(
             long facilityId, Set<Long> installationIds, LocalDate date);
+    // Register enrichment only: callers must first authorize the Equipment page
+    // and independently establish the admitted Facility owner scope. This query
+    // must not be used to infer UNINSTALLED from an absent visible Facility.
+    @Query("""
+            select i from EquipmentInstallation i join fetch i.equipment e
+            join fetch i.facility f
+            where e.id in :equipmentIds and e.ownerOrganizationUnitId in :equipmentOwners
+              and f.ownerOrganizationUnitId in :facilityOwners
+              and i.installationDate <= :date
+              and (i.removalDate is null or i.removalDate > :date)
+            order by e.id, i.id
+            """)
+    List<EquipmentInstallation> findRegisterFacilityInstallations(
+            Set<Long> equipmentIds, Set<Long> equipmentOwners,
+            Set<Long> facilityOwners, LocalDate date);
+
+    // Preflight the entire admitted Equipment owner scope, not just a returned page.
+    @Query("""
+            select case when count(i) > 0 then true else false end
+            from EquipmentInstallation i join i.equipment e join i.facility f
+            where e.ownerOrganizationUnitId in :owners
+              and i.installationDate <= :date
+              and (i.removalDate is null or i.removalDate > :date)
+              and (f.ownerOrganizationUnitId is null or f.ownerOrganizationUnitId not in :owners)
+            """)
+    boolean existsRegisterFacilityOutsideScope(Set<Long> owners, LocalDate date);
+
+    @Query("""
+            select distinct i.pipelineSegmentId from EquipmentInstallation i
+            where i.equipment.ownerOrganizationUnitId in :owners
+              and i.pipelineSegmentId is not null and i.pipelineSegmentId > :afterId
+              and i.installationDate <= :date
+              and (i.removalDate is null or i.removalDate > :date)
+            order by i.pipelineSegmentId
+            """)
+    List<Long> findRegisterPlacementSegmentIds(Set<Long> owners, LocalDate date,
+            long afterId, Pageable page);
+
 }

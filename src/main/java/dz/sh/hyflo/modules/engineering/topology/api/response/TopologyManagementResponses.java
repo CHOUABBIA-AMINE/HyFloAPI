@@ -129,4 +129,26 @@ public final class TopologyManagementResponses {
     public record FacilitySystemPage(
             String facilityId, List<FacilitySystemEntry> items, String nextAfterId) {}
 
+    /** Summary for the independent, authorized Pipeline System register. */
+    @io.swagger.v3.oas.annotations.media.Schema(name = "TopologySystemRegisterEntry")
+    public record SystemRegisterEntry(
+            String id, String code, String name, Reference product,
+            Reference systemType, Reference operationalStatus,
+            Reference ownerOrganizationUnit) {}
+
+    /** Summary for the independent, authorized Pipeline register. */
+    @io.swagger.v3.oas.annotations.media.Schema(name = "TopologyPipelineRegisterEntry")
+    public record PipelineRegisterEntry(
+            String id, String code, String name, Reference pipelineSystem,
+            Reference product, Reference pipelineType, String lengthKm,
+            String nominalDiameter, Reference operationalStatus,
+            Reference ownerOrganizationUnit) {}
+
+    /** OpenAPI schema for the corresponding typed register response. */
+    public record SystemRegisterPage(List<SystemRegisterEntry> content, int page, int size,
+            long totalElements, long totalPages, boolean first, boolean last) {}
+
+    /** OpenAPI schema for the corresponding typed register response. */
+    public record PipelineRegisterPage(List<PipelineRegisterEntry> content, int page, int size,
+            long totalElements, long totalPages, boolean first, boolean last) {}
 }

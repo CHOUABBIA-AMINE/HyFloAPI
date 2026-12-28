@@ -138,4 +138,14 @@ public final class FacilityManagementMapper {
         return new PartyPage(page.items().stream().map(r -> new PartyEntry(text(r.associationId()), text(r.facilityId()),
                 lookup(r.party()), lookup(r.role()))).toList(), text(page.nextAfterId()));
     }
+
+    public static dz.sh.hyflo.modules.engineering.assets.api.response.FacilityManagementResponses.FacilityRegisterEntry response(
+            dz.sh.hyflo.modules.engineering.assets.application.service.FacilityManagementService.FacilityRegisterEntry entry) {
+        return new dz.sh.hyflo.modules.engineering.assets.api.response.FacilityManagementResponses.FacilityRegisterEntry(
+                text(entry.id()), entry.code(), entry.name(),
+                lookup(entry.facilityType()), lookup(entry.assetStatus()),
+                entry.ownerOrganizationUnit() == null ? null : lookup(entry.ownerOrganizationUnit()),
+                entry.managerOrganizationUnit() == null ? null : lookup(entry.managerOrganizationUnit()),
+                entry.locality());
+    }
 }

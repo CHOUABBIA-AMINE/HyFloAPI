@@ -22,6 +22,8 @@ package dz.sh.hyflo.modules.engineering.topology.api.controller;
 import static dz.sh.hyflo.modules.engineering.topology.api.mapper.TopologyManagementMapper.*;
 
 
+import dz.sh.hyflo.kernel.pagination.RegisterPageQuery;
+import dz.sh.hyflo.platform.web.RegisterPageResponse;
 import dz.sh.hyflo.modules.engineering.topology.api.request.TopologyManagementRequests.*;
 import dz.sh.hyflo.modules.engineering.topology.api.response.TopologyManagementResponses.*;
 import dz.sh.hyflo.modules.engineering.topology.application.service.TopologyManagementService;
@@ -46,16 +48,93 @@ import org.springframework.web.bind.annotation.*;
 public class TopologyManagementController {
     private final TopologyManagementService service;
 
-    @GetMapping("/topology/systems")
-    @ApiResponse(responseCode = "200", content = @Content(schema = @Schema(implementation = SystemPage.class)))
+    @GetMapping(path = "/topology/systems", params = "!page")
+    @ApiResponse(responseCode = "200", content = @Content(schema = @Schema(oneOf = {SystemPage.class, SystemRegisterPage.class})))
     public ResponseEntity<?> systemPage(
             @AuthenticationPrincipal CurrentIdentity principal,
             @RequestParam("companyId") String companyId,
             @RequestParam(name = "afterId", defaultValue = "0") String afterId,
             @RequestParam(name = "search", required = false) String search,
+            @RequestParam org.springframework.util.MultiValueMap<String, String> parameters,
             Locale locale) {
-        return reply(HttpStatus.OK, () -> response(service.systemPage(
-                new Scope(principal, id(companyId)), cursor(afterId), search, locale)));
+        return reply(HttpStatus.OK, () -> {
+            validateRegisterParameters(parameters, java.util.Set.of("companyId", "afterId", "search"), true);
+            return response(service.systemPage(new Scope(principal, id(companyId)), cursor(afterId), search, locale));
+        });
+    }
+
+    @GetMapping(path = "/topology/systems", params = "page")
+    @io.swagger.v3.oas.annotations.Operation(summary = "List authorized pipeline systems with page pagination")
+    @ApiResponse(responseCode = "200", content = @Content(schema = @Schema(oneOf = {SystemPage.class, SystemRegisterPage.class})))
+    public ResponseEntity<?> systemRegister(
+            @AuthenticationPrincipal CurrentIdentity principal,
+            @RequestParam("companyId") String companyId,
+            @io.swagger.v3.oas.annotations.Parameter(required = false, description = "Selects page mode; omit for legacy cursor mode")
+            @RequestParam("page") int page,
+            @RequestParam(name = "size", defaultValue = "25") int size,
+            @RequestParam(name = "search", required = false) String search,
+            @RequestParam(name = "sort", defaultValue = "code,asc") String sort,
+            @RequestParam(name = "ownerId", required = false) String ownerId,
+            @RequestParam(name = "productId", required = false) String productId,
+            @RequestParam(name = "systemTypeId", required = false) String systemTypeId,
+            @RequestParam(name = "statusId", required = false) String statusId,
+            @RequestParam org.springframework.util.MultiValueMap<String, String> parameters,
+            Locale locale) {
+        return reply(HttpStatus.OK, () -> {
+            validateRegisterParameters(parameters, java.util.Set.of("companyId", "page", "size",
+                    "search", "sort", "ownerId", "productId", "systemTypeId", "statusId"), false);
+            return RegisterPageResponse.from(service.systemRegister(new Scope(principal, id(companyId)),
+                    registerQuery(page, size, search, sort),
+                    new TopologyManagementService.SystemRegisterFilters(optional(ownerId), optional(productId),
+                            optional(systemTypeId), optional(statusId)), locale),
+                    dz.sh.hyflo.modules.engineering.topology.api.mapper.TopologyManagementMapper::response);
+        });
+    }
+
+    @GetMapping("/topology/pipelines")
+    @io.swagger.v3.oas.annotations.Operation(summary = "List authorized pipelines independently of system selection")
+    @ApiResponse(responseCode = "200", content = @Content(schema = @Schema(implementation = PipelineRegisterPage.class)))
+    public ResponseEntity<?> pipelineRegister(
+            @AuthenticationPrincipal CurrentIdentity principal,
+            @RequestParam("companyId") String companyId,
+            @RequestParam("page") int page,
+            @RequestParam(name = "size", defaultValue = "25") int size,
+            @RequestParam(name = "search", required = false) String search,
+            @RequestParam(name = "sort", defaultValue = "code,asc") String sort,
+            @RequestParam(name = "systemId", required = false) String systemId,
+            @RequestParam(name = "ownerId", required = false) String ownerId,
+            @RequestParam(name = "productId", required = false) String productId,
+            @RequestParam(name = "pipelineTypeId", required = false) String pipelineTypeId,
+            @RequestParam(name = "statusId", required = false) String statusId,
+            @RequestParam org.springframework.util.MultiValueMap<String, String> parameters,
+            Locale locale) {
+        return reply(HttpStatus.OK, () -> {
+            validateRegisterParameters(parameters, java.util.Set.of("companyId", "page", "size",
+                    "search", "sort", "systemId", "ownerId", "productId", "pipelineTypeId", "statusId"), false);
+            return RegisterPageResponse.from(service.pipelineRegister(new Scope(principal, id(companyId)),
+                    registerQuery(page, size, search, sort),
+                    new TopologyManagementService.PipelineRegisterFilters(optional(systemId), optional(ownerId),
+                            optional(productId), optional(pipelineTypeId), optional(statusId)), locale),
+                    dz.sh.hyflo.modules.engineering.topology.api.mapper.TopologyManagementMapper::response);
+        });
+    }
+
+    private static RegisterPageQuery registerQuery(int page, int size, String search, String sort) {
+        String[] parts = sort.split(",", -1);
+        if (parts.length != 2 || parts[0].isBlank()) {
+            throw new IllegalArgumentException("Expected sort=field,asc|desc");
+        }
+        return new RegisterPageQuery(page, size, search, parts[0],
+                RegisterPageQuery.SortDirection.valueOf(parts[1].strip().toUpperCase(Locale.ROOT)));
+    }
+
+    private static void validateRegisterParameters(org.springframework.util.MultiValueMap<String, String> parameters,
+            java.util.Set<String> allowed, boolean cursorMode) {
+        parameters.forEach((key, values) -> {
+            if (!allowed.contains(key) || values.size() != 1 || (values.getFirst().isBlank() && !(cursorMode && key.equals("search")))) {
+                throw new IllegalArgumentException("Invalid register parameter");
+            }
+        });
     }
 
     @GetMapping("/topology/systems/{systemId}")

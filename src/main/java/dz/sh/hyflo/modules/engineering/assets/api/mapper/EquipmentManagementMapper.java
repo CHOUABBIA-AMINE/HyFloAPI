@@ -297,4 +297,21 @@ public final class EquipmentManagementMapper {
                 page.next() == null ? null : page.next().toString());
     }
 
+    public static EquipmentManagementResponses.EquipmentRegisterEntry response(
+            EquipmentManagementService.EquipmentRegisterEntry r) {
+        return r == null ? null : new EquipmentManagementResponses.EquipmentRegisterEntry(
+                r.id() == null ? null : r.id().toString(),
+                r.code(),
+                r.name(),
+                r.serialNumber(),
+                response(r.equipmentType()),
+                response(r.model()),
+                r.modelNumber(),
+                response(r.manufacturer()),
+                response(r.assetStatus()),
+                response(r.ownerOrganizationUnit()),
+                response(r.installationFacility()),
+                r.asOf());
+    }
+
 }

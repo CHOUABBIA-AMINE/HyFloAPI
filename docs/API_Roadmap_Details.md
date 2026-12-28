@@ -4753,3 +4753,105 @@ Implementation order: pagination contracts; Reference location owner contract/re
 Synthetic MySQL fixtures: all four registers, first/middle/last/empty/out-of-range pages, size bounds, ties, search escaping, every filter individually and combined, exact totals, no duplicates, unauthorized company/resource/related filters and counts, write-only denial, permission revocation between requests, hidden placement non-disclosure, installation start/removal boundaries and future placements, locality absent/inactive hierarchy, manager outside scope, legacy cursor/autocomplete and unchanged write/revision/overlap behavior. Verify runtime OpenAPI for dual response contracts and exact-SHA hosted integration CI. No local build/test/dependency download. No industrial or operational acceptance claim.
 
 Governance delivery only: append docs/ROADMAP.md and docs/API_Roadmap_Details.md; commit `docs(roadmap): register W17-A.1 API executable envelope`. Owner publishes to existing main with expected HEAD above. Verify exact paths, parent, tree, prior bytes and exact-SHA CI; stop. After successful governance CI and next selection, reconcile Java draft against this envelope and deliver executable package with commit `feat(engineering): provide authorized paginated asset registers`. Do not publish draft. WEB remains gated until API executable acceptance. This registration does not establish compilation or prove that every proposed query is implementable without amendment.
+
+
+### W17-A.1/API — Standalone source preparation evidence — 2026-12-28
+
+**IN PROGRESS — NOT READY FOR PUBLICATION.** API main refreshed to `b1052dd1b5b862cdfc62b8b048fb740ac79272d3`; exact-SHA push workflow returned completed/success for the governance commit only. The baseline used for this append is the owner-delivered executable-envelope archive; live document blob identity could not be independently verified in this turn. Verify before integration. No executable commit, local build, test execution or runtime OpenAPI evidence is claimed.
+
+All 24 Java draft filenames in the registered 25-path allowlist are present in the preparation workspace. This document is the 25th prepared artifact. The original envelope and acceptance requirements are preserved; preparation order does not change the allowlist. Standalone presence is not compilation, integration or acceptance evidence. No working repository files were changed.
+
+#### Outstanding gates
+
+- Equipment placement-dependent filters currently fail closed in EquipmentManagementService. Complete placement visibility, including segment-only placement, must be established using existing authorization contracts or a bounded amendment must be approved. Do not treat rejection of all placement filters as successful functional acceptance.
+- Facility locality resolution uses a provisional 10,000-ID parameter budget; verify scalability and manager scope without truncation or unauthorized counts. Obtain amendment if necessary.
+- Verify strict page-only parameter rejection without page, dual-mode runtime OpenAPI, related reference authorization, stable ordering and identical content/count predicates.
+- Complete locality, segment-only placement, successful authorized installation filtering, cross-company count isolation, permission revocation and all other registered acceptance tests. Existing fail-closed tests are not replacements for positive acceptance cases.
+- Reconcile all standalone drafts together against exact live source blobs, verify allowed paths and preservation of existing behavior, and run applicable hosted MySQL CI after owner publication of a corrected executable package. No local builds/tests/downloads.
+
+Intended executable commit remains `feat(engineering): provide authorized paginated asset registers`. Do not publish the current incomplete drafts. WEB remains gated on accepted executable API SHA; W15 remains blocked and W16 and W17-B/C/D remain gated. Next proposed action is bounded reconciliation of the outstanding API gates, not advancement to WEB. No governance scope expansion or acceptance waiver is authorized by this record.
+
+### W17-A.1/API B03 - Owner-approved locality read-contract amendment (2026-12-28)
+
+Owner approved the narrowly scoped database-side locality membership read contract. FacilityRepository may correlate its scalar locationId with the Reference Location entity name in a read-only JPQL EXISTS predicate, including active locality, district, state and country. This is an explicit exception for this query only, not permission for cross-module entity associations or writes. Identical content/count predicates and existing owner/manager authorization remain mandatory. Remove draft ID enumeration and the provisional 10,000-ID limit; retain bounded locality label enrichment. No schema or dependency changes.
+
+Seven existing allowlisted paths reconciled: LocationRepository, LocationService, FacilityRepository, FacilityManagementService, EngineeringPersistenceIT, IdentityAuthorizationIT and this register. B02 test draft retained. Source prepared only; compilation, hosted MySQL execution, complete hierarchy coverage and exact-SHA CI pending. Live main b1052dd1b5b862cdfc62b8b048fb740ac79272d3, governance CI #455 success; no executable publication. Existing envelope commit message unchanged.
+
+
+### W17-A.1/API B06 - Combined candidate assembly (2026-12-28)
+
+IN PROGRESS. Consolidated latest B01 through B05-complete standalone sources into the registered 25-path candidate. API main b1052dd1b5b862cdfc62b8b048fb740ac79272d3, parent b6525c04fd12b52807416b8f4f0277752e96b617, tree 0131a257e6dc7527c2f410447b37d889f1f9b0cf; governance CI #455 success. Archive path and Java package checks only; no compilation, runtime OpenAPI or MySQL execution. Full compatibility and live blob reconciliation not established. Conservative placement preflight may reject requests outside the requested search and uses individual segment lookups; review against no-N+1 requirement before publication. Candidate is not publication-ready. Intended commit unchanged: feat(engineering): provide authorized paginated asset registers. WEB remains gated.
+
+
+### W17-A.1/API B06 — Owner-approved bulk authorization amendment
+
+Owner approved expansion to 27 paths (3 CREATE, 24 UPDATE). Additional UPDATE paths: `src/main/java/dz/sh/hyflo/modules/engineering/topology/application/service/EquipmentPlacementReferenceService.java` and `src/main/java/dz/sh/hyflo/modules/engineering/topology/infrastructure/persistence/repository/PipelineSegmentRepository.java`. Bulk current-owner authorization in batches of 50 replaces individual segment resolution in the register preflight; existing write/lock contracts unchanged. Independent Topology permission remains mandatory. Conservative whole-scope rejection retained. Repository tests added for mixed/missing IDs and foreign manager. Multi-batch, independent parent-owner and query-count evidence remain outstanding; no compilation or CI claimed. Intended executable commit unchanged.
+
+### W17-A.1/API B06 — Final source reconciliation and owner-approved amendments — 2026-12-28
+
+**IMPLEMENTATION PACKAGE PREPARED — executable CI and acceptance pending.** This append supersedes the earlier candidate-readiness statements, not the historical records or acceptance gates. Owner-approved B06 bulk segment authorization remains in force. During final reconciliation, the owner additionally approved the exact authenticated independent Pipeline GET route and six bounded owner-module label-read paths listed below. No permission, role, schema, dependency, workflow, write contract, simulation or WEB behavior changes are authorized.
+
+Expected main: `b1052dd1b5b862cdfc62b8b048fb740ac79272d3`; parent `b6525c04fd12b52807416b8f4f0277752e96b617`; tree `0131a257e6dc7527c2f410447b37d889f1f9b0cf`; [HyFloAPI Build #455](https://github.com/CHOUABBIA-AMINE/HyFloAPI/actions/runs/52370752807) completed/success for this exact SHA (governance only). Current API Details blob `6e3f5227b15d33e700653f9137ce42447ab7d6e8` preserved byte-for-byte as a prefix. All existing executable replacement paths match the live recursive tree after normalizing the owner-supplied baseline archive's CRLF to LF; no source, commit or workflow run was published by the assistant.
+
+#### Final amended scope
+
+The 27-path owner-approved B06 allowlist expands by seven UPDATE paths (34 permitted: 3 CREATE, 31 UPDATE, 0 DELETE):
+- `src/main/java/dz/sh/hyflo/platform/security/IdentitySecurityConfiguration.java`: add only authenticated GET /v1/topology/pipelines; existing Topology read authorization and company scope remain in the application service.
+- `src/main/java/dz/sh/hyflo/modules/foundation/organization/application/service/OrganizationUnitScopeService.java`
+- `src/main/java/dz/sh/hyflo/modules/foundation/organization/infrastructure/persistence/repository/OrganizationUnitRepository.java`
+- `src/main/java/dz/sh/hyflo/modules/foundation/reference/application/service/ProductService.java`
+- `src/main/java/dz/sh/hyflo/modules/foundation/reference/infrastructure/persistence/repository/ProductRepository.java`
+- `src/main/java/dz/sh/hyflo/modules/engineering/party/application/service/PartyFacilityReferenceService.java`
+- `src/main/java/dz/sh/hyflo/modules/engineering/party/infrastructure/persistence/repository/PartyRepository.java`
+
+The last six paths provide bounded read-only owner contracts for the register response labels. Organization references are intersected with current eligible operating owner scope (maximum 200 requested IDs). Product and Party recorded references preserve existing missing/inactive semantics (maximum 100 requested IDs). Local to-one page associations are fetched through register-only entity graphs, without changing count predicates or legacy queries. No unbounded catalog enumeration, stale cross-request cache or private cross-module repository use.
+
+The two originally allowlisted Reference Location paths (`LocationService.java` and `LocationRepository.java`) are unchanged from live main under the approved B03 locality contract; they are deliberately absent from the executable ZIP, not deleted. Thus actual package is **32 paths: 3 CREATE, 29 UPDATE, 0 DELETE**. Exact changed-path manifest follows. Existing API task register and shared roadmap are not replaced; their live SHA identities remain `dcbf1c2fefa7ccc0c60ef04e4f63e98ccbc2ce` and `4c07823075be2844cb62653284598dbbba0a776d` respectively.
+
+#### Reconciliation evidence and remaining gate
+
+- Independent Pipeline route permitted at the HTTP authentication boundary, and application authorization remains definitive.
+- Optional Facility label visibility uses the existing live effective-permissions contract after Equipment HUMAN/company authorization. No caught mandatory-transaction denial that could cause rollback-only failures.
+- Placement-dependent Equipment filtering requires Facility and Topology read permissions and whole admitted-equipment scope preflight. Keyset batches of 50 distinct segment IDs; both parent owners and optional manager must be admitted. Missing, mixed, or concealed placements fail closed before counts. Current authorization applies to historical effective dates. No change to existing selected/write/lock operations.
+- Additive explicit OpenAPI page schemas for all four resources; legacy cursor and page responses declared as alternatives on shared paths. Runtime Springdoc merge and actual generated schemas remain hosted checks.
+- Synthetic tests include corrected independent system/pipeline/manager owner predicates, missing/mixed IDs, valid removal boundary after commissioning, 51 additional effective segment placements, later-batch denial before disclosure, and Hibernate query-stat assertions for exactly two bulk segment admission calls and bounded label reads on the 51-row page. These are authored assertions, not executed evidence.
+- Static reconciliation: exact live tree and existing source blob identities checked, Java package/path correspondence checked, normalized source diff reviewed and preserved document prefix validated. No local Maven build, compilation, test, dependency download or generated OpenAPI execution. Exact-SHA hosted MySQL identity/persistence and other applicable CI, runtime OpenAPI and all registered acceptance cases remain mandatory. Do not claim CI pass or engineering/operational acceptance from source preparation.
+
+Publication: owner applies only the final ZIP to HyFloAPI main if expected head is unchanged, commits `feat(engineering): provide authorized paginated asset registers`, and verifies push-triggered HyFloAPI Build on the executable SHA. Stop for B07 evidence; WEB remains gated, as do W16 and W17-B/C/D. W15 remains blocked.
+
+#### Exact executable changed-path manifest
+
+| Action | Path | Baseline Git blob |
+|---|---|---|
+| UPDATE | `docs/API_Roadmap_Details.md` | `6e3f5227b15d33e700653f9137ce42447ab7d6e8` |
+| CREATE | `src/main/java/dz/sh/hyflo/kernel/pagination/RegisterPageQuery.java` | `absent` |
+| CREATE | `src/main/java/dz/sh/hyflo/kernel/pagination/RegisterPageResult.java` | `absent` |
+| UPDATE | `src/main/java/dz/sh/hyflo/modules/engineering/assets/api/controller/EquipmentManagementController.java` | `fb88d8a524deeaafc684c0942051dc7d862ad801` |
+| UPDATE | `src/main/java/dz/sh/hyflo/modules/engineering/assets/api/controller/FacilityManagementController.java` | `0472a68b5a7ba1af10a528384855929e286ff5c3` |
+| UPDATE | `src/main/java/dz/sh/hyflo/modules/engineering/assets/api/mapper/EquipmentManagementMapper.java` | `5d0fa6d718918cb3399d2fa1442d596e214e9ebd` |
+| UPDATE | `src/main/java/dz/sh/hyflo/modules/engineering/assets/api/mapper/FacilityManagementMapper.java` | `714808c9553eb535b1edf1306d82a0cd59b559cc` |
+| UPDATE | `src/main/java/dz/sh/hyflo/modules/engineering/assets/api/response/EquipmentManagementResponses.java` | `49c049a71b42308b82af4cd7dffb25ceab9b7c9f` |
+| UPDATE | `src/main/java/dz/sh/hyflo/modules/engineering/assets/api/response/FacilityManagementResponses.java` | `9d6dd7145d09d3a021ba48109b2cee3dcbf6fc35` |
+| UPDATE | `src/main/java/dz/sh/hyflo/modules/engineering/assets/application/service/EquipmentManagementService.java` | `2c431b5308034c43eb75621768386a1242554a1c` |
+| UPDATE | `src/main/java/dz/sh/hyflo/modules/engineering/assets/application/service/FacilityManagementService.java` | `d496a8b84d726f7be7c32a92604588e2a95b6cec` |
+| UPDATE | `src/main/java/dz/sh/hyflo/modules/engineering/assets/infrastructure/persistence/repository/EquipmentInstallationRepository.java` | `dc783e5282439b232a9793c504ea22509aa41580` |
+| UPDATE | `src/main/java/dz/sh/hyflo/modules/engineering/assets/infrastructure/persistence/repository/EquipmentRepository.java` | `439168fc525fa983b354f88e0ca132fc8460b3f1` |
+| UPDATE | `src/main/java/dz/sh/hyflo/modules/engineering/assets/infrastructure/persistence/repository/FacilityRepository.java` | `b608628e0dd66fab64d56468a4d63e3edb2e6314` |
+| UPDATE | `src/main/java/dz/sh/hyflo/modules/engineering/party/application/service/PartyFacilityReferenceService.java` | `d0123e3d570711780f498b52cf28ed1c5c66e97b` |
+| UPDATE | `src/main/java/dz/sh/hyflo/modules/engineering/party/infrastructure/persistence/repository/PartyRepository.java` | `186ef0e23d3845ecba8ac2b04c1a8af4425c751a` |
+| UPDATE | `src/main/java/dz/sh/hyflo/modules/engineering/topology/api/controller/TopologyManagementController.java` | `7a7c585742bfea97fffdccfa1797d85b35c3bf2d` |
+| UPDATE | `src/main/java/dz/sh/hyflo/modules/engineering/topology/api/mapper/TopologyManagementMapper.java` | `229f1b33bf24e17a2e751d2df86a27d686cfd041` |
+| UPDATE | `src/main/java/dz/sh/hyflo/modules/engineering/topology/api/response/TopologyManagementResponses.java` | `e27980bfcbe3a63be9a5ac7f2f38aa65ed7cd39e` |
+| UPDATE | `src/main/java/dz/sh/hyflo/modules/engineering/topology/application/service/EquipmentPlacementReferenceService.java` | `f7570f026002aa39de94116a0f3d239d347c5296` |
+| UPDATE | `src/main/java/dz/sh/hyflo/modules/engineering/topology/application/service/TopologyManagementService.java` | `f3a8d442c7789f1bd99dea7c042c04511b201014` |
+| UPDATE | `src/main/java/dz/sh/hyflo/modules/engineering/topology/infrastructure/persistence/repository/PipelineRepository.java` | `a24ff24827f2fca0e7b54d10b0be236c8b89bef1` |
+| UPDATE | `src/main/java/dz/sh/hyflo/modules/engineering/topology/infrastructure/persistence/repository/PipelineSegmentRepository.java` | `33ee0b9b9fa7a7453d7eb19dff9edad7153c2400` |
+| UPDATE | `src/main/java/dz/sh/hyflo/modules/engineering/topology/infrastructure/persistence/repository/PipelineSystemRepository.java` | `aeb92e8f1c9f709c9684e6a5421733ddcb1aa671` |
+| UPDATE | `src/main/java/dz/sh/hyflo/modules/foundation/organization/application/service/OrganizationUnitScopeService.java` | `390dfabfccf94a503386c493fbf65bcab02a7315` |
+| UPDATE | `src/main/java/dz/sh/hyflo/modules/foundation/organization/infrastructure/persistence/repository/OrganizationUnitRepository.java` | `d0fc99ad5fb7c9f361a1d1d73f67d4d63f662aeb` |
+| UPDATE | `src/main/java/dz/sh/hyflo/modules/foundation/reference/application/service/ProductService.java` | `0076bee10170c1eb73bf3ebffd3cc602f1acad78` |
+| UPDATE | `src/main/java/dz/sh/hyflo/modules/foundation/reference/infrastructure/persistence/repository/ProductRepository.java` | `0cb6e4057a12920990215cdd2de0fa5d3d477ba3` |
+| UPDATE | `src/main/java/dz/sh/hyflo/platform/security/IdentitySecurityConfiguration.java` | `0247a069b33758d2a1a9a74f745060113cc52a36` |
+| CREATE | `src/main/java/dz/sh/hyflo/platform/web/RegisterPageResponse.java` | `absent` |
+| UPDATE | `src/test/java/dz/sh/hyflo/EngineeringPersistenceIT.java` | `199cbaa3d9f98eaafa75b2f4c97d351041bcf869` |
+| UPDATE | `src/test/java/dz/sh/hyflo/IdentityAuthorizationIT.java` | `a83babed723a2586c39dc86e38a2639bafb34794` |

@@ -149,4 +149,23 @@ public final class EquipmentManagementResponses {
             List<LookupEntry> items,
             String nextAfterId) {}
 
+    /** Summary for the independent, authorized Equipment register. */
+    @io.swagger.v3.oas.annotations.media.Schema(name = "EquipmentRegisterEntry")
+    public record EquipmentRegisterEntry(
+            String id,
+            String code,
+            String name,
+            String serialNumber,
+            Reference equipmentType,
+            Reference model,
+            String modelNumber,
+            Reference manufacturer,
+            Reference assetStatus,
+            Reference ownerOrganizationUnit,
+            Reference installationFacility,
+            java.time.LocalDate asOf) {}
+
+    /** OpenAPI schema for the corresponding typed register response. */
+    public record EquipmentRegisterPage(List<EquipmentRegisterEntry> content, int page, int size,
+            long totalElements, long totalPages, boolean first, boolean last) {}
 }

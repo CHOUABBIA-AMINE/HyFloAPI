@@ -64,4 +64,16 @@ public class PartyFacilityReferenceService {
     public void requireRole(long id) {
         if (!roles.lockForParty(id).orElseThrow(IllegalStateException::new).isActive()) throw new IllegalStateException();
     }
+
+    /** Recorded references for a bounded authorized page; same semantics as party(id). */
+    public java.util.Map<Long, Counterparty> recordedParties(java.util.Set<Long> ids) {
+        if (ids.size() > 100 || ids.stream().anyMatch(id -> id == null || id <= 0))
+            throw new IllegalArgumentException("Invalid party reference batch");
+        if (ids.isEmpty()) return java.util.Map.of();
+        var result = new java.util.HashMap<Long, Counterparty>();
+        for (var row : parties.findRegisterParties(ids))
+            result.put(row.getId(), new Counterparty(row.getId(), row.getCode(), row.getLegalName()));
+        return java.util.Map.copyOf(result);
+    }
+
 }

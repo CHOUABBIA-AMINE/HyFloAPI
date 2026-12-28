@@ -98,6 +98,15 @@ public class EquipmentPlacementReferenceService {
         if (!owners.contains(unit) || lock && !organization.lockFacilityUnit(company, unit, today())) throw denied();
     }
 
+    /** Caller must establish independent Topology read permission before invoking. */
+    public void requirePlacementSegments(long company, Set<Long> ids) {
+        if (ids.isEmpty()) return;
+        if (ids.size() > 50 || ids.stream().anyMatch(id -> id == null || id <= 0)) throw denied();
+        var owners = organization.eligibleOperatingOwnerIds(company, today());
+        if (owners.isEmpty() || !new HashSet<>(segments.findAdmittedPlacementIds(ids, owners)).equals(ids))
+            throw denied();
+    }
+
     public Placement selected(long company, Long system, Long pipeline, long segment, boolean lock, Locale locale) {
         var owners = organization.eligibleOperatingOwnerIds(company, today());
         var part = segments.findById(segment).orElseThrow(EquipmentPlacementReferenceService::denied);

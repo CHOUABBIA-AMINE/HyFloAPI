@@ -25,6 +25,7 @@ import java.util.Optional;
 import java.util.Set;
 
 import dz.sh.hyflo.modules.engineering.assets.domain.model.Facility;
+import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.Repository;
@@ -150,6 +151,54 @@ public interface FacilityRepository extends Repository<Facility, Long> {
             order by f.id
             """)
     List<Facility> managementPage(Set<Long> owners, long afterId, String prefix, Pageable page);
+
+    // Call only with a resolved, nonempty authorized owner scope.
+    // The caller supplies an escaped LIKE pattern and allowlisted stable sorting.
+    String REGISTER_PREDICATES = """
+            from Facility f
+            where f.ownerOrganizationUnitId in :owners
+              and (:ownerId is null or f.ownerOrganizationUnitId = :ownerId)
+              and (:managerId is null or f.managerOrganizationUnitId = :managerId)
+              and (:facilityTypeId is null or f.facilityType.id = :facilityTypeId)
+              and (:statusId is null or f.assetStatus.id = :statusId)
+              and (lower(f.code) like :pattern escape '!'
+                   or lower(f.name) like :pattern escape '!')
+            """;
+
+    @org.springframework.data.jpa.repository.EntityGraph(attributePaths = {"facilityType", "assetStatus"})
+    @Query(value = "select f " + REGISTER_PREDICATES,
+            countQuery = "select count(f.id) " + REGISTER_PREDICATES)
+    Page<Facility> registerPage(
+            @Param("owners") Set<Long> owners,
+            @Param("ownerId") Long ownerId,
+            @Param("managerId") Long managerId,
+            @Param("facilityTypeId") Long facilityTypeId,
+            @Param("statusId") Long statusId,
+            @Param("pattern") String pattern,
+            Pageable page);
+
+    // Owner-approved W17-A.1/B03 read-only Reference locality membership contract.
+    // No cross-module entity association; only the recorded scalar Location ID is correlated.
+    String REGISTER_LOCALITY_PREDICATES = REGISTER_PREDICATES + """
+            and exists (select l.id from Location l join l.locality town
+                join town.district d join d.state s join s.country c
+                where l.id = f.locationId and town.id = :localityId
+                  and town.active = true and d.active = true
+                  and s.active = true and c.active = true)
+            """;
+
+    @org.springframework.data.jpa.repository.EntityGraph(attributePaths = {"facilityType", "assetStatus"})
+    @Query(value = "select f " + REGISTER_LOCALITY_PREDICATES,
+            countQuery = "select count(f.id) " + REGISTER_LOCALITY_PREDICATES)
+    Page<Facility> registerPageByLocality(
+            @Param("owners") Set<Long> owners,
+            @Param("ownerId") Long ownerId,
+            @Param("managerId") Long managerId,
+            @Param("facilityTypeId") Long facilityTypeId,
+            @Param("statusId") Long statusId,
+            @Param("pattern") String pattern,
+            @Param("localityId") Long localityId,
+            Pageable page);
 
     boolean existsByOwnerOrganizationUnitIdOrManagerOrganizationUnitId(long owner, long manager);
 }

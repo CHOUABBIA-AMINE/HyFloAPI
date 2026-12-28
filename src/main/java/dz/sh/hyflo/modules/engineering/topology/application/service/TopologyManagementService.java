@@ -30,6 +30,9 @@ import dz.sh.hyflo.modules.foundation.identity.application.service.SessionAuthen
 import dz.sh.hyflo.modules.foundation.organization.application.service.OrganizationUnitScopeService;
 import dz.sh.hyflo.modules.foundation.reference.application.service.ProductService;
 import dz.sh.hyflo.modules.engineering.assets.application.service.FacilityTopologyReferenceService;
+import dz.sh.hyflo.kernel.pagination.RegisterPageQuery;
+import dz.sh.hyflo.kernel.pagination.RegisterPageResult;
+import org.springframework.data.domain.Sort;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.LockModeType;
 import java.math.BigDecimal;
@@ -561,6 +564,76 @@ public class TopologyManagementService implements TopologyDependencies {
         return new SystemFacilityEntry(
                 root.getId(), row.getId(), root.getVersion(), frozen, row.getFacilityId(),
                 facility(ctx, row.getFacilityId()));
+    }
+
+    public record SystemRegisterFilters(Long ownerId, Long productId, Long systemTypeId, Long statusId) {}
+    public record PipelineRegisterFilters(Long systemId, Long ownerId, Long productId, Long pipelineTypeId, Long statusId) {}
+    public record SystemRegisterEntry(Long id, String code, String name, Reference product,
+            Reference systemType, Reference operationalStatus, Reference ownerOrganizationUnit) {}
+    public record PipelineRegisterEntry(Long id, String code, String name, Reference pipelineSystem,
+            Reference product, Reference pipelineType, BigDecimal lengthKm, String nominalDiameter,
+            Reference operationalStatus, Reference ownerOrganizationUnit) {}
+
+    private static Reference registerUnit(Locale locale, OrganizationUnitScopeService.FacilityUnit row) {
+        if (row == null) throw denied();
+        return new Reference(row.id(), row.code(), label(locale, row.code(), row.ar(), row.fr(), row.en()), true);
+    }
+
+    private static Reference registerProduct(Locale locale, ProductService.Entry row) {
+        return row == null ? null : new Reference(row.id(), row.code(),
+                label(locale, row.code(), row.ar(), row.fr(), row.en()), row.active());
+    }
+
+    private static PageRequest registerRequest(RegisterPageQuery query, Set<String> fields) {
+        if (!fields.contains(query.sortField()) || query.offset() > Integer.MAX_VALUE)
+            throw new IllegalArgumentException("Unsupported register sort or offset");
+        var direction = Sort.Direction.valueOf(query.sortDirection().name());
+        var sort = Sort.by(direction, query.sortField());
+        if (!query.sortField().equals("id")) sort = sort.and(Sort.by("id"));
+        return PageRequest.of(query.page(), query.size(), sort);
+    }
+
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    public RegisterPageResult<SystemRegisterEntry> systemRegister(Scope scope, RegisterPageQuery query,
+            SystemRegisterFilters filters, Locale locale) {
+        var ctx = reader(scope, locale);
+        var request = registerRequest(query, Set.of("code", "id"));
+        var rows = systems.registerPage(ctx.owners(), filters.ownerId(), filters.productId(),
+                filters.systemTypeId(), filters.statusId(), "%" + prefix(query.search()), request);
+        var units = organization.recordedUnits(scope.company(), rows.getContent().stream()
+                .map(PipelineSystem::getOwnerOrganizationUnitId).collect(java.util.stream.Collectors.toSet()), ctx.day());
+        var productLabels = products.recordedProducts(rows.getContent().stream()
+                .map(PipelineSystem::getProductId).filter(Objects::nonNull).collect(java.util.stream.Collectors.toSet()));
+        var items = rows.getContent().stream().map(row -> new SystemRegisterEntry(row.getId(), row.getCode(),
+                label(locale, row.getCode(), row.getNameAr(), row.getNameFr(), row.getNameEn()),
+                row.getProductId() == null ? null : registerProduct(locale, productLabels.get(row.getProductId())),
+                reference(locale, row.getPipelineSystemType()), reference(locale, row.getOperationalStatus()),
+                registerUnit(locale, units.get(row.getOwnerOrganizationUnitId())))).toList();
+        return new RegisterPageResult<>(items, query.page(), query.size(), rows.getTotalElements());
+    }
+
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    public RegisterPageResult<PipelineRegisterEntry> pipelineRegister(Scope scope, RegisterPageQuery query,
+            PipelineRegisterFilters filters, Locale locale) {
+        var ctx = reader(scope, locale);
+        var request = registerRequest(query, Set.of("code", "name", "lengthKm", "id"));
+        var rows = pipelines.registerPage(ctx.owners(), filters.systemId(), filters.ownerId(), filters.productId(),
+                filters.pipelineTypeId(), filters.statusId(), "%" + prefix(query.search()), request);
+        var units = organization.recordedUnits(scope.company(), rows.getContent().stream()
+                .map(Pipeline::getOwnerOrganizationUnitId).collect(java.util.stream.Collectors.toSet()), ctx.day());
+        var productLabels = products.recordedProducts(rows.getContent().stream()
+                .map(row -> row.getPipelineSystem().getProductId()).filter(Objects::nonNull)
+                .collect(java.util.stream.Collectors.toSet()));
+        var items = rows.getContent().stream().map(row -> {
+            var root = row.getPipelineSystem();
+            return new PipelineRegisterEntry(row.getId(), row.getCode(), row.getName(),
+                    new Reference(root.getId(), root.getCode(), label(locale, root.getCode(), root.getNameAr(),
+                            root.getNameFr(), root.getNameEn()), null),
+                    root.getProductId() == null ? null : registerProduct(locale, productLabels.get(root.getProductId())),
+                    reference(locale, row.getPipelineType()), row.getLengthKm(), row.getNominalDiameter(),
+                    reference(locale, row.getOperationalStatus()), registerUnit(locale, units.get(row.getOwnerOrganizationUnitId())));
+        }).toList();
+        return new RegisterPageResult<>(items, query.page(), query.size(), rows.getTotalElements());
     }
 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)

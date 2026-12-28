@@ -25,6 +25,7 @@ import java.util.Optional;
 import java.util.Set;
 
 import dz.sh.hyflo.modules.engineering.topology.domain.model.Pipeline;
+import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.Repository;
@@ -187,6 +188,34 @@ public interface PipelineRepository extends Repository<Pipeline, Long> {
             """)
     java.util.List<Pipeline> managementPage(long parent, java.util.Set<Long> owners, long cursor, String prefix,
             org.springframework.data.domain.Pageable page);
+
+    // The caller must resolve a nonempty authorized owner scope and supply
+    // an escaped LIKE pattern and allowlisted sorting with an ID tie-breaker.
+    String REGISTER_PREDICATES = """
+            from Pipeline x join x.pipelineSystem s
+            where x.ownerOrganizationUnitId in :owners
+              and s.ownerOrganizationUnitId in :owners
+              and (:systemId is null or s.id = :systemId)
+              and (:ownerId is null or x.ownerOrganizationUnitId = :ownerId)
+              and (:productId is null or s.productId = :productId)
+              and (:pipelineTypeId is null or x.pipelineType.id = :pipelineTypeId)
+              and (:statusId is null or x.operationalStatus.id = :statusId)
+              and (lower(x.code) like :pattern escape '!'
+                   or lower(x.name) like :pattern escape '!')
+            """;
+
+    @org.springframework.data.jpa.repository.EntityGraph(attributePaths = {"pipelineSystem", "pipelineType", "operationalStatus"})
+    @Query(value = "select x " + REGISTER_PREDICATES,
+            countQuery = "select count(x.id) " + REGISTER_PREDICATES)
+    Page<Pipeline> registerPage(
+            @Param("owners") Set<Long> owners,
+            @Param("systemId") Long systemId,
+            @Param("ownerId") Long ownerId,
+            @Param("productId") Long productId,
+            @Param("pipelineTypeId") Long pipelineTypeId,
+            @Param("statusId") Long statusId,
+            @Param("pattern") String pattern,
+            Pageable page);
 
     boolean existsByPipelineSystemIdAndOwnerOrganizationUnitIdNotIn(long systemId, java.util.Set<Long> owners);
 

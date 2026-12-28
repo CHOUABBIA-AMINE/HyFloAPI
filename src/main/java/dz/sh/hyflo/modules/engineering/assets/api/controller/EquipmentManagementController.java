@@ -22,6 +22,8 @@ package dz.sh.hyflo.modules.engineering.assets.api.controller;
 import static dz.sh.hyflo.modules.engineering.assets.api.mapper.EquipmentManagementMapper.*;
 
 
+import dz.sh.hyflo.kernel.pagination.RegisterPageQuery;
+import dz.sh.hyflo.platform.web.RegisterPageResponse;
 import dz.sh.hyflo.modules.engineering.assets.api.request.EquipmentManagementRequests.*;
 import dz.sh.hyflo.modules.engineering.assets.api.response.EquipmentManagementResponses.*;
 import dz.sh.hyflo.modules.engineering.assets.application.service.EquipmentManagementService;
@@ -56,8 +58,8 @@ public class EquipmentManagementController {
         });
     }
 
-    @GetMapping(path = "/equipment")
-    @ApiResponse(responseCode = "200", content = @Content(schema = @Schema(implementation = EquipmentPage.class)))
+    @GetMapping(path = "/equipment", params = "!page")
+    @ApiResponse(responseCode = "200", content = @Content(schema = @Schema(oneOf = {EquipmentPage.class, EquipmentRegisterPage.class})))
     public ResponseEntity<?> equipmentPage(
             @AuthenticationPrincipal CurrentIdentity principal,
             @RequestParam("companyId") String companyId,
@@ -72,6 +74,59 @@ public class EquipmentManagementController {
                     cursor(afterId),
                     search,
                     locale));
+        });
+    }
+
+    @GetMapping(path = "/equipment", params = "page")
+    @io.swagger.v3.oas.annotations.Operation(summary = "List authorized equipment with pagination")
+    @ApiResponse(responseCode = "200", content = @Content(schema = @Schema(oneOf = {EquipmentPage.class, EquipmentRegisterPage.class})))
+    public ResponseEntity<?> equipmentRegister(
+            @AuthenticationPrincipal CurrentIdentity principal,
+            @RequestParam("companyId") String companyId,
+            HttpServletRequest http,
+            @io.swagger.v3.oas.annotations.Parameter(required = false, description = "Selects page mode; omit for legacy cursor mode")
+            @RequestParam("page") int page,
+            @RequestParam(name = "size", defaultValue = "25") int size,
+            @RequestParam(name = "search", required = false) String search,
+            @RequestParam(name = "sort", defaultValue = "code,asc") String sort,
+            @RequestParam(name = "ownerId", required = false) String ownerId,
+            @RequestParam(name = "equipmentTypeId", required = false) String equipmentTypeId,
+            @RequestParam(name = "modelId", required = false) String modelId,
+            @RequestParam(name = "manufacturerId", required = false) String manufacturerId,
+            @RequestParam(name = "statusId", required = false) String statusId,
+            @RequestParam(name = "facilityId", required = false) String facilityId,
+            @RequestParam(name = "installationState", required = false) String installationState,
+            @RequestParam(name = "asOf", required = false) String asOf,
+            Locale locale) {
+        return reply(HttpStatus.OK, () -> {
+            query(http, "page", "size", "search", "sort", "ownerId",
+                    "equipmentTypeId", "modelId", "manufacturerId", "statusId",
+                    "facilityId", "installationState", "asOf");
+            http.getParameterMap().forEach((key, values) -> {
+                if (values[0].isBlank()) {
+                    throw new IllegalArgumentException("Invalid register parameter");
+                }
+            });
+            String[] parts = sort.split(",", -1);
+            if (parts.length != 2 || parts[0].isBlank()) {
+                throw new IllegalArgumentException("Expected sort=field,asc|desc");
+            }
+            var pageQuery = new RegisterPageQuery(page, size, search, parts[0],
+                    RegisterPageQuery.SortDirection.valueOf(parts[1].strip().toUpperCase(Locale.ROOT)));
+            java.time.LocalDate effectiveDate = null;
+            if (asOf != null) {
+                try {
+                    effectiveDate = java.time.LocalDate.parse(asOf);
+                } catch (java.time.format.DateTimeParseException ex) {
+                    throw new IllegalArgumentException("Expected asOf as ISO date", ex);
+                }
+            }
+            return RegisterPageResponse.from(service.equipmentRegister(
+                    new Scope(principal, id(companyId)), pageQuery,
+                    new EquipmentManagementService.EquipmentRegisterFilters(optional(ownerId),
+                            optional(equipmentTypeId), optional(modelId), optional(manufacturerId),
+                            optional(statusId), optional(facilityId), installationState, effectiveDate), locale),
+                    dz.sh.hyflo.modules.engineering.assets.api.mapper.EquipmentManagementMapper::response);
         });
     }
 

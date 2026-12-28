@@ -58,4 +58,13 @@ public final class FacilityManagementResponses {
     public record ProductPage(List<ProductEntry> items, String nextAfterId) {}
     public record PartyPage(List<PartyEntry> items, String nextAfterId) {}
     public record LookupPage(List<LookupEntry> items, String nextAfterId) {}
+    /** Summary for the independent, authorized Facility register. */
+    @io.swagger.v3.oas.annotations.media.Schema(name = "FacilityRegisterEntry")
+    public record FacilityRegisterEntry(String id, String code, String name,
+            LookupEntry facilityType, LookupEntry assetStatus,
+            LookupEntry ownerOrganizationUnit, LookupEntry managerOrganizationUnit,
+            String locality) {}
+    /** OpenAPI schema for the corresponding typed register response. */
+    public record FacilityRegisterPage(List<FacilityRegisterEntry> content, int page, int size,
+            long totalElements, long totalPages, boolean first, boolean last) {}
 }

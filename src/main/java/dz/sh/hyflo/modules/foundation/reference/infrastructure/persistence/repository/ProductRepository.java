@@ -46,4 +46,8 @@ public interface ProductRepository extends Repository<Product, Long> {
     @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
     @org.springframework.data.jpa.repository.Query("select t from Product t where t.id = :id")
     java.util.Optional<Product> lockForFacility(long id);
+
+    @Query("select p from Product p where p.id in :ids")
+    List<Product> findRegisterProducts(@Param("ids") java.util.Set<Long> ids);
+
 }

@@ -76,4 +76,18 @@ public class ProductService {
         if (!productRepository.lockForFacility(id).orElseThrow(IllegalStateException::new).isActive())
             throw new IllegalStateException();
     }
+
+    /** Recorded product references, including inactive references, for a bounded authorized register page. */
+    @Transactional(readOnly = true, propagation = Propagation.MANDATORY)
+    public Map<Long, Entry> recordedProducts(Set<Long> ids) {
+        if (ids.size() > 100 || ids.stream().anyMatch(id -> id == null || id <= 0))
+            throw new IllegalArgumentException("Invalid product reference batch");
+        if (ids.isEmpty()) return Map.of();
+        var result = new HashMap<Long, Entry>();
+        for (var row : productRepository.findRegisterProducts(ids))
+            result.put(row.getId(), new Entry(row.getId(), row.getCode(),
+                    row.getNameAr(), row.getNameFr(), row.getNameEn(), row.isActive()));
+        return Map.copyOf(result);
+    }
+
 }

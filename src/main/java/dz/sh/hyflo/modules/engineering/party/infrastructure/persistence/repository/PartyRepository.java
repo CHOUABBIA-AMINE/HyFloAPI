@@ -43,4 +43,8 @@ public interface PartyRepository extends Repository<Party, Long> {
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select p from Party p where p.id = :id")
     Optional<Party> lockForParty(long id);
+
+    @Query("select p from Party p where p.id in :ids")
+    List<Party> findRegisterParties(@org.springframework.data.repository.query.Param("ids") java.util.Set<Long> ids);
+
 }

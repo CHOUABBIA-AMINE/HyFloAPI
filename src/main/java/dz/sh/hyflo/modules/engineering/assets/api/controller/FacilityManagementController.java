@@ -21,6 +21,8 @@ package dz.sh.hyflo.modules.engineering.assets.api.controller;
 
 import static dz.sh.hyflo.modules.engineering.assets.api.mapper.FacilityManagementMapper.*;
 
+import dz.sh.hyflo.kernel.pagination.RegisterPageQuery;
+import dz.sh.hyflo.platform.web.RegisterPageResponse;
 import dz.sh.hyflo.modules.engineering.assets.api.mapper.FacilityManagementMapper;
 import dz.sh.hyflo.modules.engineering.assets.api.request.FacilityManagementRequests.*;
 import dz.sh.hyflo.modules.engineering.assets.api.response.FacilityManagementResponses.*;
@@ -48,18 +50,66 @@ import org.springframework.web.bind.annotation.*;
 public class FacilityManagementController {
     private final FacilityManagementService service;
 
-    @GetMapping
-    @ApiResponse(responseCode = "200", content = @Content(schema = @Schema(implementation = FacilityPage.class)))
+    @GetMapping(params = "!page")
+    @ApiResponse(responseCode = "200", content = @Content(schema = @Schema(oneOf = {FacilityPage.class, FacilityRegisterPage.class})))
     public ResponseEntity<?> listFacility(
             @AuthenticationPrincipal CurrentIdentity principal,
             @RequestParam("companyId") String companyId,
             @RequestParam(name = "afterId", defaultValue = "0") String afterId,
             @RequestParam(name = "search", required = false) String search,
             @RequestParam(name = "limit", defaultValue = "100") int limit,
+            @RequestParam org.springframework.util.MultiValueMap<String, String> parameters,
             Locale locale) {
-        return reply(HttpStatus.OK, () -> FacilityManagementMapper.facilities(
-                service.list(new Scope(principal, id(companyId)),
-                        cursor(afterId), search, limit, locale)));
+        return reply(HttpStatus.OK, () -> {
+            var allowed = java.util.Set.of("companyId", "afterId", "search", "limit");
+            parameters.forEach((key, values) -> {
+                if (!allowed.contains(key) || values.size() != 1
+                        || (values.getFirst().isBlank() && !key.equals("search"))) {
+                    throw new IllegalArgumentException("Invalid cursor parameter");
+                }
+            });
+            return FacilityManagementMapper.facilities(service.list(new Scope(principal, id(companyId)),
+                    cursor(afterId), search, limit, locale));
+        });
+    }
+
+    @GetMapping(params = "page")
+    @io.swagger.v3.oas.annotations.Operation(summary = "List authorized facilities with pagination")
+    @ApiResponse(responseCode = "200", content = @Content(schema = @Schema(oneOf = {FacilityPage.class, FacilityRegisterPage.class})))
+    public ResponseEntity<?> facilityRegister(
+            @AuthenticationPrincipal CurrentIdentity principal,
+            @RequestParam("companyId") String companyId,
+            @io.swagger.v3.oas.annotations.Parameter(required = false, description = "Selects page mode; omit for legacy cursor mode")
+            @RequestParam("page") int page,
+            @RequestParam(name = "size", defaultValue = "25") int size,
+            @RequestParam(name = "search", required = false) String search,
+            @RequestParam(name = "sort", defaultValue = "code,asc") String sort,
+            @RequestParam(name = "ownerId", required = false) String ownerId,
+            @RequestParam(name = "managerId", required = false) String managerId,
+            @RequestParam(name = "facilityTypeId", required = false) String facilityTypeId,
+            @RequestParam(name = "statusId", required = false) String statusId,
+            @RequestParam(name = "localityId", required = false) String localityId,
+            @RequestParam org.springframework.util.MultiValueMap<String, String> parameters,
+            Locale locale) {
+        return reply(HttpStatus.OK, () -> {
+            var allowed = java.util.Set.of("companyId", "page", "size", "search", "sort",
+                    "ownerId", "managerId", "facilityTypeId", "statusId", "localityId");
+            parameters.forEach((key, values) -> {
+                if (!allowed.contains(key) || values.size() != 1 || values.getFirst().isBlank()) {
+                    throw new IllegalArgumentException("Invalid register parameter");
+                }
+            });
+            String[] parts = sort.split(",", -1);
+            if (parts.length != 2 || parts[0].isBlank()) {
+                throw new IllegalArgumentException("Expected sort=field,asc|desc");
+            }
+            var query = new RegisterPageQuery(page, size, search, parts[0],
+                    RegisterPageQuery.SortDirection.valueOf(parts[1].strip().toUpperCase(Locale.ROOT)));
+            return RegisterPageResponse.from(service.facilityRegister(new Scope(principal, id(companyId)),
+                    query, new FacilityManagementService.FacilityRegisterFilters(optional(ownerId),
+                            optional(managerId), optional(facilityTypeId), optional(statusId), optional(localityId)), locale),
+                    FacilityManagementMapper::response);
+        });
     }
 
     @GetMapping("/{facilityId}")

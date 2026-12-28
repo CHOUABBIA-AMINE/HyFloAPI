@@ -34,6 +34,14 @@ public interface PipelineSegmentRepository extends Repository<PipelineSegment, L
     boolean existsById(Long id);
 
     @Query("""
+            select s.id from PipelineSegment s join s.pipeline p join p.pipelineSystem sys
+            where s.id in :ids and p.ownerOrganizationUnitId in :owners
+              and sys.ownerOrganizationUnitId in :owners
+              and (s.managerOrganizationUnitId is null or s.managerOrganizationUnitId in :owners)
+            """)
+    List<Long> findAdmittedPlacementIds(@Param("ids") Set<Long> ids, @Param("owners") Set<Long> owners);
+
+    @Query("""
             select distinct s.departureFacilityId as departureId, s.arrivalFacilityId as arrivalId
             from PipelineSegment s
             where s.pipeline.id = :pipelineId

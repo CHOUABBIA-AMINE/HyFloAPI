@@ -21,6 +21,11 @@ package dz.sh.hyflo.modules.engineering.assets.infrastructure.persistence.reposi
 
 import dz.sh.hyflo.modules.engineering.assets.domain.model.Equipment;
 import org.springframework.data.repository.Repository;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
+import java.util.Set;
 
 public interface EquipmentRepository extends Repository<Equipment, Long> {
     boolean existsById(Long id);
@@ -37,4 +42,70 @@ public interface EquipmentRepository extends Repository<Equipment, Long> {
     java.util.List<Equipment> directory(java.util.Set<Long> owners, long cursor, String prefix, org.springframework.data.domain.Pageable page);
 
     boolean existsByOwnerOrganizationUnitId(long id);
+    // Caller must resolve nonempty authorized owner scope, escape the search
+    // pattern, and supply allowlisted sorting with an ID tie-breaker.
+    String REGISTER_PREDICATES = """
+            from Equipment x join x.equipmentModel m
+            where x.ownerOrganizationUnitId in :owners
+              and (:ownerId is null or x.ownerOrganizationUnitId = :ownerId)
+              and (:typeId is null or m.equipmentType.id = :typeId)
+              and (:modelId is null or m.id = :modelId)
+              and (:manufacturerId is null or m.manufacturerPartyId = :manufacturerId)
+              and (:statusId is null or x.assetStatus.id = :statusId)
+              and (lower(x.code) like :pattern escape '!'
+                   or lower(x.name) like :pattern escape '!'
+                   or lower(x.serialNumber) like :pattern escape '!'
+                   or lower(m.code) like :pattern escape '!'
+                   or lower(m.name) like :pattern escape '!'
+                   or lower(m.modelNumber) like :pattern escape '!')
+            """;
+
+    @org.springframework.data.jpa.repository.EntityGraph(attributePaths = {"equipmentModel", "equipmentModel.equipmentType", "assetStatus"})
+    @Query(value = "select x " + REGISTER_PREDICATES,
+            countQuery = "select count(x.id) " + REGISTER_PREDICATES)
+    Page<Equipment> registerPage(
+            @Param("owners") Set<Long> owners,
+            @Param("ownerId") Long ownerId,
+            @Param("typeId") Long typeId,
+            @Param("modelId") Long modelId,
+            @Param("manufacturerId") Long manufacturerId,
+            @Param("statusId") Long statusId,
+            @Param("pattern") String pattern,
+            Pageable page);
+
+    // Installation-dependent filters require complete placement visibility,
+    // established by the application before invoking this query. A segment-only
+    // placement counts as installed, even when no Facility is associated.
+    String INSTALLATION_PREDICATES = """
+              and (:facilityId is null or exists (
+                  select i.id from EquipmentInstallation i
+                  where i.equipment.id = x.id and i.facility.id = :facilityId
+                    and i.installationDate <= :asOf
+                    and (i.removalDate is null or i.removalDate > :asOf)))
+              and (:installationState is null
+                  or (:installationState = 'INSTALLED' and exists (
+                      select i.id from EquipmentInstallation i
+                      where i.equipment.id = x.id and i.installationDate <= :asOf
+                        and (i.removalDate is null or i.removalDate > :asOf)))
+                  or (:installationState = 'UNINSTALLED' and not exists (
+                      select i.id from EquipmentInstallation i
+                      where i.equipment.id = x.id and i.installationDate <= :asOf
+                        and (i.removalDate is null or i.removalDate > :asOf))))
+            """;
+
+    @org.springframework.data.jpa.repository.EntityGraph(attributePaths = {"equipmentModel", "equipmentModel.equipmentType", "assetStatus"})
+    @Query(value = "select x " + REGISTER_PREDICATES + INSTALLATION_PREDICATES,
+            countQuery = "select count(x.id) " + REGISTER_PREDICATES + INSTALLATION_PREDICATES)
+    Page<Equipment> registerPageByInstallation(
+            @Param("owners") Set<Long> owners,
+            @Param("ownerId") Long ownerId,
+            @Param("typeId") Long typeId,
+            @Param("modelId") Long modelId,
+            @Param("manufacturerId") Long manufacturerId,
+            @Param("statusId") Long statusId,
+            @Param("pattern") String pattern,
+            @Param("facilityId") Long facilityId,
+            @Param("installationState") String installationState,
+            @Param("asOf") java.time.LocalDate asOf,
+            Pageable page);
 }

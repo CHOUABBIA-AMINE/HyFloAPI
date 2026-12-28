@@ -4240,6 +4240,30 @@ class IdentityAuthorizationIT {
                 .method(method, HttpRequest.BodyPublishers.ofString(body)).build();
     }
 
+    private void assertRegisterPage(String path, String access, String expectedId) throws Exception {
+        var response = get(path, access);
+        assertConfigured(response, 200);
+        assertThat(JsonPath.<List<String>>read(response.body(), "$.content[*].id")).containsExactly(expectedId);
+        assertThat(JsonPath.<Integer>read(response.body(), "$.page")).isZero();
+        assertThat(JsonPath.<Integer>read(response.body(), "$.size")).isEqualTo(1);
+        assertThat(JsonPath.<Number>read(response.body(), "$.totalElements").longValue()).isEqualTo(1L);
+        assertThat(JsonPath.<Number>read(response.body(), "$.totalPages").longValue()).isEqualTo(1L);
+        assertThat(JsonPath.<Boolean>read(response.body(), "$.first")).isTrue();
+        assertThat(JsonPath.<Boolean>read(response.body(), "$.last")).isTrue();
+    }
+
+    private void assertRegisterBeyondLast(String path, String access) throws Exception {
+        var response = get(path, access);
+        assertConfigured(response, 200);
+        assertThat(JsonPath.<List<Object>>read(response.body(), "$.content")).isEmpty();
+        assertThat(JsonPath.<Integer>read(response.body(), "$.page")).isEqualTo(1);
+        assertThat(JsonPath.<Integer>read(response.body(), "$.size")).isEqualTo(1);
+        assertThat(JsonPath.<Number>read(response.body(), "$.totalElements").longValue()).isEqualTo(1L);
+        assertThat(JsonPath.<Number>read(response.body(), "$.totalPages").longValue()).isEqualTo(1L);
+        assertThat(JsonPath.<Boolean>read(response.body(), "$.first")).isFalse();
+        assertThat(JsonPath.<Boolean>read(response.body(), "$.last")).isTrue();
+    }
+
     private static void assertConfigured(HttpResponse<String> response, int status) {
         assertThat(response.statusCode()).isEqualTo(status);
         assertThat(response.headers().firstValue("Cache-Control"))
@@ -4380,6 +4404,8 @@ class IdentityAuthorizationIT {
         String write = login("fac-writer");
         assertProblem(get(SYSTEMS + query, null), 401, "AUTHENTICATION_REQUIRED");
         assertProblem(get(SYSTEMS + query, token), 403, "ACCESS_DENIED");
+        assertConfigured(get(SYSTEMS + query + "&page=0", null), 401);
+        assertConfigured(get(SYSTEMS + query + "&page=0", token), 403);
         long view = topologyRole(admin, "NET_VIEW", "read");
         long edit = topologyRole(admin, "NET_EDIT", "manage");
         String pair = networkBody("'readRoleId':%d,'manageRoleId':%d", view, edit);
@@ -4391,6 +4417,18 @@ class IdentityAuthorizationIT {
         assertConfigured(post(alarmGrants(writer) + query, grantBody(edit, end.minusSeconds(60)), token), 201);
         assertConfigured(post(alarmGrants(manager) + "/" + temporary + "/revoke" + query, "", admin), 204);
         assertProblem(get(SYSTEMS + query, write), 403, "ACCESS_DENIED");
+        assertConfigured(get(SYSTEMS + query + "&page=0", write), 403);
+        assertConfigured(get(SYSTEMS + query + "&page=0&size=101", read), 400);
+        assertConfigured(get(SYSTEMS + query + "&page=0&afterId=0", read), 400);
+        assertConfigured(get(SYSTEMS + query + "&size=1", read), 400);
+        assertConfigured(get(SYSTEMS + query + "&sort=code,asc", read), 400);
+        assertConfigured(get(SYSTEMS + query + "&page=0&page=1", read), 400);
+        assertConfigured(get(SYSTEMS + query + "&page=0&size=", read), 400);
+        assertConfigured(get(SYSTEMS + query + "&page=0&search=", read), 400);
+        assertConfigured(get(SYSTEMS + query + "&page=0&unknown=1", read), 400);
+        assertConfigured(get(SYSTEMS + query + "&page=0&limit=1", read), 400);
+        assertConfigured(get(SYSTEMS + query + "&afterId=0&afterId=1", read), 400);
+        assertConfigured(get(SYSTEMS + query + "&page=0&sort=unknown,asc", read), 400);
         var data = partyData();
         long product = new TransactionTemplate(transactions).execute(tx -> mapProduct("NET_GAS", true).getId());
         long supplier = new TransactionTemplate(transactions).execute(tx -> {
@@ -4428,6 +4466,19 @@ class IdentityAuthorizationIT {
                 status, network.station(), network.siblingFacility());
         String pipeId = acknowledged(post(pipes + query, pipeline, write), 201, 2);
         String pipe = pipes + "/" + pipeId;
+        assertRegisterPage(SYSTEMS + query + "&page=0&size=1&search=NET_SYSTEM", read, systemId);
+        assertProblem(get(SYSTEMS + "?companyId=" + setup.companies().second() + "&page=0", read), 403, "ACCESS_DENIED");
+        assertProblem(get("/v1/topology/pipelines?companyId=" + setup.companies().second() + "&page=0", read), 403, "ACCESS_DENIED");
+        assertRegisterBeyondLast(SYSTEMS + query + "&page=1&size=1&search=NET_SYSTEM", read);
+        assertRegisterBeyondLast("/v1/topology/pipelines" + query + "&page=1&size=1&search=NET_LINE", read);
+        assertRegisterPage("/v1/topology/pipelines" + query + "&page=0&size=1&search=NET_LINE", read, pipeId);
+        assertRegisterPage("/v1/topology/pipelines" + query + "&page=0&size=1&search=NET_LINE&systemId=" + systemId, read, pipeId);
+        assertConfigured(get("/v1/topology/pipelines" + query + "&page=0", write), 403);
+        assertConfigured(get("/v1/topology/pipelines" + query + "&size=1", read), 400);
+        assertConfigured(get("/v1/topology/pipelines" + query + "&page=0&page=1", read), 400);
+        assertConfigured(get("/v1/topology/pipelines" + query + "&page=0&afterId=0", read), 400);
+        assertConfigured(get("/v1/topology/pipelines" + query + "&page=0&size=", read), 400);
+        assertConfigured(get("/v1/topology/pipelines" + query + "&page=0&unknown=1", read), 400);
         assertConfigured(post(pipes + query, pipeline, write), 409);
         assertThat(JsonPath.<String>read(get(pipe + query, read).body(), "$.version")).isEqualTo("2");
         assertProblem(get(SYSTEMS + "/" + network.empty() + "/pipelines/" + pipeId + query, read), 403, "ACCESS_DENIED");
@@ -4532,7 +4583,9 @@ class IdentityAuthorizationIT {
                     .values().anySatisfy(schema -> assertThat(schema.toString()).contains("#/components/schemas/" + expected.getLast()));
         }
         assertThat(JsonPath.<Map<String, Object>>read(api.body(), "$.paths['/v1/topology/systems'].get.responses['200']"))
-                .asString().contains("SystemPage");
+                .asString().contains("SystemPage", "SystemRegisterPage");
+        assertThat(JsonPath.<Map<String, Object>>read(api.body(), "$.paths['/v1/topology/pipelines'].get.responses['200']"))
+                .asString().contains("PipelineRegisterPage");
         assertConfigured(post(alarmGrants(reader) + "/" + grant + "/revoke" + query, "", admin), 204);
         assertProblem(get(pipe + query, read), 403, "ACCESS_DENIED");
     }
@@ -4701,6 +4754,8 @@ class IdentityAuthorizationIT {
         String write = login("fac-writer");
         assertProblem(get(FACILITIES + query, null), 401, "AUTHENTICATION_REQUIRED");
         assertProblem(get(FACILITIES + query, token), 403, "ACCESS_DENIED");
+        assertConfigured(get(FACILITIES + query + "&page=0", null), 401);
+        assertConfigured(get(FACILITIES + query + "&page=0", token), 403);
         long view = facilityRole(admin, "FAC_VIEW", "read");
         long edit = facilityRole(admin, "FAC_EDIT", "manage");
         String pair = facilityBody("'readRoleId':%d,'manageRoleId':%d", view, edit);
@@ -4712,6 +4767,18 @@ class IdentityAuthorizationIT {
         assertConfigured(post(alarmGrants(writer) + query, grantBody(edit, end.minusSeconds(60)), token), 201);
         assertConfigured(post(alarmGrants(manager) + "/" + temporary + "/revoke" + query, "", admin), 204);
         assertProblem(get(FACILITIES + query, write), 403, "ACCESS_DENIED");
+        assertConfigured(get(FACILITIES + query + "&page=0", write), 403);
+        assertConfigured(get(FACILITIES + query + "&page=0&size=101", read), 400);
+        assertConfigured(get(FACILITIES + query + "&page=0&afterId=0", read), 400);
+        assertConfigured(get(FACILITIES + query + "&size=1", read), 400);
+        assertConfigured(get(FACILITIES + query + "&sort=code,asc", read), 400);
+        assertConfigured(get(FACILITIES + query + "&page=0&page=1", read), 400);
+        assertConfigured(get(FACILITIES + query + "&page=0&size=", read), 400);
+        assertConfigured(get(FACILITIES + query + "&page=0&search=", read), 400);
+        assertConfigured(get(FACILITIES + query + "&page=0&unknown=1", read), 400);
+        assertConfigured(get(FACILITIES + query + "&page=0&limit=1", read), 400);
+        assertConfigured(get(FACILITIES + query + "&afterId=0&afterId=1", read), 400);
+        assertConfigured(get(FACILITIES + query + "&page=0&sort=unknown,asc", read), 400);
         String station = FACILITIES + "/" + network.station();
         var graphicalRef = syntheticSymbol(network.station());
         String detail = get(station + query, read).body();
@@ -4752,6 +4819,9 @@ class IdentityAuthorizationIT {
         assertConfigured(post(FACILITIES + query, create.replace("123.456", "-1"), write), 400);
         String id = JsonPath.read(facilityResult(post(FACILITIES + query, create, write), 201, 0), "$.facilityId");
         String isolated = FACILITIES + "/" + id;
+        assertRegisterPage(FACILITIES + query + "&page=0&size=1&search=FAC_NEW", read, id);
+        assertProblem(get(FACILITIES + "?companyId=" + setup.companies().second() + "&page=0", read), 403, "ACCESS_DENIED");
+        assertRegisterBeyondLast(FACILITIES + query + "&page=1&size=1&search=FAC_NEW", read);
         String isolatedPage = SHARED_FACILITIES + "?afterId=" + network.pageIds().getLast();
         var createdMap = get(isolatedPage, admin);
         assertSharedMapPage(createdMap);
@@ -4846,7 +4916,7 @@ class IdentityAuthorizationIT {
                     .values().anySatisfy(schema -> assertThat(schema.toString()).contains("#/components/schemas/" + expected.getLast()));
         }
         assertThat(JsonPath.<Map<String, Object>>read(api.body(), "$.paths['/v1/facilities'].get.responses['200']"))
-                .asString().contains("FacilityPage");
+                .asString().contains("FacilityPage", "FacilityRegisterPage");
         // Facility and equipment LookupEntry records have distinct fields. Resolve the actual
         // endpoint response links, not the ambiguous Java simple name.
         String schemaRoot = "$.components.schemas.";
@@ -4941,7 +5011,16 @@ class IdentityAuthorizationIT {
         String withoutLocality = get(FACILITIES + "/" + expectedIds.get(1) + query, read).body();
         assertThat(JsonPath.<Object>read(withoutLocality, "$.location.localityId")).isNull();
         assertThat(JsonPath.<Object>read(withoutLocality, "$.location.localityLabel")).isNull();
+        String localityRegister = filtered + "&page=0&size=1&localityId=" + data.town();
+        assertRegisterPage(localityRegister, read, expectedIds.getFirst());
+        assertProblem(get(localityRegister, write), 403, "ACCESS_DENIED");
+        var absentLocalityPage = get(filtered + "&page=0&size=1&localityId=" + Long.MAX_VALUE, read);
+        assertConfigured(absentLocalityPage, 200);
+        assertThat(JsonPath.<Number>read(absentLocalityPage.body(), "$.totalElements").longValue()).isZero();
         new TransactionTemplate(transactions).executeWithoutResult(tx -> entityManager.find(Locality.class, data.town()).retire());
+        var inactiveLocalityPage = get(localityRegister, read);
+        assertConfigured(inactiveLocalityPage, 200);
+        assertThat(JsonPath.<Number>read(inactiveLocalityPage.body(), "$.totalElements").longValue()).isZero();
         String inactiveLocality = get(recordedFacility, read).body();
         assertThat(JsonPath.<String>read(inactiveLocality, "$.location.localityId")).isEqualTo(Long.toString(data.town()));
         assertThat(JsonPath.<Object>read(inactiveLocality, "$.location.localityLabel")).isNull();
@@ -7869,6 +7948,8 @@ class IdentityAuthorizationIT {
         String write = login("fac-writer");
         assertProblem(get(EQUIPMENT + query, null), 401, "AUTHENTICATION_REQUIRED");
         assertProblem(get(EQUIPMENT + query, token), 403, "ACCESS_DENIED");
+        assertConfigured(get(EQUIPMENT + query + "&page=0", null), 401);
+        assertConfigured(get(EQUIPMENT + query + "&page=0", token), 403);
         long view = equipmentRole(admin, "EQ_VIEW", "read");
         long edit = equipmentRole(admin, "EQ_EDIT", "manage");
         String pair = networkBody("'readRoleId':%d,'manageRoleId':%d", view, edit);
@@ -7881,6 +7962,18 @@ class IdentityAuthorizationIT {
         assertConfigured(post(alarmGrants(writer) + query, grantBody(edit, end.minusSeconds(60)), token), 201);
         assertConfigured(post(alarmGrants(manager) + "/" + temporary + "/revoke" + query, "", admin), 204);
         assertProblem(get(EQUIPMENT + query, write), 403, "ACCESS_DENIED");
+        assertConfigured(get(EQUIPMENT + query + "&page=0", write), 403);
+        assertConfigured(get(EQUIPMENT + query + "&page=0&size=101", read), 400);
+        assertConfigured(get(EQUIPMENT + query + "&page=0&afterId=0", read), 400);
+        assertConfigured(get(EQUIPMENT + query + "&size=1", read), 400);
+        assertConfigured(get(EQUIPMENT + query + "&sort=code,asc", read), 400);
+        assertConfigured(get(EQUIPMENT + query + "&page=0&page=1", read), 400);
+        assertConfigured(get(EQUIPMENT + query + "&page=0&size=", read), 400);
+        assertConfigured(get(EQUIPMENT + query + "&page=0&search=", read), 400);
+        assertConfigured(get(EQUIPMENT + query + "&page=0&unknown=1", read), 400);
+        assertConfigured(get(EQUIPMENT + query + "&page=0&limit=1", read), 400);
+        assertConfigured(get(EQUIPMENT + query + "&afterId=0&afterId=1", read), 400);
+        assertConfigured(get(EQUIPMENT + query + "&page=0&sort=unknown,asc", read), 400);
         var d = equipmentData(setup.companies(), network, network.selected());
         String lookups = EQUIPMENT + "/lookups/";
         var model = get(lookups + "models" + query + "&equipmentTypeId=" + d.type() + "&search=eq_", read);
@@ -7903,6 +7996,13 @@ class IdentityAuthorizationIT {
         assertConfigured(putOrganization(row + "/profile" + query, change(0, profile + ",'code':'NEW'"), token), 400);
         assertConfigured(putOrganization(row + "/profile" + query, change(0, profile + ",'equipmentModelId':'99'"), token), 400);
         acknowledged(putOrganization(row + "/profile" + query, change(0, profile), token), 200, 1);
+        assertRegisterPage(EQUIPMENT + query + "&page=0&size=1&search=Private%20serial", read, id);
+        assertRegisterBeyondLast(EQUIPMENT + query + "&page=1&size=1&search=Private%20serial", read);
+        assertConfigured(get(EQUIPMENT + "?companyId=" + setup.companies().second() + "&page=0", read), 403);
+        assertConfigured(get(EQUIPMENT + query + "&page=0&asOf=not-a-date", read), 400);
+        assertConfigured(get(EQUIPMENT + query + "&page=0&installationState=UNKNOWN", read), 400);
+        assertProblem(get(EQUIPMENT + query + "&page=0&installationState=INSTALLED", read), 403, "ACCESS_DENIED");
+        assertProblem(get(EQUIPMENT + query + "&page=0&facilityId=" + network.station(), read), 403, "ACCESS_DENIED");
         acknowledged(putOrganization(row + "/ownership" + query, change(1, "'ownerOrganizationUnitId':'%d'", d.owner()), token), 200, 2);
         acknowledged(putOrganization(row + "/status" + query, change(2, "'assetStatusId':'%d'", d.next()), token), 200, 3);
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM T_30_02_10 WHERE F_01='STATUS_CHANGED' AND F_05=?", Long.class, id)).isOne();
@@ -8049,9 +8149,136 @@ class IdentityAuthorizationIT {
                     .values().anySatisfy(schema -> assertThat(schema.toString()).contains("#/components/schemas/" + expected.getLast()));
         }
         assertThat(JsonPath.<Map<String, Object>>read(api.body(), "$.paths['/v1/equipment'].get.responses['200']"))
-                .asString().contains("EquipmentPage");
+                .asString().contains("EquipmentPage", "EquipmentRegisterPage");
+        // Independent placement permissions: preserve the equipment-only denial above.
+        String register = EQUIPMENT + query + "&page=0&size=1&search=EQ_MASTER";
+        var hidden = get(register + "&asOf=2021-01-01", read);
+        assertConfigured(hidden, 200);
+        assertThat(JsonPath.<Object>read(hidden.body(), "$.content[0].installationFacility")).isNull();
+        new TransactionTemplate(transactions).executeWithoutResult(tx -> {
+            var actor = entityManager.find(User.class, setup.administrator());
+            var subject = entityManager.find(User.class, reader);
+            var scope = AuthorizationScope.global(company);
+            var from = Instant.now().truncatedTo(java.time.temporal.ChronoUnit.SECONDS).minusSeconds(10);
+            grant(subject, role("EQ_REGISTER_F", permission("facility.read")), scope, from, null, actor);
+        });
+        assertProblem(get(register + "&installationState=INSTALLED&asOf=2021-01-01", read), 403, "ACCESS_DENIED");
+        new TransactionTemplate(transactions).executeWithoutResult(tx -> {
+            var actor = entityManager.find(User.class, setup.administrator());
+            var subject = entityManager.find(User.class, reader);
+            grant(subject, role("EQ_REGISTER_T", permission("topology.read")), AuthorizationScope.global(company),
+                    Instant.now().truncatedTo(java.time.temporal.ChronoUnit.SECONDS).minusSeconds(10), null, actor);
+        });
+        assertRegisterPage(register + "&installationState=UNINSTALLED&asOf=2020-12-31", read, id);
+        String facilityFilter = register + "&installationState=INSTALLED&asOf=2021-01-01&facilityId=" + network.station();
+        assertRegisterPage(facilityFilter, read, id);
+        var visible = get(facilityFilter, read);
+        assertThat(JsonPath.<String>read(visible.body(), "$.content[0].installationFacility.id"))
+                .isEqualTo(String.valueOf(network.station()));
+        assertThat(JsonPath.<String>read(visible.body(), "$.content[0].asOf")).isEqualTo("2021-01-01");
+        // At the Facility removal boundary a segment-only placement begins.
+        assertRegisterPage(register + "&installationState=INSTALLED&asOf=2024-01-01", read, id);
+        var segmentOnly = get(register + "&installationState=INSTALLED&asOf=2024-01-01", read);
+        assertConfigured(segmentOnly, 200);
+        assertThat(JsonPath.<Object>read(segmentOnly.body(), "$.content[0].installationFacility")).isNull();
+        for (String filter : List.of("&facilityId=" + network.station() + "&asOf=2024-01-01",
+                "&installationState=UNINSTALLED&asOf=2024-01-01",
+                "&installationState=INSTALLED&asOf=2024-03-01")) {
+            var empty = get(register + filter, read);
+            assertConfigured(empty, 200);
+            assertThat(JsonPath.<List<Object>>read(empty.body(), "$.content")).isEmpty();
+            assertThat(JsonPath.<Number>read(empty.body(), "$.totalElements").longValue()).isZero();
+        }
+        assertRegisterPage(register + "&installationState=UNINSTALLED&asOf=2024-03-01", read, id);
+        assertProblem(get(register + "&facilityId=" + network.foreignFacility(), read), 403, "ACCESS_DENIED");
+        // Synthetic ownership drift: an existing effective placement becomes hidden.
+        Long previousHostOwner = new TransactionTemplate(transactions).execute(tx -> {
+            var host = entityManager.find(Facility.class, network.station());
+            var previous = host.getOwnerOrganizationUnitId();
+            host.correctOwnership(entityManager.find(Facility.class, network.foreignFacility()).getOwnerOrganizationUnitId());
+            return previous;
+        });
+        try {
+            var concealed = get(register + "&asOf=2021-01-01", read);
+            assertConfigured(concealed, 200);
+            assertThat(JsonPath.<Object>read(concealed.body(), "$.content[0].installationFacility")).isNull();
+            for (String stateFilter : List.of("INSTALLED", "UNINSTALLED")) {
+                var denied = get(register + "&installationState=" + stateFilter + "&asOf=2021-01-01", read);
+                assertProblem(denied, 403, "ACCESS_DENIED");
+                assertThat(denied.body()).doesNotContain("totalElements", "installationFacility");
+            }
+        } finally {
+            new TransactionTemplate(transactions).executeWithoutResult(tx ->
+                    entityManager.find(Facility.class, network.station()).correctOwnership(previousHostOwner));
+        }
+        assertRegisterPage(facilityFilter, read, id);
+
+        // More than one 50-ID batch at the same effective date; fixtures are isolated to this test.
+        long lastBulkSegment = new TransactionTemplate(transactions).execute(tx -> {
+            var source = entityManager.find(Equipment.class, Long.valueOf(id));
+            var originalLine = entityManager.find(Pipeline.class, d.pipe());
+            var bulkLine = new Pipeline("B06_BULK_LINE", "Batch test pipeline", "DN500", null,
+                    BigDecimal.valueOf(51), null, null, null, null, null, null, null,
+                    null, null, null, null, null, originalLine.getOwnerOrganizationUnitId(), null, null,
+                    originalLine.getPipelineSystem(), originalLine.getPipelineType(), originalLine.getOperationalStatus());
+            entityManager.persist(bulkLine);
+            long last = 0;
+            for (int i = 0; i < 51; i++) {
+                var segment = routeSegment("B06_BULK_SEG_" + i, bulkLine, i, i + 1, null, null);
+                var asset = new Equipment("B06_BULK_EQ_" + i, "Batch test equipment", null, null,
+                        null, null, null, source.getOwnerOrganizationUnitId(), source.getEquipmentModel(), source.getAssetStatus());
+                entityManager.persist(asset);
+                entityManager.persist(new EquipmentInstallation(LocalDate.parse("2024-01-01"), null, null,
+                        segment.getId(), null, null, asset, null));
+                last = segment.getId();
+            }
+            return last;
+        });
+        var statistics = entityManager.getEntityManagerFactory().unwrap(org.hibernate.SessionFactory.class).getStatistics();
+        boolean previousStatistics = statistics.isStatisticsEnabled();
+        statistics.setStatisticsEnabled(true);
+        try {
+            long before = bulkPlacementQueryCount(statistics);
+            assertRegisterPage(register + "&installationState=INSTALLED&asOf=2024-01-01", read, id);
+            assertThat(bulkPlacementQueryCount(statistics) - before).isEqualTo(2);
+            long unitsBefore = registerQueryCount(statistics, "select u from OrganizationUnit u where u.id in :ids");
+            long partiesBefore = registerQueryCount(statistics, "select p from Party p where p.id in :ids");
+            var bulkPage = get(EQUIPMENT + query + "&page=0&size=100&search=B06_BULK_EQ"
+                    + "&installationState=INSTALLED&asOf=2024-01-01", read);
+            assertConfigured(bulkPage, 200);
+            assertThat(JsonPath.<Number>read(bulkPage.body(), "$.totalElements").longValue()).isEqualTo(51);
+            assertThat(JsonPath.<List<Object>>read(bulkPage.body(), "$.content")).hasSize(51);
+            assertThat(registerQueryCount(statistics, "select u from OrganizationUnit u where u.id in :ids") - unitsBefore)
+                    .isEqualTo(1);
+            assertThat(registerQueryCount(statistics, "select p from Party p where p.id in :ids") - partiesBefore)
+                    .isEqualTo(1);
+        } finally {
+            statistics.setStatisticsEnabled(previousStatistics);
+        }
+        new TransactionTemplate(transactions).executeWithoutResult(tx ->
+                entityManager.find(PipelineSegment.class, lastBulkSegment).assignManager(setup.companies().second()));
+        try {
+            var denied = get(register + "&installationState=INSTALLED&asOf=2024-01-01", read);
+            assertProblem(denied, 403, "ACCESS_DENIED");
+            assertThat(denied.body()).doesNotContain("totalElements", "installationFacility");
+        } finally {
+            new TransactionTemplate(transactions).executeWithoutResult(tx ->
+                    entityManager.find(PipelineSegment.class, lastBulkSegment).assignManager(null));
+        }
+        assertRegisterPage(register + "&installationState=INSTALLED&asOf=2024-01-01", read, id);
+
         assertConfigured(post(alarmGrants(reader) + "/" + grant + "/revoke" + query, "", admin), 204);
         assertProblem(get(row + query, read), 403, "ACCESS_DENIED");
+        assertProblem(get(register + "&installationState=INSTALLED&asOf=2021-01-01", read), 403, "ACCESS_DENIED");
+    }
+
+    private static long bulkPlacementQueryCount(org.hibernate.stat.Statistics statistics) {
+        return registerQueryCount(statistics, "select s.id from PipelineSegment s join s.pipeline p join p.pipelineSystem sys");
+    }
+
+    private static long registerQueryCount(org.hibernate.stat.Statistics statistics, String hql) {
+        return java.util.Arrays.stream(statistics.getQueries()).filter(q -> q.contains(hql))
+                .mapToLong(q -> statistics.getQueryStatistics(q).getExecutionCount()).sum();
     }
 
     @Test

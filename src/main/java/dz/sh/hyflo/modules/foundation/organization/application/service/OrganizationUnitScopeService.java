@@ -167,4 +167,22 @@ public class OrganizationUnitScopeService {
     public interface AlarmDependencies {
         boolean referencesUnit(long unitId);
     }
+
+    /** Recorded labels for an already-authorized company; never disclose units outside live eligible scope. */
+    @Transactional(readOnly = true, propagation = Propagation.MANDATORY)
+    public java.util.Map<Long, FacilityUnit> recordedUnits(long company, Set<Long> ids, LocalDate date) {
+        Objects.requireNonNull(ids, "ids");
+        if (ids.size() > 200 || ids.stream().anyMatch(id -> id == null || id <= 0))
+            throw new IllegalArgumentException("Invalid unit reference batch");
+        if (ids.isEmpty()) return java.util.Map.of();
+        var admitted = new HashSet<>(eligibleOperatingOwnerIds(company, date));
+        admitted.retainAll(ids);
+        if (admitted.isEmpty()) return java.util.Map.of();
+        var result = new java.util.HashMap<Long, FacilityUnit>();
+        for (var row : organizationUnits.findRegisterUnits(admitted))
+            result.put(row.getId(), new FacilityUnit(row.getId(), row.getCode(),
+                    row.getNameAr(), row.getNameFr(), row.getNameEn()));
+        return java.util.Map.copyOf(result);
+    }
+
 }

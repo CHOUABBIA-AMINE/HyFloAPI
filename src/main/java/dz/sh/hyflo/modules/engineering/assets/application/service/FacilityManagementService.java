@@ -32,6 +32,9 @@ import dz.sh.hyflo.modules.foundation.reference.application.service.LocationServ
 import dz.sh.hyflo.modules.foundation.reference.application.service.LocationService.FacilityPoint;
 import dz.sh.hyflo.modules.foundation.reference.application.service.PartyGeographyService;
 import dz.sh.hyflo.modules.foundation.reference.application.service.ProductService;
+import dz.sh.hyflo.kernel.pagination.RegisterPageQuery;
+import dz.sh.hyflo.kernel.pagination.RegisterPageResult;
+import org.springframework.data.domain.Sort;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.LockModeType;
 import java.math.BigDecimal;
@@ -86,6 +89,14 @@ public class FacilityManagementService {
     }
     public record Summary(long facilityId, String code, String name, long version, Ref type, Ref status,
             Long locationId, LocalDate decommissioningDate, LocalDate retirementDate) {}
+    public record FacilityRegisterFilters(Long ownerId, Long managerId, Long facilityTypeId, Long statusId,
+            Long localityId) {
+        public FacilityRegisterFilters(Long ownerId, Long managerId, Long facilityTypeId, Long statusId) {
+            this(ownerId, managerId, facilityTypeId, statusId, null);
+        }
+    }
+    public record FacilityRegisterEntry(long id, String code, String name, Ref facilityType, Ref assetStatus,
+            Ref ownerOrganizationUnit, Ref managerOrganizationUnit, String locality) {}
     public record Detail(Summary summary, BigDecimal nominalCapacity, LocalDate installationDate, LocalDate commissioningDate,
             Ref owner, Ref manager, Ref supplier, Ref parent, FacilityPoint location,
             String localityLabel, String capacityUnitCode, String capacityUnitLabel) {}
@@ -96,6 +107,68 @@ public class FacilityManagementService {
 
     public record ConnectionLink(long connectionId, long version, Summary peer) {}
     public record ConnectionResult(long facilityId, long facilityVersion, long connectionId, Long connectionVersion) {}
+
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    public RegisterPageResult<FacilityRegisterEntry> facilityRegister(Scope scope, RegisterPageQuery query,
+            FacilityRegisterFilters filters, Locale locale) {
+        access.read(scope.user(), scope.company());
+        var admitted = owners(scope);
+        Objects.requireNonNull(filters, "filters");
+        if (!Set.of("code", "name", "id").contains(query.sortField()) || query.offset() > Integer.MAX_VALUE)
+            throw new IllegalArgumentException("Unsupported register sort or offset");
+        var sort = Sort.by(Sort.Direction.valueOf(query.sortDirection().name()), query.sortField());
+        if (!query.sortField().equals("id")) sort = sort.and(Sort.by("id"));
+        for (Long id : new Long[] {filters.ownerId(), filters.managerId(), filters.facilityTypeId(),
+                filters.statusId(), filters.localityId()}) {
+            if (id != null && id <= 0) throw new IllegalArgumentException("Invalid register filter ID");
+        }
+        if (filters.ownerId() != null && !admitted.contains(filters.ownerId())) throw denied();
+        if (filters.managerId() != null && (!admitted.contains(filters.managerId())
+                || organization.recordedUnit(scope.company(), filters.managerId(), today()) == null)) throw denied();
+        var pageable = PageRequest.of(query.page(), query.size(), sort);
+        String pattern = "%" + prefix(query.search());
+        org.springframework.data.domain.Page<Facility> rows;
+        if (filters.localityId() == null) {
+            rows = facilities.registerPage(admitted, filters.ownerId(), filters.managerId(),
+                    filters.facilityTypeId(), filters.statusId(), pattern, pageable);
+        } else {
+            rows = facilities.registerPageByLocality(admitted, filters.ownerId(), filters.managerId(),
+                    filters.facilityTypeId(), filters.statusId(), pattern, filters.localityId(), pageable);
+        }
+        var locationIds = new HashSet<Long>();
+        for (var row : rows.getContent()) {
+            if (row.getLocationId() != null) locationIds.add(row.getLocationId());
+        }
+        String language = Set.of("en", "fr", "ar").contains(locale.getLanguage()) ? locale.getLanguage() : "en";
+        Map<Long, String> localityLabels = new java.util.HashMap<>();
+        var batch = new HashSet<Long>();
+        for (Long locationId : locationIds) {
+            batch.add(locationId);
+            if (batch.size() == LocationService.LOCATION_BATCH_LIMIT) {
+                localityLabels.putAll(locations.recordedLocalityLabels(batch, language));
+                batch.clear();
+            }
+        }
+        if (!batch.isEmpty()) localityLabels.putAll(locations.recordedLocalityLabels(batch, language));
+        var unitIds = new HashSet<Long>();
+        for (var row : rows.getContent()) {
+            unitIds.add(row.getOwnerOrganizationUnitId());
+            if (row.getManagerOrganizationUnitId() != null && admitted.contains(row.getManagerOrganizationUnitId()))
+                unitIds.add(row.getManagerOrganizationUnitId());
+        }
+        var units = organization.recordedUnits(scope.company(), unitIds, today());
+        var items = rows.getContent().stream().map(row -> new FacilityRegisterEntry(
+                row.getId(), row.getCode(), row.getName(), type(row.getFacilityType(), locale),
+                status(row.getAssetStatus(), locale), registerUnit(locale, units.get(row.getOwnerOrganizationUnitId())),
+                row.getManagerOrganizationUnitId() != null && admitted.contains(row.getManagerOrganizationUnitId())
+                        ? registerUnit(locale, units.get(row.getManagerOrganizationUnitId())) : null,
+                row.getLocationId() == null ? null : localityLabels.get(row.getLocationId()))).toList();
+        return new RegisterPageResult<>(items, query.page(), query.size(), rows.getTotalElements());
+    }
+    private static Ref registerUnit(Locale locale, OrganizationUnitScopeService.FacilityUnit row) {
+        if (row == null) throw denied();
+        return Ref.basic(row.id(), row.code(), label(locale, null, row.ar(), row.fr(), row.en()), true);
+    }
 
     private static LocalDate today() { return LocalDate.now(ZoneOffset.UTC); }
     private static AccessDeniedException denied() { return new AccessDeniedException("Access denied"); }

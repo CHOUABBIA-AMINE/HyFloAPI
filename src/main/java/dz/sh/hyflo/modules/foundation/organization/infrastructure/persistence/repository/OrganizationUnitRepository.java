@@ -74,4 +74,8 @@ public interface OrganizationUnitRepository extends Repository<OrganizationUnit,
           and (u.validTo is null or u.validTo > :day)
         """)
     Optional<Long> currentEligibleId(long id, java.time.LocalDate day);
+
+    @Query("select u from OrganizationUnit u where u.id in :ids")
+    List<OrganizationUnit> findRegisterUnits(@Param("ids") Set<Long> ids);
+
 }

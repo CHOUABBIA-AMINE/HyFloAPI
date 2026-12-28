@@ -217,6 +217,7 @@ public class IdentitySecurityConfiguration {
                                 "/v1/equipment/{equipmentId}/attributes/{valueId}/end").authenticated()
                         .requestMatchers(HttpMethod.GET,
                                 "/v1/topology/systems",
+                                "/v1/topology/pipelines",
                                 "/v1/topology/systems/{systemId}",
                                 "/v1/topology/systems/{systemId}/pipelines",
                                 "/v1/topology/systems/{systemId}/pipelines/{pipelineId}",

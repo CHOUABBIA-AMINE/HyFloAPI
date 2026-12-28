@@ -361,4 +361,21 @@ public final class TopologyManagementMapper {
                 text(r.nextAfterId()));
     }
 
+    public static TopologyManagementResponses.SystemRegisterEntry response(
+            TopologyManagementService.SystemRegisterEntry r) {
+        return new TopologyManagementResponses.SystemRegisterEntry(
+                text(r.id()), r.code(), r.name(), response(r.product()),
+                response(r.systemType()), response(r.operationalStatus()),
+                response(r.ownerOrganizationUnit()));
+    }
+
+    public static TopologyManagementResponses.PipelineRegisterEntry response(
+            TopologyManagementService.PipelineRegisterEntry r) {
+        return new TopologyManagementResponses.PipelineRegisterEntry(
+                text(r.id()), r.code(), r.name(), response(r.pipelineSystem()),
+                response(r.product()), response(r.pipelineType()), text(r.lengthKm()),
+                r.nominalDiameter(), response(r.operationalStatus()),
+                response(r.ownerOrganizationUnit()));
+    }
+
 }

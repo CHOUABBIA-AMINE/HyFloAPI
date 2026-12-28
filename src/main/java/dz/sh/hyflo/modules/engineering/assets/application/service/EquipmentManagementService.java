@@ -32,6 +32,9 @@ import dz.sh.hyflo.modules.foundation.identity.application.service.EquipmentMana
 import dz.sh.hyflo.modules.foundation.identity.application.service.SessionAuthenticationService.CurrentIdentity;
 import dz.sh.hyflo.modules.foundation.organization.application.service.OrganizationUnitScopeService;
 import dz.sh.hyflo.modules.foundation.reference.application.service.MeasurementReferenceService;
+import dz.sh.hyflo.kernel.pagination.RegisterPageQuery;
+import dz.sh.hyflo.kernel.pagination.RegisterPageResult;
+import org.springframework.data.domain.Sort;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.LockModeType;
 import java.math.BigDecimal;
@@ -51,6 +54,8 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional(isolation = Isolation.READ_COMMITTED)
 public class EquipmentManagementService implements AssetDependencies {
     private final EquipmentManagementAuthorizationService access;
+    private final dz.sh.hyflo.modules.foundation.identity.application.service.EffectiveAuthorizationService effectiveAuthorization;
+    private final dz.sh.hyflo.modules.foundation.identity.application.service.TopologyManagementAuthorizationService topologyAccess;
     private final EquipmentManagementAuditService audit;
     private final EquipmentPlacementReferenceService topology;
     private final OrganizationUnitScopeService organization;
@@ -387,6 +392,105 @@ public class EquipmentManagementService implements AssetDependencies {
     public Page<EquipmentDetail> equipmentPage(Scope scope, long after, String search, Locale locale) {
         var ctx = reader(scope, locale);
         return page(null, equipment.directory(ctx.owners(), after, prefix(search), WINDOW), Equipment::getId, e -> detail(ctx, e));
+    }
+
+    public record EquipmentRegisterFilters(Long ownerId, Long typeId, Long modelId,
+            Long manufacturerId, Long statusId, Long facilityId, String installationState, LocalDate asOf) {
+        public EquipmentRegisterFilters(Long ownerId, Long typeId, Long modelId, Long manufacturerId, Long statusId) {
+            this(ownerId, typeId, modelId, manufacturerId, statusId, null, null, null);
+        }
+    }
+
+    public record EquipmentRegisterEntry(Long id, String code, String name, String serialNumber,
+            Reference equipmentType, Reference model, String modelNumber, Reference manufacturer,
+            Reference assetStatus, Reference ownerOrganizationUnit, Reference installationFacility, LocalDate asOf) {}
+
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    public RegisterPageResult<EquipmentRegisterEntry> equipmentRegister(Scope scope,
+            RegisterPageQuery query, EquipmentRegisterFilters filters, Locale locale) {
+        var ctx = reader(scope, locale);
+        Objects.requireNonNull(query, "query");
+        Objects.requireNonNull(filters, "filters");
+        if (!Set.of("code", "name", "serialNumber", "id").contains(query.sortField())
+                || query.offset() > Integer.MAX_VALUE)
+            throw new IllegalArgumentException("Unsupported register sort or offset");
+        for (Long id : new Long[] {filters.ownerId(), filters.typeId(), filters.modelId(),
+                filters.manufacturerId(), filters.statusId(), filters.facilityId()}) {
+            if (id != null && id <= 0) throw new IllegalArgumentException("Invalid filter identifier");
+        }
+        var sort = Sort.by(Sort.Direction.valueOf(query.sortDirection().name()), query.sortField());
+        if (!query.sortField().equals("id")) sort = sort.and(Sort.by("id"));
+        if (filters.ownerId() != null && !ctx.owners().contains(filters.ownerId())) throw denied();
+        var date = filters.asOf() == null ? ctx.day() : filters.asOf();
+        var state = filters.installationState();
+        if (state != null && !Set.of("INSTALLED", "UNINSTALLED").contains(state))
+            throw new IllegalArgumentException("Unsupported installation state");
+        boolean placementFilter = filters.facilityId() != null || state != null;
+        // reader() already requires the same live HUMAN/company admission as Facility.read.
+        // Check the independent capability without catching a transactional failure.
+        boolean facilityVisible = effectiveAuthorization.ownPermissions(scope.user(), scope.company())
+                .permissionCodes().contains(dz.sh.hyflo.modules.foundation.identity.application.service.CapabilityManifest.FACILITY_READ);
+        if (placementFilter && !facilityVisible) throw denied();
+        var pattern = "%" + prefix(query.search());
+        var pageable = PageRequest.of(query.page(), query.size(), sort);
+        if (placementFilter) requireRegisterPlacementVisibility(ctx, filters.facilityId(), date);
+        var rows = placementFilter
+                ? equipment.registerPageByInstallation(ctx.owners(), filters.ownerId(), filters.typeId(),
+                        filters.modelId(), filters.manufacturerId(), filters.statusId(), pattern,
+                        filters.facilityId(), state, date, pageable)
+                : equipment.registerPage(ctx.owners(), filters.ownerId(), filters.typeId(),
+                        filters.modelId(), filters.manufacturerId(), filters.statusId(), pattern, pageable);
+        Map<Long, Reference> visibleFacilities = new HashMap<>();
+        if (facilityVisible && !rows.isEmpty()) {
+            var ids = rows.getContent().stream().map(Equipment::getId)
+                    .collect(java.util.stream.Collectors.toSet());
+            for (var installation : installations.findRegisterFacilityInstallations(ids,
+                    ctx.owners(), ctx.owners(), date)) {
+                var f = installation.getFacility();
+                var previous = visibleFacilities.putIfAbsent(installation.getEquipment().getId(),
+                        new Reference(f.getId(), f.getCode(), f.getName(), null));
+                if (previous != null) throw conflict();
+            }
+        }
+        var units = organization.recordedUnits(scope.company(), rows.getContent().stream()
+                .map(Equipment::getOwnerOrganizationUnitId).collect(java.util.stream.Collectors.toSet()), ctx.day());
+        var parties = counterparties.recordedParties(rows.getContent().stream()
+                .map(Equipment::getManufacturerPartyId).filter(Objects::nonNull).collect(java.util.stream.Collectors.toSet()));
+        var items = rows.getContent().stream().map(row -> {
+            var unit = units.get(row.getOwnerOrganizationUnitId());
+            if (unit == null) throw denied();
+            var m = row.getEquipmentModel();
+            var t = row.getEquipmentType();
+            var status = row.getAssetStatus();
+            var manufacturer = row.getManufacturerPartyId() == null ? null : parties.get(row.getManufacturerPartyId());
+            var l = ctx.locale();
+            return new EquipmentRegisterEntry(row.getId(), row.getCode(), row.getName(), row.getSerialNumber(),
+                    new Reference(t.getId(), t.getCode(), label(l, t.getCode(), t.getNameAr(), t.getNameFr(), t.getNameEn()), t.isActive()),
+                    new Reference(m.getId(), m.getCode(), m.getName(), null), row.getModelNumber(),
+                    manufacturer == null ? null : new Reference(manufacturer.id(), manufacturer.code(), manufacturer.legalName(), null),
+                    new Reference(status.getId(), status.getCode(), label(l, status.getCode(), status.getNameAr(),
+                            status.getNameFr(), status.getNameEn()), status.isActive()),
+                    new Reference(unit.id(), unit.code(), label(l, unit.code(), unit.ar(), unit.fr(), unit.en()), true),
+                    visibleFacilities.get(row.getId()), date);
+        }).toList();
+        return new RegisterPageResult<>(items, query.page(), query.size(), rows.getTotalElements());
+    }
+
+    // Conservative company-wide preflight. Never infer UNINSTALLED from a hidden host.
+    // Uses current authorization even for historical placement dates.
+    private void requireRegisterPlacementVisibility(Context ctx, Long facilityId, LocalDate date) {
+        topologyAccess.read(ctx.scope().user(), ctx.scope().company());
+        if (facilityId != null) facility(ctx, facilityId, false);
+        if (installations.existsRegisterFacilityOutsideScope(ctx.owners(), date)) throw denied();
+        long after = 0;
+        while (true) {
+            var batch = PageRequest.of(0, 50);
+            var segments = installations.findRegisterPlacementSegmentIds(ctx.owners(), date, after, batch);
+            if (segments.isEmpty()) break;
+            topology.requirePlacementSegments(ctx.scope().company(), Set.copyOf(segments));
+            after = segments.getLast();
+            if (segments.size() < batch.getPageSize()) break;
+        }
     }
 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
