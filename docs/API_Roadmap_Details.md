@@ -4855,3 +4855,26 @@ Publication: owner applies only the final ZIP to HyFloAPI main if expected head 
 | CREATE | `src/main/java/dz/sh/hyflo/platform/web/RegisterPageResponse.java` | `absent` |
 | UPDATE | `src/test/java/dz/sh/hyflo/EngineeringPersistenceIT.java` | `199cbaa3d9f98eaafa75b2f4c97d351041bcf869` |
 | UPDATE | `src/test/java/dz/sh/hyflo/IdentityAuthorizationIT.java` | `a83babed723a2586c39dc86e38a2639bafb34794` |
+
+### W17-A.1/API B07 — Corrective package for executable CI #456 — 2026-12-28
+
+**CORRECTION PREPARED — acceptance remains pending.** Owner selected Fail after [HyFloAPI Build #456](https://github.com/CHOUABBIA-AMINE/HyFloAPI/actions/runs/52381496657) completed/failure on exact main `c3df18415aff7782a7cc059681ebe63674b2d1ff` (parent `b1052dd1b5b862cdfc62b8b048fb740ac79272d3`, tree `d061110dd585f01fcf08e2010ae6548fd6949748`). Verified the published 32-path B06 package matches all 32 live Git blobs. Unit-and-package and integration A/B/C/D/G succeeded; E/F failed; aggregate verify failed because the integration gates were not met. No executable acceptance.
+
+#### Exact failure evidence and correction
+
+- Shard E, `HyFloApiIT.registersOneApplicationServiceForEveryFoundationEntity:262`: existing strict ProductService method inventory expected four methods; the already-approved fifth bounded read-only method `recordedProducts` was unexpected. Owner explicitly authorized the additional UPDATE path `src/test/java/dz/sh/hyflo/HyFloApiIT.java` for this repair. Preserve exact method inventory, constructor checks, all other contracts and the existing activeCodes check. Add exact generic parameter and return types, readOnly=true and MANDATORY transaction assertions for the approved method.
+- Shard F, `EngineeringPersistenceIT.roundTripsDistinctGasAndLiquidNetworksUsingSharedModels`, helper line 971: expected Facility total 2, actual 4. JUnit report order shows `enforcesFacilityConnectionPhysicalConstraints` ran before the failing test; that test commits two Facilities with scalar owner 1. The new gas/liquid test asserted fixture-only cardinality on an unfiltered owner-wide repository query. Correct fixture isolation using one escaped literal prefix covering both networks, not a gas-only search. Independently verify the unfiltered complete owner Facility IDs and count with a direct physical SQL query in the same transaction, including first-page ordering and complete-page equality. Retain exact fixture counts, cross-owner negative tests, same-locality tie-breaker, hierarchy retirement, temporal start/removal, and mixed/missing/foreign placement assertions. Do not merely replace expected 2 with 4 or relax authorization.
+
+Both failures were recovered from the exact run's uploaded Failsafe XML reports (E artifact 18085638138, F artifact 18085383198). No service, repository, domain, permission, schema, workflow, dependency or WEB behavior changes; no test skipped or removed.
+
+#### Exact corrective manifest (0 CREATE, 3 UPDATE, 0 DELETE)
+
+| Action | Path | Baseline Git blob |
+|---|---|---|
+| UPDATE | `src/test/java/dz/sh/hyflo/HyFloApiIT.java` | `f5f73fba94492af74bdce241441bd8e96149e569` |
+| UPDATE | `src/test/java/dz/sh/hyflo/EngineeringPersistenceIT.java` | `a58f238b246d447bf73bafc3cc7c175083c423ad` |
+| UPDATE | `docs/API_Roadmap_Details.md` | `ac68e243eeb9b9da465f598305bffcb4660a1251` |
+
+Preserve the complete source of `docs/API_Roadmap_Details.md` at the preceding blob as an unchanged prefix. The corrective ZIP contains these paths only and applies over the already-published implementation; it must not be used to replace the full project or combined with older draft ZIPs.
+
+Corrective publication message: `fix(engineering): reconcile asset register acceptance tests`. Owner applies over the expected main SHA above, commits and pushes directly to existing main, and checks the exact new SHA's HyFloAPI Build. Static scope and source-blob reconciliation only; no local compilation, tests or dependency downloads. Hosted verification must exercise both failed shards, the subsequent assertions previously stopped at line 971, the exact-SHA aggregate gate and applicable runtime/OpenAPI acceptance. No B07 closure or WEB advancement before successful evidence.

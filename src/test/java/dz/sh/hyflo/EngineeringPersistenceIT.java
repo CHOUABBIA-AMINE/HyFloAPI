@@ -949,29 +949,49 @@ class EngineeringPersistenceIT {
         var first = org.springframework.data.domain.PageRequest.of(0, 1, sort);
         var second = org.springframework.data.domain.PageRequest.of(1, 1, sort);
         var all = org.springframework.data.domain.PageRequest.of(0, 25, sort);
-        var systemPage = systems.registerPage(owners, null, null, null, null, "%", first);
+        // Other integration methods commit synthetic Facilities with scalar owner 1.
+        // Use the common literal fixture prefix for both networks, not just the gas
+        // prefix, so the owner-isolation assertions still test both owners.
+        String fixturePattern = "rev05!_%";
+        var systemPage = systems.registerPage(owners, null, null, null, null, fixturePattern, first);
         assertThat(systemPage.getTotalElements()).isEqualTo(2);
         assertThat(systemPage.getTotalPages()).isEqualTo(2);
         assertThat(systemPage.getContent()).extracting(PipelineSystem::getId).containsExactly(gas.systemId());
-        assertThat(systems.registerPage(owners, null, null, null, null, "%", second).getContent())
+        assertThat(systems.registerPage(owners, null, null, null, null, fixturePattern, second).getContent())
                 .extracting(PipelineSystem::getId).containsExactly(liquid.systemId());
-        assertThat(systems.registerPage(gasOnly, null, liquid.productId(), null, null, "%", all).getTotalElements()).isZero();
-        var beyondSystems = systems.registerPage(owners, null, null, null, null, "%",
+        assertThat(systems.registerPage(gasOnly, null, liquid.productId(), null, null, fixturePattern, all).getTotalElements()).isZero();
+        var beyondSystems = systems.registerPage(owners, null, null, null, null, fixturePattern,
                 org.springframework.data.domain.PageRequest.of(2, 1, sort));
         assertThat(beyondSystems.getContent()).isEmpty();
         assertThat(beyondSystems.getTotalElements()).isEqualTo(2);
         assertThat(beyondSystems.getTotalPages()).isEqualTo(2);
         assertThat(beyondSystems.isLast()).isTrue();
-        var pipePage = pipelines.registerPage(owners, null, null, null, null, null, "%", first);
+        var pipePage = pipelines.registerPage(owners, null, null, null, null, null, fixturePattern, first);
         assertThat(pipePage.getTotalElements()).isEqualTo(gas.pipelineIds().size() + liquid.pipelineIds().size());
-        assertThat(pipelines.registerPage(owners, liquid.systemId(), null, liquid.productId(), null, null, "%", all).getContent())
+        assertThat(pipelines.registerPage(owners, liquid.systemId(), null, liquid.productId(), null, null, fixturePattern, all).getContent())
                 .extracting(Pipeline::getId).containsExactlyElementsOf(liquid.pipelineIds());
-        assertThat(pipelines.registerPage(gasOnly, liquid.systemId(), null, null, null, null, "%", all).getTotalElements()).isZero();
-        var facilityPage = facilities.registerPage(gasOnly, null, null, null, null, "%", first);
+        assertThat(pipelines.registerPage(gasOnly, liquid.systemId(), null, null, null, null, fixturePattern, all).getTotalElements()).isZero();
+        // Independent SQL oracle for the complete owner scope, including any rows
+        // committed by other tests. No fixed cardinality assumption for this query.
+        var allGasFacilityIds = jdbc.queryForList(
+                "SELECT F_00 FROM T_30_02_04 WHERE F_09 = ? ORDER BY F_01, F_00",
+                Long.class, gasOwner);
+        assertThat(allGasFacilityIds).containsAll(gas.facilityIds()).doesNotContainAnyElementsOf(liquid.facilityIds());
+        var unfilteredFacilityPage = facilities.registerPage(gasOnly, null, null, null, null, "%", first);
+        assertThat(unfilteredFacilityPage.getTotalElements()).isEqualTo(allGasFacilityIds.size());
+        assertThat(unfilteredFacilityPage.getContent()).extracting(Facility::getId)
+                .containsExactly(allGasFacilityIds.getFirst());
+        var fullOwnerFacilityPage = facilities.registerPage(gasOnly, null, null, null, null, "%",
+                org.springframework.data.domain.PageRequest.of(0, allGasFacilityIds.size(), sort));
+        assertThat(fullOwnerFacilityPage.getTotalElements()).isEqualTo(allGasFacilityIds.size());
+        assertThat(fullOwnerFacilityPage.getContent()).extracting(Facility::getId)
+                .containsExactlyElementsOf(allGasFacilityIds);
+
+        var facilityPage = facilities.registerPage(gasOnly, null, null, null, null, fixturePattern, first);
         assertThat(facilityPage.getTotalElements()).isEqualTo(gas.facilityIds().size());
-        assertThat(facilities.registerPage(gasOnly, null, null, null, null, "%", all).getContent())
+        assertThat(facilities.registerPage(gasOnly, null, null, null, null, fixturePattern, all).getContent())
                 .extracting(Facility::getId).containsExactlyInAnyOrderElementsOf(gas.facilityIds());
-        assertThat(facilities.registerPage(gasOnly, liquidOwner, null, null, null, "%", all).getTotalElements()).isZero();
+        assertThat(facilities.registerPage(gasOnly, liquidOwner, null, null, null, fixturePattern, all).getTotalElements()).isZero();
         var country = persist(new dz.sh.hyflo.modules.foundation.reference.domain.model.Country("XQZ", null, null, "B03 country"));
         var state = persist(new dz.sh.hyflo.modules.foundation.reference.domain.model.State("B03_STATE", null, null, "B03 state", country));
         var district = persist(new dz.sh.hyflo.modules.foundation.reference.domain.model.District("B03_DISTRICT", null, null, "B03 district", state));
@@ -984,83 +1004,83 @@ class EngineeringPersistenceIT {
         gasFacility.assignLocation(point.getId());
         liquidFacility.assignLocation(point.getId());
         entityManager.flush();
-        var localityPage = facilities.registerPageByLocality(owners, null, null, null, null, "%", town.getId(), first);
+        var localityPage = facilities.registerPageByLocality(owners, null, null, null, null, fixturePattern, town.getId(), first);
         assertThat(localityPage.getTotalElements()).isEqualTo(2);
         assertThat(localityPage.getTotalPages()).isEqualTo(2);
-        assertThat(facilities.registerPageByLocality(owners, null, null, null, null, "%", town.getId(), second).getContent())
+        assertThat(facilities.registerPageByLocality(owners, null, null, null, null, fixturePattern, town.getId(), second).getContent())
                 .extracting(Facility::getId).doesNotContain(localityPage.getContent().getFirst().getId()).hasSize(1);
-        assertThat(facilities.registerPageByLocality(gasOnly, null, null, null, null, "%", town.getId(), all).getContent())
+        assertThat(facilities.registerPageByLocality(gasOnly, null, null, null, null, fixturePattern, town.getId(), all).getContent())
                 .extracting(Facility::getId).containsExactly(gasFacility.getId());
-        assertThat(facilities.registerPageByLocality(owners, null, null, null, null, "%", Long.MAX_VALUE, all).getTotalElements()).isZero();
+        assertThat(facilities.registerPageByLocality(owners, null, null, null, null, fixturePattern, Long.MAX_VALUE, all).getTotalElements()).isZero();
         var secondDistrict = persist(new dz.sh.hyflo.modules.foundation.reference.domain.model.District("B05_DISTRICT", null, null, "B05 district", state));
         var secondTown = persist(new dz.sh.hyflo.modules.foundation.reference.domain.model.Locality("B05_TOWN", null, null, "B05 town", secondDistrict));
         var secondPoint = persist(new dz.sh.hyflo.modules.foundation.reference.domain.model.Location(null, null, "B05 point", 34.0, 3.0, null, secondTown));
         gasFacility.assignLocation(secondPoint.getId());
         entityManager.flush();
-        assertThat(facilities.registerPageByLocality(gasOnly, null, null, null, null, "%", secondTown.getId(), all).getTotalElements()).isEqualTo(1);
+        assertThat(facilities.registerPageByLocality(gasOnly, null, null, null, null, fixturePattern, secondTown.getId(), all).getTotalElements()).isEqualTo(1);
         // Equal sort values must still produce stable, disjoint pages.
         var tiedSort = org.springframework.data.domain.Sort.by("locationId", "id");
         // Restore the shared location before checking the tie across both owners.
         gasFacility.assignLocation(point.getId());
         entityManager.flush();
-        var tiedFirst = facilities.registerPageByLocality(owners, null, null, null, null, "%", town.getId(),
+        var tiedFirst = facilities.registerPageByLocality(owners, null, null, null, null, fixturePattern, town.getId(),
                 org.springframework.data.domain.PageRequest.of(0, 1, tiedSort));
-        var tiedSecond = facilities.registerPageByLocality(owners, null, null, null, null, "%", town.getId(),
+        var tiedSecond = facilities.registerPageByLocality(owners, null, null, null, null, fixturePattern, town.getId(),
                 org.springframework.data.domain.PageRequest.of(1, 1, tiedSort));
         assertThat(tiedFirst.getTotalElements()).isEqualTo(2);
         assertThat(tiedSecond.getTotalElements()).isEqualTo(2);
         assertThat(tiedFirst.getContent().getFirst().getId()).isLessThan(tiedSecond.getContent().getFirst().getId());
         district.retire();
         entityManager.flush();
-        assertThat(facilities.registerPageByLocality(owners, null, null, null, null, "%", town.getId(), all).getTotalElements()).isZero();
+        assertThat(facilities.registerPageByLocality(owners, null, null, null, null, fixturePattern, town.getId(), all).getTotalElements()).isZero();
         gasFacility.assignLocation(secondPoint.getId());
         entityManager.flush();
-        assertThat(facilities.registerPageByLocality(gasOnly, null, null, null, null, "%", secondTown.getId(), all).getTotalElements()).isEqualTo(1);
+        assertThat(facilities.registerPageByLocality(gasOnly, null, null, null, null, fixturePattern, secondTown.getId(), all).getTotalElements()).isEqualTo(1);
         state.retire();
         entityManager.flush();
-        assertThat(facilities.registerPageByLocality(gasOnly, null, null, null, null, "%", secondTown.getId(), all).getTotalElements()).isZero();
+        assertThat(facilities.registerPageByLocality(gasOnly, null, null, null, null, fixturePattern, secondTown.getId(), all).getTotalElements()).isZero();
         var thirdState = persist(new dz.sh.hyflo.modules.foundation.reference.domain.model.State("B05_STATE_3", null, null, "B05 state 3", country));
         var thirdDistrict = persist(new dz.sh.hyflo.modules.foundation.reference.domain.model.District("B05_DISTRICT_3", null, null, "B05 district 3", thirdState));
         var thirdTown = persist(new dz.sh.hyflo.modules.foundation.reference.domain.model.Locality("B05_TOWN_3", null, null, "B05 town 3", thirdDistrict));
         var thirdPoint = persist(new dz.sh.hyflo.modules.foundation.reference.domain.model.Location(null, null, "B05 point 3", 34.0, 3.0, null, thirdTown));
         gasFacility.assignLocation(thirdPoint.getId());
         entityManager.flush();
-        assertThat(facilities.registerPageByLocality(gasOnly, null, null, null, null, "%", thirdTown.getId(), all).getTotalElements()).isEqualTo(1);
+        assertThat(facilities.registerPageByLocality(gasOnly, null, null, null, null, fixturePattern, thirdTown.getId(), all).getTotalElements()).isEqualTo(1);
         country.retire();
         entityManager.flush();
-        assertThat(facilities.registerPageByLocality(gasOnly, null, null, null, null, "%", thirdTown.getId(), all).getTotalElements()).isZero();
+        assertThat(facilities.registerPageByLocality(gasOnly, null, null, null, null, fixturePattern, thirdTown.getId(), all).getTotalElements()).isZero();
         gasFacility.assignLocation(oldGasLocation);
         liquidFacility.assignLocation(oldLiquidLocation);
         entityManager.flush();
-        var equipmentPage = equipment.registerPage(owners, null, null, null, null, null, "%", first);
+        var equipmentPage = equipment.registerPage(owners, null, null, null, null, null, fixturePattern, first);
         assertThat(equipmentPage.getTotalElements()).isEqualTo(2);
         assertThat(equipment.registerPage(owners, null, liquid.equipmentTypeId(), liquid.equipmentModelId(), liquid.manufacturerId(), null, "%model!_number%", all).getContent())
                 .extracting(Equipment::getId).containsExactly(liquid.equipmentId());
-        assertThat(equipment.registerPage(gasOnly, null, null, liquid.equipmentModelId(), null, null, "%", all).getTotalElements()).isZero();
-        assertThat(equipment.registerPage(gasOnly, null, null, null, null, null, "%", second).getContent()).isEmpty();
+        assertThat(equipment.registerPage(gasOnly, null, null, liquid.equipmentModelId(), null, null, fixturePattern, all).getTotalElements()).isZero();
+        assertThat(equipment.registerPage(gasOnly, null, null, null, null, null, fixturePattern, second).getContent()).isEmpty();
         var facilityId = gas.facilityIds().get(1);
         assertThat(equipment.registerPageByInstallation(gasOnly, null, null, null, null, null,
-                "%", facilityId, "INSTALLED", DAY.plusDays(1), first).getContent())
+                fixturePattern, facilityId, "INSTALLED", DAY.plusDays(1), first).getContent())
                 .extracting(Equipment::getId).containsExactly(gas.equipmentId());
         // Commissioning is not the end of the effective placement interval.
         assertThat(equipment.registerPageByInstallation(gasOnly, null, null, null, null, null,
-                "%", facilityId, "INSTALLED", DAY.plusDays(2), first).getTotalElements()).isEqualTo(1);
+                fixturePattern, facilityId, "INSTALLED", DAY.plusDays(2), first).getTotalElements()).isEqualTo(1);
         var installation = entityManager.createQuery(
                 "select i from EquipmentInstallation i where i.equipment.id = :id", EquipmentInstallation.class)
                 .setParameter("id", gas.equipmentId()).getSingleResult();
         installation.remove(DAY.plusDays(3));
         entityManager.flush();
         assertThat(equipment.registerPageByInstallation(gasOnly, null, null, null, null, null,
-                "%", facilityId, "INSTALLED", DAY.plusDays(3), first).getTotalElements()).isZero();
+                fixturePattern, facilityId, "INSTALLED", DAY.plusDays(3), first).getTotalElements()).isZero();
         for (var date : List.of(DAY, DAY.plusDays(3))) {
             assertThat(equipment.registerPageByInstallation(gasOnly, null, null, null, null, null,
-                    "%", null, "UNINSTALLED", date, first).getContent())
+                    fixturePattern, null, "UNINSTALLED", date, first).getContent())
                     .extracting(Equipment::getId).containsExactly(gas.equipmentId());
         }
         assertThat(equipment.registerPageByInstallation(gasOnly, null, null, null, null, null,
-                "%", null, "UNINSTALLED", DAY.plusDays(1), first).getTotalElements()).isZero();
+                fixturePattern, null, "UNINSTALLED", DAY.plusDays(1), first).getTotalElements()).isZero();
         assertThat(equipment.registerPageByInstallation(gasOnly, null, null, null, null, null,
-                "%", liquid.facilityIds().get(1), "INSTALLED", DAY.plusDays(1), first)
+                fixturePattern, liquid.facilityIds().get(1), "INSTALLED", DAY.plusDays(1), first)
                 .getTotalElements()).isZero();
     }
 

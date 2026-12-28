@@ -259,7 +259,22 @@ class HyFloApiIT {
                     var contracts = declaredBusinessMethods.stream()
                             .filter(method -> java.lang.reflect.Modifier.isPublic(method.getModifiers())).toList();
                     assertThat(contracts).extracting(java.lang.reflect.Method::getName)
-                            .containsExactlyInAnyOrder("activeCodes", "recordedProduct", "requireActiveProduct", "facilityProducts");
+                            .containsExactlyInAnyOrder("activeCodes", "recordedProduct", "requireActiveProduct",
+                                    "facilityProducts", "recordedProducts");
+                    assertThat(contracts.stream().filter(method -> method.getName().equals("recordedProducts")).toList())
+                            .singleElement().satisfies(method -> {
+                                assertThat(method.getParameterTypes()).containsExactly(Set.class);
+                                assertThat(method.getGenericParameterTypes()[0].getTypeName())
+                                        .isEqualTo("java.util.Set<java.lang.Long>");
+                                assertThat(method.getReturnType()).isEqualTo(Map.class);
+                                assertThat(method.getGenericReturnType().getTypeName())
+                                        .isEqualTo("java.util.Map<java.lang.Long, " + ProductService.Entry.class.getName() + ">");
+                                var transaction = method.getAnnotation(Transactional.class);
+                                assertThat(transaction).isNotNull();
+                                assertThat(transaction.readOnly()).isTrue();
+                                assertThat(transaction.propagation())
+                                        .isEqualTo(org.springframework.transaction.annotation.Propagation.MANDATORY);
+                            });
                     assertThat(contracts.stream().filter(method -> method.getName().equals("activeCodes")).toList())
                             .singleElement().satisfies(method -> {
                                 assertThat(java.lang.reflect.Modifier.isPublic(method.getModifiers())).isTrue();
