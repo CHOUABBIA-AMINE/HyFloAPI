@@ -4700,3 +4700,56 @@ Candidate controller paths (existing in supplied archive):
 Audit corresponding services, repositories, DTOs, mappers, authorization and OpenAPI/test conventions at refreshed exact SHA; register exact create/update/delete manifest before implementation. Use existing modular layered architecture and MySQL; no new aggregate or persistence ownership. API commit: `feat(engineering): provide authorized paginated asset registers`.
 
 Acceptance: all four independent list journeys; optional pipeline system filter; deterministic sorting including ties; first/middle/last/empty pages, configurable bounded sizes, invalid input, search and supported filters individually and combined, correct scoped counts, no duplicate rows, cross-company/resource denial and related label protection, legacy cursor and autocomplete compatibility, unchanged creation/version/temporal invariants, runtime OpenAPI and applicable exact-SHA hosted MySQL CI. Synthetic data only. No local builds/tests/dependency downloads. Pin WEB to accepted executable API SHA, not this documentation commit.
+
+
+### W17-A.1/API — Executable envelope registration — 2026-12-28
+
+Owner Next selects preparation of the exact executable envelope, following the approved API–WEB register amendment. IN PROGRESS; publication and executable acceptance pending. This append freezes the proposed allowlist upon owner publication; it supersedes the standalone 22-file draft, not prior acceptance history. W15 remains blocked; W16 and W17-B/C/D remain gated. Shared roadmap unchanged.
+
+Baseline API `6e42d36fe7e942b8157b5f345468842ffe3dfc42`, parent `f92685f3437d9fc613b86d46bf1d83c62ef8b4fa`, tree `1febe81d45fc2a26c6aa2409e824564bb97b37ff`, [CI #453](https://github.com/CHOUABBIA-AMINE/HyFloAPI/actions/runs/52353209971) success. WEB `d0c0d0b4f933306f38f7fc8c739cfbdaec7e1486`, parent `57d6b2ee8f9368a262f77710be8b1be2ab05cbf2`, tree `243fd39913bbfc728879e82d11160d6aab4fe8e5`, [CI #443](https://github.com/CHOUABBIA-AMINE/HyFloWEB/actions/runs/52354048996) success. Governance CI only; WEB executable #441 failure remains outstanding. API local AGENTS and both governance files match live blobs. No source execution or runtime OpenAPI evidence.
+
+#### Reconciled contracts
+
+- GET /v1/topology/systems, /v1/topology/pipelines, /v1/facilities, /v1/equipment. Page mode explicitly selected by page; independent pipelines require page. Preserve existing cursor, nested, autocomplete and write operations. Reject page with cursor/limit, page-only parameters without page, duplicate/blank/unknown page parameters, invalid IDs, unsupported sort and offset overflow. Default size 25, range 1–100; page zero-based. Sort default code,asc; unique ID ascending tie-breaker. Search case-insensitive literal substring, escape wildcard characters, maximum 160 characters. Page response content/page/size/totalElements/totalPages/first/last. IDs follow existing REST convention.
+- Systems: code and multilingual names; productId, systemTypeId, statusId, ownerId; sort code/id. Pipelines: code/name; systemId, inherited productId, pipelineTypeId, statusId, ownerId; sort code/name/lengthKm/id. System and Pipeline have ownerOrganizationUnitId, not a direct manager field; do not invent one or infer from segments. Related system disclosure must be independently authorized; do not leak protected system identity through filter/count.
+- Facilities: code/name; facilityTypeId, statusId, ownerId, managerId, localityId; sort code/name/id. Facility stores scalar locationId, Reference owns Location and Locality. Extend LocationService public read contract and LocationRepository to resolve location IDs for an active locality and active hierarchy, then use those IDs in Assets content/count predicates before pagination. Empty resolution returns empty page, never disables filter. No private cross-module repository/entity imports. Use bounded database parameter batches or a verified safe set-size strategy; no truncation, client aggregation or post-page filtering. If a correct scalable predicate cannot be achieved within this allowlist, stop for a bounded amendment. Locality labels remain batched through existing recordedLocalityLabels. Manager filter must be admitted by the same scope that permits manager label disclosure; unauthorized filter fails closed before counts. No assumption that owner and manager are interchangeable.
+- Equipment: code/name/serial/model; equipmentTypeId, modelId, manufacturerId, statusId, ownerId, facilityId, installationState (INSTALLED/UNINSTALLED), asOf (ISO date, default UTC current day). Sort code/name/serialNumber/id. Installation effective interval is installationDate <= asOf and (removalDate null or removalDate > asOf), matching existing repository semantics. Installation status describes placement, not commissioning or operational eligibility. Use correlated exists/not exists predicates in EquipmentRepository, never join-multiply equipment rows. Use EquipmentInstallationRepository batch lookup for returned IDs and date, with admitted Facility owners and existing independent read authorization. Return nullable installationFacility reference (id/code/label) and applicable date; no hidden Facility ID or status leakage. Installation-dependent filters require existing applicable Facility/installation read authority; reject if complete placement visibility cannot be established for the requested scope rather than misclassify hidden placement as uninstalled. No new grant, no write invariant changes. Verify current authorization contracts before coding; if required authority cannot be expressed within scope, stop for amendment.
+- Authorization before existence, counts and enrichment. Use current company/resource scope and identical content/count predicates under read-only repeatable-read transaction; no stale authorization caching. Related references must respect owner public contracts. Preserve existing error mappings and locale fallback EN/FR/AR. No N+1 installation/locality enrichment. No schema, model, migration, configuration, dependency, workflow, TopologyX or simulation changes. Runtime configuration is request parameters only.
+
+#### Exact executable allowlist (25 paths: 3 create, 22 update, 0 delete)
+
+| Order | Action | Path |
+|---:|---|---|
+| 1 | CREATE | `src/main/java/dz/sh/hyflo/kernel/pagination/RegisterPageQuery.java` |
+| 2 | CREATE | `src/main/java/dz/sh/hyflo/kernel/pagination/RegisterPageResult.java` |
+| 3 | CREATE | `src/main/java/dz/sh/hyflo/platform/web/RegisterPageResponse.java` |
+| 4 | UPDATE | `src/main/java/dz/sh/hyflo/modules/engineering/topology/infrastructure/persistence/repository/PipelineSystemRepository.java` |
+| 5 | UPDATE | `src/main/java/dz/sh/hyflo/modules/engineering/topology/infrastructure/persistence/repository/PipelineRepository.java` |
+| 6 | UPDATE | `src/main/java/dz/sh/hyflo/modules/engineering/assets/infrastructure/persistence/repository/FacilityRepository.java` |
+| 7 | UPDATE | `src/main/java/dz/sh/hyflo/modules/engineering/assets/infrastructure/persistence/repository/EquipmentRepository.java` |
+| 8 | UPDATE | `src/main/java/dz/sh/hyflo/modules/engineering/topology/application/service/TopologyManagementService.java` |
+| 9 | UPDATE | `src/main/java/dz/sh/hyflo/modules/engineering/assets/application/service/FacilityManagementService.java` |
+| 10 | UPDATE | `src/main/java/dz/sh/hyflo/modules/engineering/assets/application/service/EquipmentManagementService.java` |
+| 11 | UPDATE | `src/main/java/dz/sh/hyflo/modules/engineering/topology/api/response/TopologyManagementResponses.java` |
+| 12 | UPDATE | `src/main/java/dz/sh/hyflo/modules/engineering/assets/api/response/FacilityManagementResponses.java` |
+| 13 | UPDATE | `src/main/java/dz/sh/hyflo/modules/engineering/assets/api/response/EquipmentManagementResponses.java` |
+| 14 | UPDATE | `src/main/java/dz/sh/hyflo/modules/engineering/topology/api/mapper/TopologyManagementMapper.java` |
+| 15 | UPDATE | `src/main/java/dz/sh/hyflo/modules/engineering/assets/api/mapper/FacilityManagementMapper.java` |
+| 16 | UPDATE | `src/main/java/dz/sh/hyflo/modules/engineering/assets/api/mapper/EquipmentManagementMapper.java` |
+| 17 | UPDATE | `src/main/java/dz/sh/hyflo/modules/engineering/topology/api/controller/TopologyManagementController.java` |
+| 18 | UPDATE | `src/main/java/dz/sh/hyflo/modules/engineering/assets/api/controller/FacilityManagementController.java` |
+| 19 | UPDATE | `src/main/java/dz/sh/hyflo/modules/engineering/assets/api/controller/EquipmentManagementController.java` |
+| 20 | UPDATE | `src/test/java/dz/sh/hyflo/EngineeringPersistenceIT.java` |
+| 21 | UPDATE | `src/test/java/dz/sh/hyflo/IdentityAuthorizationIT.java` |
+| 22 | UPDATE | `src/main/java/dz/sh/hyflo/modules/foundation/reference/application/service/LocationService.java` |
+| 23 | UPDATE | `src/main/java/dz/sh/hyflo/modules/foundation/reference/infrastructure/persistence/repository/LocationRepository.java` |
+| 24 | UPDATE | `src/main/java/dz/sh/hyflo/modules/engineering/assets/infrastructure/persistence/repository/EquipmentInstallationRepository.java` |
+| 25 | UPDATE | `docs/API_Roadmap_Details.md` |
+
+Implementation order: pagination contracts; Reference location owner contract/repository and Assets installation batch repository (before dependent services); four register repositories; application services; DTOs; mappers; controllers; integration tests; append evidence to this register. The numbered manifest is a path inventory; dependency order takes precedence. Three additional paths relative to the draft are explicitly selected for locality ownership and batched installation summaries. No other path may change without registered amendment.
+
+#### Acceptance and publication
+
+Synthetic MySQL fixtures: all four registers, first/middle/last/empty/out-of-range pages, size bounds, ties, search escaping, every filter individually and combined, exact totals, no duplicates, unauthorized company/resource/related filters and counts, write-only denial, permission revocation between requests, hidden placement non-disclosure, installation start/removal boundaries and future placements, locality absent/inactive hierarchy, manager outside scope, legacy cursor/autocomplete and unchanged write/revision/overlap behavior. Verify runtime OpenAPI for dual response contracts and exact-SHA hosted integration CI. No local build/test/dependency download. No industrial or operational acceptance claim.
+
+Governance delivery only: append docs/ROADMAP.md and docs/API_Roadmap_Details.md; commit `docs(roadmap): register W17-A.1 API executable envelope`. Owner publishes to existing main with expected HEAD above. Verify exact paths, parent, tree, prior bytes and exact-SHA CI; stop. After successful governance CI and next selection, reconcile Java draft against this envelope and deliver executable package with commit `feat(engineering): provide authorized paginated asset registers`. Do not publish draft. WEB remains gated until API executable acceptance. This registration does not establish compilation or prove that every proposed query is implementable without amendment.
