@@ -4971,3 +4971,28 @@ Owner Next selected the registered test-only executable stage after refreshed AP
 - No local compilation, build, integration tests, dependency downloads, actual generated OpenAPI or hosted candidate run. Candidate may expose contract defects (notably runtime OpenAPI merge); scope does not permit repairing production code. If CI fails, inspect exact failing evidence and register a bounded amendment if production code is needed. Do not assume every new assertion passes.
 
 Owner applies ZIP over expected API HEAD `b64e4e34e0e444d84de2e370cb0f2ff309f2d02b` and publishes manually to existing main with commit `test(engineering): complete asset register acceptance coverage`. Verify exact-SHA HyFloAPI Build. Expected case inventory remains 57 unit and 115 MySQL integration cases exactly once; all applicable jobs and new assertions must pass before formal API acceptance. Stop for owner CI feedback. W17-A.1 API remains IN PROGRESS, WEB implementation remains gated, W15 BLOCKED, W16 PLANNED. No commit, push, CI dispatch, release or deployment performed by assistant.
+
+
+### W17-A.1/API B07 — Owner-approved dual-mode OpenAPI correction — 2026-12-29
+
+Owner selected Fail and explicitly approved the five-file corrective scope after exact-SHA [Build #459](https://github.com/CHOUABBIA-AMINE/HyFloAPI/actions/runs/52575500094) failed on `b5c3bfe62247e6b4915e86dd04d05abc5a3b9151`, message `test(engineering): complete asset register acceptance coverage`. WEB main `a969a5d88508c4eb4a123bd39d82fd2eb81c4852` [Build #445](https://github.com/CHOUABBIA-AMINE/HyFloWEB/actions/runs/52573760516) remains successful (governance). API route, unit/package and MySQL shards A/B/C/E/F/G succeeded; shard D and aggregate verify failed; documentation and security-scan jobs skipped. No full acceptance claimed.
+
+#### Exact failed evidence and bounded cause
+
+[Shard D](https://github.com/CHOUABBIA-AMINE/HyFloAPI/actions/runs/52575500094/job/162679421384), Failsafe artifact 18168321665 downloaded and its raw XML inspected: IdentityAuthorizationIT 12 tests, 3 failures, no errors or skips; CoordinationPersistenceIT 4 passing tests. All three failures occur in assertRegisterOpenApi line 4382 (expected required=false, actual true) in managesAuthorizedCoreNetworkAndRecordedGeometryReadback, managesAuthorizedCoreFacilitiesAndRecordedMapReadback and managesAuthorizedCoreEquipmentAndRecordedCompositionReadback. Earlier assertions in these scenarios reached the failing runtime OpenAPI check. Later assertions and aggregate acceptance remain unverified. No change to F's successful repository tests.
+
+In the three shared GET mappings, `@Parameter(required=false)` conflicts with the implicit required Spring MVC primitive `@RequestParam("page") int page`. The observed merged OpenAPI falsely requires page even for cursor consumers. Treat this as a real contract defect, not a test expectation error. Candidate corrects binding metadata using nullable `Integer` with explicit `required=false`, while retaining the page-present handler mapping, original duplicate/blank/unknown validation and adding explicit null rejection before unboxing. The no-page cursor handler, mandatory independent Pipeline register binding, error mapping, page bounds, authorization, scope and response schemas remain unchanged. The generated OpenAPI effect is a candidate fix pending actual hosted execution, not claimed as verified. Preserve all existing assertions including page.required=false on shared routes and true on Pipeline; add HTTP regression assertions for omitted, blank and nonnumeric page. Omitted page must select cursor on the three shared routes and return 400 for the independent Pipeline register.
+
+#### Exact approved corrective scope (0 CREATE, 5 UPDATE, 0 DELETE)
+
+| Action | Repository-relative path | Verified baseline Git blob |
+|---|---|---|
+| UPDATE | `docs/API_Roadmap_Details.md` | `16cffbfc31edc3051fd55f6c5b388b576f53e5cf` |
+| UPDATE | `src/main/java/dz/sh/hyflo/modules/engineering/assets/api/controller/EquipmentManagementController.java` | `6fa6ce35f80dfd1718faa7872d53ac0dfde611fb` |
+| UPDATE | `src/main/java/dz/sh/hyflo/modules/engineering/assets/api/controller/FacilityManagementController.java` | `df10cfc94583ddb7d078ed5372fa692cdf253822` |
+| UPDATE | `src/main/java/dz/sh/hyflo/modules/engineering/topology/api/controller/TopologyManagementController.java` | `cf0790587c83c461f87f639b344108672b0c6eb9` |
+| UPDATE | `src/test/java/dz/sh/hyflo/IdentityAuthorizationIT.java` | `9492afaed57f2a3fb908e67beb02dac9f6e78d08` |
+
+Local baseline blobs matched live exact SHA for all five paths before editing. Static comparison: each controller changes only its dual-mode page binding and adds the explicit null guard; the independent Pipeline handler is untouched. Test changes append five lines only, preserve all test declarations and exact case inventory; documentation unchanged prefix. No dependency, schema, permission, workflow, shared roadmap, API register service, WEB or other changes. No local tests/build/dependency downloads. No source publication or CI dispatch.
+
+Owner applies only this corrective ZIP over expected API HEAD `b5c3bfe62247e6b4915e86dd04d05abc5a3b9151`, commit `fix(engineering): reconcile dual-mode register OpenAPI parameters`. Verify exact-SHA hosted API Build including shard D, asserted runtime schema/parameter metadata, legacy cursor/page validation and all subsequent assertions, aggregate exact-once inventory (57 unit and 115 MySQL integration cases). Stop for owner CI feedback. W17-A.1 API remains IN PROGRESS; WEB implementation remains gated until formal acceptance. W15 BLOCKED, W16 PLANNED. No release/deployment/simulation changes.

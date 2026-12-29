@@ -85,7 +85,7 @@ public class EquipmentManagementController {
             @RequestParam("companyId") String companyId,
             HttpServletRequest http,
             @io.swagger.v3.oas.annotations.Parameter(required = false, description = "Selects page mode; omit for legacy cursor mode")
-            @RequestParam("page") int page,
+            @RequestParam(name = "page", required = false) Integer page,
             @RequestParam(name = "size", defaultValue = "25") int size,
             @RequestParam(name = "search", required = false) String search,
             @RequestParam(name = "sort", defaultValue = "code,asc") String sort,
@@ -111,6 +111,8 @@ public class EquipmentManagementController {
             if (parts.length != 2 || parts[0].isBlank()) {
                 throw new IllegalArgumentException("Expected sort=field,asc|desc");
             }
+            // Binding is optional in the merged GET contract, but this page-mode handler requires a value.
+            if (page == null) throw new IllegalArgumentException("Page is required in page mode.");
             var pageQuery = new RegisterPageQuery(page, size, search, parts[0],
                     RegisterPageQuery.SortDirection.valueOf(parts[1].strip().toUpperCase(Locale.ROOT)));
             java.time.LocalDate effectiveDate = null;

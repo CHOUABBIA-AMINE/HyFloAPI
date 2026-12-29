@@ -4365,6 +4365,11 @@ class IdentityAuthorizationIT {
         }
         assertConfigured(get(base + "&page=0&search=" + "x".repeat(161), read), 400);
         assertConfigured(get(base + "&size=1", read), 400);
+        // Omitting page selects legacy cursor only on the three dual-mode routes.
+        boolean independentPipeline = prefix.equals("B07_PIPE_");
+        assertConfigured(get(search, read), independentPipeline ? 400 : 200);
+        assertConfigured(get(search + "&page=", read), 400);
+        assertConfigured(get(search + "&page=bad", read), 400);
         assertConfigured(get(search + "&page=0", null), 401);
         assertRegisterDenied(search + "&page=0", write);
         assertRegisterDenied(base.substring(0, base.indexOf('?')) + "?companyId=" + foreignCompany

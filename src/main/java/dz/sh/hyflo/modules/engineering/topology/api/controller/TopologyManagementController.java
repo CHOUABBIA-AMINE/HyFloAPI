@@ -70,7 +70,7 @@ public class TopologyManagementController {
             @AuthenticationPrincipal CurrentIdentity principal,
             @RequestParam("companyId") String companyId,
             @io.swagger.v3.oas.annotations.Parameter(required = false, description = "Selects page mode; omit for legacy cursor mode")
-            @RequestParam("page") int page,
+            @RequestParam(name = "page", required = false) Integer page,
             @RequestParam(name = "size", defaultValue = "25") int size,
             @RequestParam(name = "search", required = false) String search,
             @RequestParam(name = "sort", defaultValue = "code,asc") String sort,
@@ -83,6 +83,8 @@ public class TopologyManagementController {
         return reply(HttpStatus.OK, () -> {
             validateRegisterParameters(parameters, java.util.Set.of("companyId", "page", "size",
                     "search", "sort", "ownerId", "productId", "systemTypeId", "statusId"), false);
+            // Binding is optional in the merged GET contract, but this page-mode handler requires a value.
+            if (page == null) throw new IllegalArgumentException("Page is required in page mode.");
             return RegisterPageResponse.from(service.systemRegister(new Scope(principal, id(companyId)),
                     registerQuery(page, size, search, sort),
                     new TopologyManagementService.SystemRegisterFilters(optional(ownerId), optional(productId),
