@@ -4878,3 +4878,76 @@ Both failures were recovered from the exact run's uploaded Failsafe XML reports 
 Preserve the complete source of `docs/API_Roadmap_Details.md` at the preceding blob as an unchanged prefix. The corrective ZIP contains these paths only and applies over the already-published implementation; it must not be used to replace the full project or combined with older draft ZIPs.
 
 Corrective publication message: `fix(engineering): reconcile asset register acceptance tests`. Owner applies over the expected main SHA above, commits and pushes directly to existing main, and checks the exact new SHA's HyFloAPI Build. Static scope and source-blob reconciliation only; no local compilation, tests or dependency downloads. Hosted verification must exercise both failed shards, the subsequent assertions previously stopped at line 971, the exact-SHA aggregate gate and applicable runtime/OpenAPI acceptance. No B07 closure or WEB advancement before successful evidence.
+
+
+### W17-A.1/API B07 — Exact-SHA hosted acceptance reconciliation — 2026-12-29
+
+**B07 correction CLOSED as CI-passed; bounded development evidence accepted. Full API acceptance remains IN PROGRESS.** Owner selected this reconciliation. API main `38f0e3515e2642451d1e5576489db118894455e6`, message `fix(engineering): reconcile asset register acceptance tests`; [Build #457](https://github.com/CHOUABBIA-AMINE/HyFloAPI/actions/runs/52383515710) completed/success for exact SHA. WEB main `45d1b51d84a003e5ca0166827d9cf8c75768fd1c` [Build #444](https://github.com/CHOUABBIA-AMINE/HyFloWEB/actions/runs/52394024439) completed/success, governance only. Preserve #456 failure and corrective history.
+
+#### Published scope and hosted evidence
+
+Live comparison between registered pre-implementation `b1052dd1b5b862cdfc62b8b048fb740ac79272d3` and current executable shows two commits, 33 unique changed paths (3 added, 30 modified, 0 deleted): the 32-path B06 manifest and approved additional HyFloApiIT correction. All 33 local files matched live Git blob identities (LF normalization allowed for archive line endings). Current API governance blobs and CI case inventory also matched live. No local compilation, tests or dependency downloads.
+
+- [Unit/package](https://github.com/CHOUABBIA-AMINE/HyFloAPI/actions/runs/52383515710/job/162030073758): 57 tests, 0 failures, errors or skips; BUILD SUCCESS.
+- [Aggregate verify](https://github.com/CHOUABBIA-AMINE/HyFloAPI/actions/runs/52383515710/job/162034135293): 115 passing MySQL integration cases exactly once; A=8, B=12, C=25, D=16, E=19, F=18, G=17. Verification artifact ID 18085449533; JAR 18086827314; unit reports 18086293862.
+- [Shard D](https://github.com/CHOUABBIA-AMINE/HyFloAPI/actions/runs/52383515710/job/162030662185), [E](https://github.com/CHOUABBIA-AMINE/HyFloAPI/actions/runs/52383515710/job/162030662246) and [F](https://github.com/CHOUABBIA-AMINE/HyFloAPI/actions/runs/52383515710/job/162030662253) successful. Route and unit/package successful; documentation and security-scan jobs skipped, no acceptance inferred from skips.
+- Evidence method: exact-SHA workflow/job results, aggregate and unit logs, verified source and exact-once case inventory. Raw XML artifacts not independently unpacked; standalone generated OpenAPI JSON not retrieved.
+
+#### Acceptance evidence matrix
+
+| Registered requirement | Source-linked executed evidence | Reconciliation |
+|---|---|---|
+| Four authenticated HTTP page journeys, metadata, exact fixture counts, beyond-last pages and foreign-company denial | D: IdentityAuthorizationIT.managesAuthorizedCoreNetworkAndRecordedGeometryReadback, managesAuthorizedCoreFacilitiesAndRecordedMapReadback, managesAuthorizedCoreEquipmentAndRecordedCompositionReadback | PASS in exercised scope |
+| Invalid input, page/cursor conflicts, duplicate/blank/unknown input, unsupported sort and write-only denial | Same D scenarios, lines 4420–4481, 4757–4781, 7951–8005 | PASS in exercised scope; not every invalid permutation independently demonstrated |
+| Runtime OpenAPI register responses and legacy dual-mode alternatives | D: authenticated /api-docs, lines 4585–4588 (systems/pipelines), 4918–4919 (facilities), 8151–8152 (equipment) | PASS for asserted runtime schema references; not full parameter/property audit |
+| Repository isolation, exact totals, literal search escaping, same-locality ties, inactive hierarchy | F: EngineeringPersistenceIT.roundTripsDistinctGasAndLiquidNetworksUsingSharedModels, lines 949–1084 | PASS in exercised scope; independent unfiltered Facility SQL oracle now passes |
+| Placement dates, future/non-effective placement, concealed placement, mixed/missing segment ownership, later-batch denial, revocation and bounded read queries | D Equipment scenario 8154–8272 and F placement/repository scenario | PASS in exercised scope; two bulk admissions and 51-row bounded label checks executed |
+| Approved ProductService contract inventory/signature/transaction | E: HyFloApiIT.registersOneApplicationServiceForEveryFoundationEntity, lines 263 onward | PASS; #456 E correction verified |
+| Corrected Facility count assertion and subsequent tests | F: roundTripsDistinctGasAndLiquidNetworksUsingSharedModels | PASS; #456 F correction verified |
+| Every supported filter independently and combined, positive accepted sort fields/directions for all registers, full per-resource first/middle/last/empty and permission-revocation matrix | Existing scenarios exercise a subset (combined equipment type/model/manufacturer repository filter, pipeline system/product, Facility locality, tie-breaker). No explicit full matrix established from reviewed test source. | OPEN — do not claim blanket acceptance |
+
+Existing cursor, autocomplete, creation, versioning and temporal behavior were exercised by the registered hosted suite within actual case scope. No production data, SITE, calibration, security-scan or operational approval established. Evidence supports retaining the executable candidate without an identified application defect; unproven mandatory test coverage is not a demonstrated defect and not a waiver.
+
+#### Remaining gate and publication
+
+Do not mark full API package COMPLETED or commence WEB executable implementation solely on green CI. Reconcile the remaining matrix against executed evidence; where missing, narrowly scoped test-only supplementation needs explicit approved file scope, acceptance and commit before edits. Preserve all assertions and exactly-once case inventory; no new behavior or dependencies. Candidate integration pin `38f0e3515e2642451d1e5576489db118894455e6` unchanged until accepted executable evidence establishes replacement. W17-A.1 WEB and its proposed 42-path candidate remain gated.
+
+Governance-only deliverables (API 0/3/0, WEB 0/1/0): append owning API task register, this detail register and identical shared roadmap in both repositories. Commit each `docs(roadmap): reconcile W17-A.1 API CI acceptance`. Expected heads above; owner publishes manually. Verify CI against each actual documentation SHA and stop. No code or workflow changed and no publication performed by assistant.
+
+
+### W17-A.1/API B07 — Owner-approved test-only acceptance supplement — 2026-12-29
+
+Owner instructed execution after reviewing the proposed three-file test-only scope. This registers the bounded supplement within B07, not a new roadmap task. The prior acceptance reconciliation has not been published: refreshed API main `38f0e3515e2642451d1e5576489db118894455e6` [Build #457](https://github.com/CHOUABBIA-AMINE/HyFloAPI/actions/runs/52383515710) SUCCESS; WEB main `45d1b51d84a003e5ca0166827d9cf8c75768fd1c` [Build #444](https://github.com/CHOUABBIA-AMINE/HyFloWEB/actions/runs/52394024439) SUCCESS, governance only. Consolidate the previously delivered unpublished API governance append and this scope registration into the same owner-applied governance commit, rather than add a redundant commit. The previously delivered WEB shared-roadmap package remains unchanged. No executable edits in this registration.
+
+#### Exact executable allowlist (0 CREATE, 3 UPDATE, 0 DELETE)
+
+| Action | Path | Verified existing blob at current executable |
+|---|---|---|
+| UPDATE | `src/test/java/dz/sh/hyflo/IdentityAuthorizationIT.java` | `0e7a2f86f80c612c7d12981ad5a9773dca7cb3d3` |
+| UPDATE | `src/test/java/dz/sh/hyflo/EngineeringPersistenceIT.java` | `d6fdf05ea75a432cc09b6d0c09498cd0b315d6a1` |
+| UPDATE | `docs/API_Roadmap_Details.md` | Re-pin after published governance CI; append-only |
+
+Executable commit: `test(engineering): complete asset register acceptance coverage`.
+
+Dependencies: owner publication of the consolidated API governance package and matching prior WEB shared roadmap, then exact-SHA required CI success and owner Next. Revalidate baseline test blobs, exact HEAD, registered case inventory and current API contracts before editing. This approval does not authorize any production source, DB schema, permission, dependencies, configuration, workflow, case-inventory, WEB or other file changes. If tests uncover an application defect or a necessary scope change, stop and record evidence for the required separate approval. No simultaneous WEB implementation.
+
+#### Coverage matrix and minimum fixture strategy
+
+Use existing methods in IdentityAuthorizationIT (managesAuthorizedCoreNetworkAndRecordedGeometryReadback, managesAuthorizedCoreFacilitiesAndRecordedMapReadback, managesAuthorizedCoreEquipmentAndRecordedCompositionReadback) and EngineeringPersistenceIT (roundTripsDistinctGasAndLiquidNetworksUsingSharedModels); add focused private assertion helpers or synthetic fixture records only within these two files. Keep existing method identities, test ordering assumptions, security and regression assertions, all 115 MySQL cases and 57 unit cases, and exact-once inventory unchanged. Use distinguishable scoped records (at least three matched records for a middle page where tested), known IDs, alternate-reference/nonmatching fixtures and a foreign or disallowed resource. Keep fixture isolation, valid lifecycle and exact count checks; do not assert results from unfiltered shared fixtures as fixed counts.
+
+| Register | Independently exercise supported filters with positive and nonmatching values; representative combined cases | Every supported sort, ASC and DESC |
+|---|---|---|
+| GET /v1/topology/systems | ownerId, productId, systemTypeId, statusId; combine owner/product/type/status plus literal search | code, id |
+| GET /v1/topology/pipelines | systemId optional, ownerId, inherited productId, pipelineTypeId, statusId; combine system/product/type/status plus literal search | code, name, lengthKm, id |
+| GET /v1/facilities | ownerId, managerId, facilityTypeId, statusId, localityId; combine independent owner/manager and locality/type/status plus literal search | code, name, id |
+| GET /v1/equipment | ownerId, equipmentTypeId, modelId, manufacturerId, statusId, facilityId, installationState, asOf; combine catalog filters plus search, and admitted placement/date filters; temporal and concealed placement cases | code, name, serialNumber, id |
+
+For each register, assert omitted size=25, size=1 and size=100; reject zero, negative, >100, invalid/overflow page/offset, invalid sort/direction, malformed IDs, blank/duplicate/unknown parameters and page/cursor mixing as applicable; independent pipeline requires page. Assert first/middle/last, empty matched set and beyond-last with retained exact totals, totalPages, first/last flags and correct ordered IDs; compare complete admitted set to an independently calculated fixture or SQL oracle, verify no duplicates, stable ID ascending tie-breaker irrespective of primary sort direction. Sort tests must use distinct values (and ties where applicable), not only singleton rows. Search assertions cover case-insensitive literal substrings including escaped wildcard characters, known multilingual names where supported, and valid/no-match results. Test representative meaningful combinations rather than an impractical Cartesian cross-product; each registered filter and each registered sort direction must be explicitly attributable to a passing assertion.
+
+Authorization per page endpoint: unauthenticated, authenticated without read privilege, write-only, foreign company, foreign/disallowed owner/resource or protected related reference, no disclosure of identifiers or counts on denial, scoped exact count and admission change/revocation between requests. Distinguish legitimate empty result from denied request according to registered owner contract; do not weaken fail-closed behavior. Reuse existing placement visibility, locality hierarchy retirement, SQL count oracle and bulk-query bounds. No privilege grants outside the synthetic tests. Preserve legacy cursor/autocomplete, existing protected detail reads, create/edit/version and temporal cases.
+
+Runtime OpenAPI: in existing authenticated /api-docs scenarios assert the registered GET query parameter names, required/optional page selection consistent with dual-mode behavior, valid cursor alternative on shared paths, exact page-schema property names and item schema references as emitted, and distinct independent Pipeline page schema. Compare generated response schema links with actual typed HTTP responses, not substring checks alone; a mismatch is evidence of an outstanding contract defect, not permission to edit controllers. Assert page response metadata and expected DTO properties exactly where registered. No manual API document generation presented as runtime proof.
+
+Hosted acceptance: exact-SHA HyFloAPI Build all applicable lanes including D/F and aggregate, 57 unit and 115 integration cases exactly once as baseline, no skipped or weakened mandatory assertion, targeted case/source-linked matrix reconciliation and no newly uncovered defects. Record actual gaps, artifacts and limits. Full W17-A.1 API acceptance and WEB pin require subsequent owner acceptance reconciliation; WEB remains gated. No local builds, tests, dependencies or publication by assistant.
+
+Governance delivery only: consolidate prior API acceptance-reconciliation documents with this owner-approved registration; update `docs/ROADMAP.md`, `docs/API_Roadmap_Details.md`, `docs/WEB_API_ROADMAP.md` (0/3/0). Shared roadmap remains exactly the prior reconciliation package; existing WEB ZIP unchanged (0/1/0). Owner commit both: `docs(roadmap): reconcile W17-A.1 API CI acceptance`. Expected heads above. Use the consolidated replacement API governance ZIP, not both API governance ZIPs. Stop after delivery for exact-SHA CI.
