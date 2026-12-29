@@ -4996,3 +4996,38 @@ In the three shared GET mappings, `@Parameter(required=false)` conflicts with th
 Local baseline blobs matched live exact SHA for all five paths before editing. Static comparison: each controller changes only its dual-mode page binding and adds the explicit null guard; the independent Pipeline handler is untouched. Test changes append five lines only, preserve all test declarations and exact case inventory; documentation unchanged prefix. No dependency, schema, permission, workflow, shared roadmap, API register service, WEB or other changes. No local tests/build/dependency downloads. No source publication or CI dispatch.
 
 Owner applies only this corrective ZIP over expected API HEAD `b5c3bfe62247e6b4915e86dd04d05abc5a3b9151`, commit `fix(engineering): reconcile dual-mode register OpenAPI parameters`. Verify exact-SHA hosted API Build including shard D, asserted runtime schema/parameter metadata, legacy cursor/page validation and all subsequent assertions, aggregate exact-once inventory (57 unit and 115 MySQL integration cases). Stop for owner CI feedback. W17-A.1 API remains IN PROGRESS; WEB implementation remains gated until formal acceptance. W15 BLOCKED, W16 PLANNED. No release/deployment/simulation changes.
+
+
+### W17-A.1/API B07 — Formal bounded development acceptance — 2026-12-29
+
+**COMPLETED — bounded API development acceptance.** Owner Next selects B07 closeout only. Exact current API executable `e8a9c8c96cad44077498f2783f92bd5cf66f8d1c`, message `fix(engineering): reconcile dual-mode register OpenAPI parameters`; [Build #460](https://github.com/CHOUABBIA-AMINE/HyFloAPI/actions/runs/52577725471) completed/success. Live compare to `b5c3bfe62247e6b4915e86dd04d05abc5a3b9151` establishes one fast-forward commit with exactly five approved UPDATE paths (three controllers, IdentityAuthorizationIT and this register). Comparison to previous candidate `38f0e3515e2642451d1e5576489db118894455e6` establishes three commits and eight unique changed paths, all registered. All eight local changed blobs, the exact CI inventory and both WEB governance blobs matched current GitHub source (11 verified references); tree SHA not independently returned. No local tests/builds/dependencies.
+
+#### Hosted evidence
+
+| Hosted gate | Result |
+|---|---|
+| [Unit/package](https://github.com/CHOUABBIA-AMINE/HyFloAPI/actions/runs/52577725471/job/162686663018) | 57 tests, zero failures/errors/skips, BUILD SUCCESS |
+| [Aggregate verify](https://github.com/CHOUABBIA-AMINE/HyFloAPI/actions/runs/52577725471/job/162692856408) | 115 passing MySQL integration cases exactly once: A=8, B=12, C=25, D=16, E=19, F=18, G=17; BUILD SUCCESS |
+| [Shard D](https://github.com/CHOUABBIA-AMINE/HyFloAPI/actions/runs/52577725471/job/162687418763) | Raw XML artifact 18168574795 inspected: IdentityAuthorizationIT 12/12, CoordinationPersistenceIT 4/4 |
+| [Shard E](https://github.com/CHOUABBIA-AMINE/HyFloAPI/actions/runs/52577725471/job/162687418758) | Raw XML artifact 18167553448 inspected: HyFloApiIT 12/12 including exact ProductService contract; IdentityBootstrapIT 7/7 |
+| [Shard F](https://github.com/CHOUABBIA-AMINE/HyFloAPI/actions/runs/52577725471/job/162687418780) | Raw XML artifact 18168562164 inspected: EngineeringPersistenceIT 7/7 including mixed gas/liquid register and independent SQL count oracle; IntelligencePersistenceIT 4/4; IdentityBootstrapIT 7/7 |
+
+All applicable executable jobs succeeded. Verification artifact ID 18169339035; unit reports 18168816483; JAR 18168308676. Documentation/security-scan jobs skipped. Preserve #459 failure and repair. No standalone OpenAPI JSON artifact independently downloaded: evidence is executed authenticated /api-docs parameter and schema assertions verified against exact source and raw case reports.
+
+#### Closeout of registered coverage
+
+| Acceptance area | Executed source-linked evidence | Result |
+|---|---|---|
+| Four resource GET registers, page mode and exact metadata | D: IdentityAuthorizationIT.managesAuthorizedCoreNetworkAndRecordedGeometryReadback, managesAuthorizedCoreFacilitiesAndRecordedMapReadback, managesAuthorizedCoreEquipmentAndRecordedCompositionReadback; assertRegisterCoverage/slice lines 4309 onward | PASS |
+| Independent filters, representative combined/intersection cases, nonmatching and malformed IDs | Same D scenarios, each resource's fixture filter map; F: EngineeringPersistenceIT.roundTripsDistinctGasAndLiquidNetworksUsingSharedModels independently narrows mixed-owner/type/status/product/model/manufacturer/locality/manager fixtures | PASS |
+| Every allowlisted sort field and both directions, stable ascending ID tie-breaker, 3 matching records, first/middle/last, default/1/100 sizes, zero matches, beyond-last, overflow and malformed page | D: assertRegisterCoverage and registerExpectedOrder; isolated expected IDs against actual response, literal underscore/percent decoys and multilingual search | PASS |
+| Authentication, write-only denial, foreign company, disallowed ownership/related resource, foreign parent, no exposed counts on denial, permission revocation after request | D: all three scenarios, foreign fixtures, register denial helper and explicit post-revocation read tests | PASS |
+| Facility locality hierarchy and independent manager/owner filters, exact owner count oracle, temporal installation dates, hidden placement and 51-row bounded query | D Facility and Equipment scenarios and F repository scenario; prior accepted regression assertions retained | PASS |
+| Runtime OpenAPI parameter names, page-schema properties, entry schema links/fields; optional page on shared cursor routes, mandatory page on independent Pipeline; missing/blank/invalid page HTTP regressions | D: assertRegisterOpenApi (lines 4379 onward), assertRegisterCoverage new missing/blank/nonnumeric checks; all formerly failed #459 cases pass, subsequent assertions and revocations reached | PASS |
+| Existing creation/editing/temporal/version/legacy contracts within registered case scope | Exact-once hosted suite, no test deletion or case inventory change | PASS in exercised scope |
+
+The authorized supplement required every supported filter and both directions for every supported sort, representative meaningful combinations, not an exhaustive Cartesian product; those registered assertions ran successfully. No unproven material acceptance gap remains in the defined bounded development package. This is not a claim that every possible input combination, full OpenAPI document, security scan, performance or production configuration is exhaustively verified; no operational/SITE, security certification, calibration or industrial qualification is established.
+
+#### Handoff
+
+Accepted executable API pin `e8a9c8c96cad44077498f2783f92bd5cf66f8d1c`; do not pin WEB to a subsequent documentation SHA. Supersedes previous candidate pin for new W17-A.1 integration. Parent W17-A.1 remains in progress. WEB governance baseline `a969a5d88508c4eb4a123bd39d82fd2eb81c4852`, [Build #445](https://github.com/CHOUABBIA-AMINE/HyFloWEB/actions/runs/52573760516) SUCCESS. No WEB executable implementation selected. Append only owning API registers and identical shared roadmaps, and WEB detail pin note; owner commits `docs(roadmap): close W17-A.1 API acceptance` on both main branches with expected heads above. Stop for exact-SHA governance CI. Next independently selected stage is WEB source/contract audit and final manifest registration. W15 remains BLOCKED, W16 PLANNED, W17-B/C/D gated.
