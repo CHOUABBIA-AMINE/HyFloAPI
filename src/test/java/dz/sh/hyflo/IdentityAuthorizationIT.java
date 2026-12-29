@@ -4264,6 +4264,132 @@ class IdentityAuthorizationIT {
         assertThat(JsonPath.<Boolean>read(response.body(), "$.last")).isTrue();
     }
 
+
+    private record RegisterFixtureRow(long id, String code, String name, BigDecimal length, String serial) {}
+
+    private static List<String> registerExpectedOrder(List<RegisterFixtureRow> rows, String field, boolean descending) {
+        java.util.Comparator<RegisterFixtureRow> comparator = switch (field) {
+            case "code" -> java.util.Comparator.comparing(RegisterFixtureRow::code);
+            case "name" -> java.util.Comparator.comparing(RegisterFixtureRow::name);
+            case "lengthKm" -> java.util.Comparator.comparing(RegisterFixtureRow::length);
+            case "serialNumber" -> java.util.Comparator.comparing(RegisterFixtureRow::serial);
+            case "id" -> java.util.Comparator.comparingLong(RegisterFixtureRow::id);
+            default -> throw new IllegalArgumentException(field);
+        };
+        if (descending) comparator = comparator.reversed();
+        if (!field.equals("id")) comparator = comparator.thenComparingLong(RegisterFixtureRow::id);
+        return rows.stream().sorted(comparator).map(r -> Long.toString(r.id())).toList();
+    }
+
+    private void assertRegisterSlice(String url, String token, List<String> ordered, int page, int size) throws Exception {
+        var response = get(url, token);
+        assertConfigured(response, 200);
+        var content = JsonPath.<List<String>>read(response.body(), "$.content[*].id");
+        long offset = (long) page * size;
+        int from = (int) Math.min(offset, ordered.size());
+        int to = Math.min(from + size, ordered.size());
+        assertThat(content).as("register %s", url).containsExactlyElementsOf(ordered.subList(from, to)).doesNotHaveDuplicates();
+        assertThat(JsonPath.<Map<String, Object>>read(response.body(), "$"))
+                .containsOnlyKeys("content", "page", "size", "totalElements", "totalPages", "first", "last");
+        assertThat(JsonPath.<Number>read(response.body(), "$.page").intValue()).isEqualTo(page);
+        assertThat(JsonPath.<Number>read(response.body(), "$.size").intValue()).isEqualTo(size);
+        assertThat(JsonPath.<Number>read(response.body(), "$.totalElements").longValue()).isEqualTo(ordered.size());
+        long pages = (ordered.size() + (long) size - 1) / size;
+        assertThat(JsonPath.<Number>read(response.body(), "$.totalPages").longValue()).isEqualTo(pages);
+        assertThat(JsonPath.<Boolean>read(response.body(), "$.first")).isEqualTo(page == 0);
+        assertThat(JsonPath.<Boolean>read(response.body(), "$.last")).isEqualTo(page + 1L >= pages);
+    }
+
+    private void assertRegisterDenied(String url, String token) throws Exception {
+        var denial = get(url, token);
+        assertProblem(denial, 403, "ACCESS_DENIED");
+        assertThat(denial.body()).doesNotContain("totalElements", "totalPages", "installationFacility");
+    }
+
+    private void assertRegisterCoverage(String base, String prefix, String read, String write,
+            List<RegisterFixtureRow> rows, List<String> sortFields, Map<String, Long> filters,
+            long foreignCompany, boolean protectedOwner) throws Exception {
+        assertThat(rows).hasSize(3);
+        String search = base + "&search=" + prefix.toLowerCase(java.util.Locale.ROOT);
+        var expected = registerExpectedOrder(rows, "code", false);
+        assertRegisterSlice(search + "&page=0", read, expected, 0, 25);
+        assertRegisterSlice(search + "&page=0&size=100", read, expected, 0, 100);
+        var actualPage = get(search + "&page=0&size=100", read);
+        assertConfigured(actualPage, 200);
+        var actualRows = JsonPath.<List<Map<String, Object>>>read(actualPage.body(), "$.content");
+        for (var row : rows) {
+            assertThat(actualRows.stream().filter(item -> Long.toString(row.id()).equals(item.get("id"))).toList())
+                    .singleElement().satisfies(item -> {
+                        assertThat(item).containsEntry("code", row.code());
+                        if (prefix.equals("B07_SYS_")) assertThat(item.get("name")).isNotNull();
+                        else assertThat(item).containsEntry("name", row.name());
+                        if (row.serial() != null) assertThat(item).containsEntry("serialNumber", row.serial());
+                        if (row.length() != null)
+                            assertThat(new BigDecimal(item.get("lengthKm").toString())).isEqualByComparingTo(row.length());
+                    });
+        }
+        for (int page = 0; page <= 3; page++)
+            assertRegisterSlice(search + "&page=" + page + "&size=1", read, expected, page, 1);
+        assertRegisterSlice(search + "_NO_MATCH&page=0", read, List.of(), 0, 25);
+        String combined = "";
+        for (var field : sortFields) {
+            for (boolean descending : List.of(false, true)) {
+                var order = registerExpectedOrder(rows, field, descending);
+                String sorted = search + "&sort=" + field + (descending ? ",desc" : ",asc");
+                // Distinct records and ties must retain stable ID order across pages.
+                assertRegisterSlice(sorted + "&page=0&size=100", read, order, 0, 100);
+                for (int page = 0; page < rows.size(); page++)
+                    assertRegisterSlice(sorted + "&page=" + page + "&size=1", read, order, page, 1);
+            }
+        }
+        for (var filter : filters.entrySet()) {
+            String parameter = "&" + filter.getKey() + "=";
+            assertRegisterSlice(search + "&page=0" + parameter + filter.getValue(), read, expected, 0, 25);
+            combined += parameter + filter.getValue();
+            if (protectedOwner && List.of("ownerId", "managerId").contains(filter.getKey()))
+                assertRegisterDenied(search + "&page=0" + parameter + foreignCompany, read);
+            else {
+                long absent = filter.getKey().equals("ownerId") ? foreignCompany : Long.MAX_VALUE;
+                assertRegisterSlice(search + "&page=0" + parameter + absent, read, List.of(), 0, 25);
+            }
+            assertConfigured(get(search + "&page=0" + parameter + "0", read), 400);
+            assertConfigured(get(search + "&page=0" + parameter + "bad", read), 400);
+        }
+        assertRegisterSlice(search + "&page=0" + combined, read, expected, 0, 25);
+        for (String invalid : List.of("page=-1", "page=2147483647&size=100", "page=0&size=0",
+                "page=0&size=-1", "page=0&size=101", "page=0&size=bad", "page=0&sort=code,sideways",
+                "page=0&sort=unknown,asc", "page=0&sort=code", "page=0&afterId=0",
+                "page=0&limit=1", "page=0&page=1", "page=0&size=", "page=0&unknown=1",
+                "page=0&search=another")) {
+            assertConfigured(get(search + "&" + invalid, read), 400);
+        }
+        assertConfigured(get(base + "&page=0&search=" + "x".repeat(161), read), 400);
+        assertConfigured(get(base + "&size=1", read), 400);
+        assertConfigured(get(search + "&page=0", null), 401);
+        assertRegisterDenied(search + "&page=0", write);
+        assertRegisterDenied(base.substring(0, base.indexOf('?')) + "?companyId=" + foreignCompany
+                + "&page=0&search=" + prefix, read);
+    }
+
+    private void assertRegisterOpenApi(String document, String path, String pageSchema,
+            String entrySchema, List<String> filters, List<String> entryProperties, boolean cursor) {
+        var operation = "$.paths['" + path + "'].get";
+        var parameters = JsonPath.<List<Map<String, Object>>>read(document, operation + ".parameters");
+        var names = parameters.stream().map(p -> (String) p.get("name")).toList();
+        assertThat(names).contains("companyId", "page", "size", "search", "sort")
+                .containsAll(filters);
+        assertThat(parameters.stream().filter(p -> "page".equals(p.get("name"))).toList())
+                .singleElement().satisfies(p -> assertThat(Boolean.TRUE.equals(p.get("required"))).isEqualTo(!cursor));
+        if (cursor) assertThat(names).contains("afterId");
+        var schemaRoot = "$.components.schemas.";
+        var props = JsonPath.<Map<String, Object>>read(document, schemaRoot + pageSchema + ".properties");
+        assertThat(props).containsOnlyKeys("content", "page", "size", "totalElements", "totalPages", "first", "last");
+        assertThat(JsonPath.<String>read(document, schemaRoot + pageSchema + ".properties.content.items['$ref']"))
+                .isEqualTo("#/components/schemas/" + entrySchema);
+        assertThat(JsonPath.<Map<String, Object>>read(document, schemaRoot + entrySchema + ".properties").keySet())
+                .containsExactlyInAnyOrderElementsOf(entryProperties);
+    }
+
     private static void assertConfigured(HttpResponse<String> response, int status) {
         assertThat(response.statusCode()).isEqualTo(status);
         assertThat(response.headers().firstValue("Cache-Control"))
@@ -4586,8 +4712,78 @@ class IdentityAuthorizationIT {
                 .asString().contains("SystemPage", "SystemRegisterPage");
         assertThat(JsonPath.<Map<String, Object>>read(api.body(), "$.paths['/v1/topology/pipelines'].get.responses['200']"))
                 .asString().contains("PipelineRegisterPage");
+
+        var registerSystems = new ArrayList<RegisterFixtureRow>();
+        var registerPipelines = new ArrayList<RegisterFixtureRow>();
+        var registerFilters = new HashMap<String, Long>();
+        var lineFilters = new HashMap<String, Long>();
+        new TransactionTemplate(transactions).executeWithoutResult(tx -> {
+            var source = entityManager.find(PipelineSystem.class, Long.valueOf(systemId));
+            var line = entityManager.find(Pipeline.class, Long.valueOf(pipeId));
+            PipelineSystem parent = null;
+            PipelineSystem foreignParent = null;
+            for (int i = 0; i < 5; i++) {
+                boolean foreign = i == 3;
+                boolean wildcardDecoy = i == 4;
+                String code = wildcardDecoy ? "B07XSYS_DECOY" : "B07_SYS_" + List.of("C", "A", "B", "FOREIGN").get(i);
+                String english = i == 0 ? "B07%literal" : i == 1 ? "B07Xliteral" : "B07 English " + i;
+                var record = new PipelineSystem(code, null, wildcardDecoy ? "Decoy" : "B07 French " + i, english,
+                        null, null, product, foreign ? setup.companies().second() : company,
+                        source.getPipelineSystemType(), source.getOperationalStatus());
+                entityManager.persist(record);
+                if (foreign) foreignParent = record;
+                if (!foreign && !wildcardDecoy) {
+                    registerSystems.add(new RegisterFixtureRow(record.getId(), code, record.getNameEn(), null, null));
+                    if (parent == null) parent = record;
+                }
+            }
+            registerFilters.put("ownerId", company);
+            registerFilters.put("productId", product);
+            registerFilters.put("systemTypeId", source.getPipelineSystemType().getId());
+            registerFilters.put("statusId", source.getOperationalStatus().getId());
+            for (int i = 0; i < 5; i++) {
+                boolean foreign = i == 3;
+                boolean wildcardDecoy = i == 4;
+                String code = wildcardDecoy ? "B07XPIPE_DECOY" : "B07_PIPE_" + List.of("C", "A", "B", "FOREIGN").get(i);
+                String name = i == 0 ? "Zulu" : "Alpha";
+                BigDecimal length = BigDecimal.valueOf(i == 0 ? 20 : 10);
+                var record = new Pipeline(code, name, "DN500", null, length, null, null, null,
+                        null, null, null, null, null, null, null, null, null,
+                        foreign ? setup.companies().second() : company, null, null,
+                        parent, line.getPipelineType(), line.getOperationalStatus());
+                entityManager.persist(record);
+                if (!foreign && !wildcardDecoy) registerPipelines.add(new RegisterFixtureRow(record.getId(), code, name, length, null));
+            }
+            // Admitted pipeline owner alone must not expose a foreign parent system.
+            entityManager.persist(new Pipeline("B07_PIPE_HIDDEN_ROOT", "Hidden root pipeline", "DN500",
+                    null, BigDecimal.TEN, null, null, null, null, null, null, null,
+                    null, null, null, null, null, company, null, null, foreignParent,
+                    line.getPipelineType(), line.getOperationalStatus()));
+            lineFilters.put("ownerId", company);
+            lineFilters.put("systemId", parent.getId());
+            lineFilters.put("productId", product);
+            lineFilters.put("pipelineTypeId", line.getPipelineType().getId());
+            lineFilters.put("statusId", line.getOperationalStatus().getId());
+        });
+        assertRegisterCoverage(SYSTEMS + query, "B07_SYS_", read, write, registerSystems,
+                List.of("code", "id"), registerFilters, setup.companies().second(), false);
+        assertRegisterCoverage("/v1/topology/pipelines" + query, "B07_PIPE_", read, write, registerPipelines,
+                List.of("code", "id", "name", "lengthKm"), lineFilters, setup.companies().second(), false);
+        assertRegisterSlice(SYSTEMS + query + "&search=b07%20french&page=0", read,
+                registerExpectedOrder(registerSystems, "code", false), 0, 25);
+        assertRegisterSlice(SYSTEMS + query + "&search=b07%25literal&page=0", read,
+                List.of(Long.toString(registerSystems.getFirst().id())), 0, 25);
+        assertRegisterOpenApi(api.body(), SYSTEMS, "SystemRegisterPage", "TopologySystemRegisterEntry",
+                List.of("ownerId", "productId", "systemTypeId", "statusId"),
+                List.of("id", "code", "name", "product", "systemType", "operationalStatus", "ownerOrganizationUnit"), true);
+        assertRegisterOpenApi(api.body(), "/v1/topology/pipelines", "PipelineRegisterPage", "TopologyPipelineRegisterEntry",
+                List.of("ownerId", "systemId", "productId", "pipelineTypeId", "statusId"),
+                List.of("id", "code", "name", "pipelineSystem", "product", "pipelineType", "lengthKm",
+                        "nominalDiameter", "operationalStatus", "ownerOrganizationUnit"), false);
         assertConfigured(post(alarmGrants(reader) + "/" + grant + "/revoke" + query, "", admin), 204);
         assertProblem(get(pipe + query, read), 403, "ACCESS_DENIED");
+        assertRegisterDenied(SYSTEMS + query + "&page=0", read);
+        assertRegisterDenied("/v1/topology/pipelines" + query + "&page=0", read);
     }
 
     @Test
@@ -5017,6 +5213,34 @@ class IdentityAuthorizationIT {
         var absentLocalityPage = get(filtered + "&page=0&size=1&localityId=" + Long.MAX_VALUE, read);
         assertConfigured(absentLocalityPage, 200);
         assertThat(JsonPath.<Number>read(absentLocalityPage.body(), "$.totalElements").longValue()).isZero();
+
+        var registerFacilities = new ArrayList<RegisterFixtureRow>();
+        var facilityFilters = new HashMap<String, Long>();
+        new TransactionTemplate(transactions).executeWithoutResult(tx -> {
+            var reference = entityManager.find(Facility.class, Long.valueOf(expectedIds.getFirst()));
+            for (int i = 0; i < 5; i++) {
+                boolean foreign = i == 3;
+                boolean wildcardDecoy = i == 4;
+                String code = wildcardDecoy ? "B07XFAC_DECOY" : "B07_FAC_" + List.of("C", "A", "B", "FOREIGN").get(i);
+                String name = i == 0 ? "Zulu" : "Alpha";
+                var record = new Facility(code, name, null, null, null, null, null,
+                        reference.getLocationId(), foreign ? setup.companies().second() : company,
+                        company, null, reference.getFacilityType(), reference.getAssetStatus(), null);
+                entityManager.persist(record);
+                if (!foreign && !wildcardDecoy) registerFacilities.add(new RegisterFixtureRow(record.getId(), code, name, null, null));
+            }
+            facilityFilters.put("ownerId", company);
+            facilityFilters.put("managerId", company);
+            facilityFilters.put("facilityTypeId", reference.getFacilityType().getId());
+            facilityFilters.put("statusId", reference.getAssetStatus().getId());
+            facilityFilters.put("localityId", data.town());
+        });
+        assertRegisterCoverage(FACILITIES + query, "B07_FAC_", read, write, registerFacilities,
+                List.of("code", "name", "id"), facilityFilters, setup.companies().second(), true);
+        assertRegisterOpenApi(api.body(), FACILITIES, "FacilityRegisterPage", "FacilityRegisterEntry",
+                List.of("ownerId", "managerId", "facilityTypeId", "statusId", "localityId"),
+                List.of("id", "code", "name", "facilityType", "assetStatus", "ownerOrganizationUnit",
+                        "managerOrganizationUnit", "locality"), true);
         new TransactionTemplate(transactions).executeWithoutResult(tx -> entityManager.find(Locality.class, data.town()).retire());
         var inactiveLocalityPage = get(localityRegister, read);
         assertConfigured(inactiveLocalityPage, 200);
@@ -5034,6 +5258,7 @@ class IdentityAuthorizationIT {
                 .containsKeys("localityId", "localityLabel");
         assertConfigured(post(alarmGrants(reader) + "/" + grant + "/revoke" + query, "", admin), 204);
         assertProblem(get(filtered + "&limit=10", read), 403, "ACCESS_DENIED");
+        assertRegisterDenied(FACILITIES + query + "&page=0", read);
         var denied = get(isolated + query, read);
         assertProblem(denied, 403, "ACCESS_DENIED");
         assertThat(denied.body()).doesNotContain("FAC_NEW", "Supplier");
@@ -8267,9 +8492,54 @@ class IdentityAuthorizationIT {
         }
         assertRegisterPage(register + "&installationState=INSTALLED&asOf=2024-01-01", read, id);
 
+
+        var registerEquipment = new ArrayList<RegisterFixtureRow>();
+        var equipmentFilters = new HashMap<String, Long>();
+        new TransactionTemplate(transactions).executeWithoutResult(tx -> {
+            var reference = entityManager.find(Equipment.class, Long.valueOf(id));
+            for (int i = 0; i < 5; i++) {
+                boolean foreign = i == 3;
+                boolean wildcardDecoy = i == 4;
+                String code = wildcardDecoy ? "B07XEQ_DECOY" : "B07_EQ_" + List.of("C", "A", "B", "FOREIGN").get(i);
+                String name = i == 0 ? "Zulu" : "Alpha";
+                String serial = i == 0 ? "B07-Z" : "B07-A";
+                var record = new Equipment(code, name, serial, null, null, null, null,
+                        foreign ? setup.companies().second() : reference.getOwnerOrganizationUnitId(),
+                        reference.getEquipmentModel(), reference.getAssetStatus());
+                entityManager.persist(record);
+                if (!foreign && !wildcardDecoy) registerEquipment.add(new RegisterFixtureRow(record.getId(), code, name, null, serial));
+            }
+            equipmentFilters.put("ownerId", reference.getOwnerOrganizationUnitId());
+            equipmentFilters.put("equipmentTypeId", reference.getEquipmentType().getId());
+            equipmentFilters.put("modelId", reference.getEquipmentModel().getId());
+            equipmentFilters.put("manufacturerId", reference.getManufacturerPartyId());
+            equipmentFilters.put("statusId", reference.getAssetStatus().getId());
+        });
+        assertRegisterCoverage(EQUIPMENT + query, "B07_EQ_", read, write, registerEquipment,
+                List.of("code", "name", "serialNumber", "id"), equipmentFilters, setup.companies().second(), true);
+        String placementCatalog = facilityFilter;
+        for (var filter : equipmentFilters.entrySet())
+            placementCatalog += "&" + filter.getKey() + "=" + filter.getValue();
+        assertRegisterPage(placementCatalog, read, id);
+        var uninstalledOrder = registerExpectedOrder(registerEquipment, "code", false);
+        String equipmentFixturePage = EQUIPMENT + query + "&page=0&search=B07_EQ_";
+        assertRegisterSlice(equipmentFixturePage + "&asOf=2024-01-01&installationState=UNINSTALLED",
+                read, uninstalledOrder, 0, 25);
+        assertRegisterSlice(equipmentFixturePage + "&asOf=2024-01-01&installationState=INSTALLED",
+                read, List.of(), 0, 25);
+        assertRegisterSlice(equipmentFixturePage + "&asOf=2024-01-01&facilityId=" + network.station()
+                + "&installationState=INSTALLED", read, List.of(), 0, 25);
+        assertRegisterDenied(equipmentFixturePage + "&facilityId=" + network.foreignFacility()
+                + "&asOf=2024-01-01", read);
+        assertRegisterOpenApi(api.body(), EQUIPMENT, "EquipmentRegisterPage", "EquipmentRegisterEntry",
+                List.of("ownerId", "equipmentTypeId", "modelId", "manufacturerId", "statusId",
+                        "facilityId", "installationState", "asOf"),
+                List.of("id", "code", "name", "serialNumber", "equipmentType", "model", "modelNumber",
+                        "manufacturer", "assetStatus", "ownerOrganizationUnit", "installationFacility", "asOf"), true);
         assertConfigured(post(alarmGrants(reader) + "/" + grant + "/revoke" + query, "", admin), 204);
         assertProblem(get(row + query, read), 403, "ACCESS_DENIED");
         assertProblem(get(register + "&installationState=INSTALLED&asOf=2021-01-01", read), 403, "ACCESS_DENIED");
+        assertRegisterDenied(EQUIPMENT + query + "&page=0", read);
     }
 
     private static long bulkPlacementQueryCount(org.hibernate.stat.Statistics statistics) {

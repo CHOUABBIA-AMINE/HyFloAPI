@@ -966,11 +966,41 @@ class EngineeringPersistenceIT {
         assertThat(beyondSystems.getTotalElements()).isEqualTo(2);
         assertThat(beyondSystems.getTotalPages()).isEqualTo(2);
         assertThat(beyondSystems.isLast()).isTrue();
+
+        // Each filter must actually narrow a mixed-owner result, not just accept a parameter.
+        var systemType = gasSystem.getPipelineSystemType().getId();
+        var systemStatus = gasSystem.getOperationalStatus().getId();
+        for (var filter : List.of(
+                systems.registerPage(owners, gasOwner, null, null, null, fixturePattern, all),
+                systems.registerPage(owners, null, gas.productId(), null, null, fixturePattern, all),
+                systems.registerPage(owners, null, null, systemType, null, fixturePattern, all),
+                systems.registerPage(owners, null, null, null, systemStatus, fixturePattern, all),
+                systems.registerPage(owners, gasOwner, gas.productId(), systemType, systemStatus, fixturePattern, all))) {
+            assertThat(filter.getTotalElements()).isEqualTo(1);
+            assertThat(filter.getContent()).extracting(PipelineSystem::getId).containsExactly(gas.systemId());
+        }
+        assertThat(systems.registerPage(owners, gasOwner, liquid.productId(), systemType, systemStatus,
+                fixturePattern, all).getTotalElements()).isZero();
         var pipePage = pipelines.registerPage(owners, null, null, null, null, null, fixturePattern, first);
         assertThat(pipePage.getTotalElements()).isEqualTo(gas.pipelineIds().size() + liquid.pipelineIds().size());
         assertThat(pipelines.registerPage(owners, liquid.systemId(), null, liquid.productId(), null, null, fixturePattern, all).getContent())
                 .extracting(Pipeline::getId).containsExactlyElementsOf(liquid.pipelineIds());
         assertThat(pipelines.registerPage(gasOnly, liquid.systemId(), null, null, null, null, fixturePattern, all).getTotalElements()).isZero();
+
+        var pipeType = gasPipe.getPipelineType().getId();
+        var pipeStatus = gasPipe.getOperationalStatus().getId();
+        for (var filter : List.of(
+                pipelines.registerPage(owners, gas.systemId(), null, null, null, null, fixturePattern, all),
+                pipelines.registerPage(owners, null, gasOwner, null, null, null, fixturePattern, all),
+                pipelines.registerPage(owners, null, null, gas.productId(), null, null, fixturePattern, all),
+                pipelines.registerPage(owners, null, null, null, pipeType, null, fixturePattern, all),
+                pipelines.registerPage(owners, null, null, null, null, pipeStatus, fixturePattern, all),
+                pipelines.registerPage(owners, gas.systemId(), gasOwner, gas.productId(), pipeType, pipeStatus, fixturePattern, all))) {
+            assertThat(filter.getTotalElements()).isEqualTo(gas.pipelineIds().size());
+            assertThat(filter.getContent()).extracting(Pipeline::getId).containsExactlyElementsOf(gas.pipelineIds());
+        }
+        assertThat(pipelines.registerPage(owners, gas.systemId(), gasOwner, liquid.productId(),
+                pipeType, pipeStatus, fixturePattern, all).getTotalElements()).isZero();
         // Independent SQL oracle for the complete owner scope, including any rows
         // committed by other tests. No fixed cardinality assumption for this query.
         var allGasFacilityIds = jdbc.queryForList(
@@ -1012,6 +1042,36 @@ class EngineeringPersistenceIT {
         assertThat(facilities.registerPageByLocality(gasOnly, null, null, null, null, fixturePattern, town.getId(), all).getContent())
                 .extracting(Facility::getId).containsExactly(gasFacility.getId());
         assertThat(facilities.registerPageByLocality(owners, null, null, null, null, fixturePattern, Long.MAX_VALUE, all).getTotalElements()).isZero();
+
+        // Independent type, status, owner and manager predicates, plus the locality intersection.
+        var facType = gasFacility.getFacilityType().getId();
+        var facStatus = gasFacility.getAssetStatus().getId();
+        for (var filter : List.of(
+                facilities.registerPage(owners, gasOwner, null, null, null, fixturePattern, all),
+                facilities.registerPage(owners, null, null, facType, null, fixturePattern, all),
+                facilities.registerPage(owners, null, null, null, facStatus, fixturePattern, all))) {
+            assertThat(filter.getTotalElements()).isEqualTo(gas.facilityIds().size());
+            assertThat(filter.getContent()).extracting(Facility::getId)
+                    .containsExactlyInAnyOrderElementsOf(gas.facilityIds());
+        }
+        var previousFacilityManager = gasFacility.getManagerOrganizationUnitId();
+        gasFacility.amendProfile(gasFacility.getName(), gasFacility.getNominalCapacity(),
+                gasFacility.getInstallationDate(), gasFacility.getCommissioningDate(), originalManager,
+                gasFacility.getSupplierPartyId(), gasFacility.getFacilityType());
+        entityManager.flush();
+        var managedFacilities = facilities.registerPage(owners, null, originalManager, null, null, fixturePattern, all);
+        assertThat(managedFacilities.getTotalElements()).isEqualTo(1);
+        assertThat(managedFacilities.getContent()).extracting(Facility::getId).containsExactly(gasFacility.getId());
+        var combinedFacilities = facilities.registerPageByLocality(owners, gasOwner, originalManager,
+                facType, facStatus, fixturePattern, town.getId(), all);
+        assertThat(combinedFacilities.getTotalElements()).isEqualTo(1);
+        assertThat(combinedFacilities.getContent()).extracting(Facility::getId).containsExactly(gasFacility.getId());
+        assertThat(facilities.registerPageByLocality(owners, liquidOwner, originalManager,
+                facType, facStatus, fixturePattern, town.getId(), all).getTotalElements()).isZero();
+        gasFacility.amendProfile(gasFacility.getName(), gasFacility.getNominalCapacity(),
+                gasFacility.getInstallationDate(), gasFacility.getCommissioningDate(), previousFacilityManager,
+                gasFacility.getSupplierPartyId(), gasFacility.getFacilityType());
+        entityManager.flush();
         var secondDistrict = persist(new dz.sh.hyflo.modules.foundation.reference.domain.model.District("B05_DISTRICT", null, null, "B05 district", state));
         var secondTown = persist(new dz.sh.hyflo.modules.foundation.reference.domain.model.Locality("B05_TOWN", null, null, "B05 town", secondDistrict));
         var secondPoint = persist(new dz.sh.hyflo.modules.foundation.reference.domain.model.Location(null, null, "B05 point", 34.0, 3.0, null, secondTown));
@@ -1058,6 +1118,22 @@ class EngineeringPersistenceIT {
                 .extracting(Equipment::getId).containsExactly(liquid.equipmentId());
         assertThat(equipment.registerPage(gasOnly, null, null, liquid.equipmentModelId(), null, null, fixturePattern, all).getTotalElements()).isZero();
         assertThat(equipment.registerPage(gasOnly, null, null, null, null, null, fixturePattern, second).getContent()).isEmpty();
+
+        var gasEquipment = entityManager.find(Equipment.class, gas.equipmentId());
+        var equipmentStatus = gasEquipment.getAssetStatus().getId();
+        for (var filter : List.of(
+                equipment.registerPage(owners, gasOwner, null, null, null, null, fixturePattern, all),
+                equipment.registerPage(owners, null, gas.equipmentTypeId(), null, null, null, fixturePattern, all),
+                equipment.registerPage(owners, null, null, gas.equipmentModelId(), null, null, fixturePattern, all),
+                equipment.registerPage(owners, null, null, null, gas.manufacturerId(), null, fixturePattern, all),
+                equipment.registerPage(owners, null, null, null, null, equipmentStatus, fixturePattern, all),
+                equipment.registerPage(owners, gasOwner, gas.equipmentTypeId(), gas.equipmentModelId(),
+                        gas.manufacturerId(), equipmentStatus, fixturePattern, all))) {
+            assertThat(filter.getTotalElements()).isEqualTo(1);
+            assertThat(filter.getContent()).extracting(Equipment::getId).containsExactly(gas.equipmentId());
+        }
+        assertThat(equipment.registerPage(owners, gasOwner, gas.equipmentTypeId(), liquid.equipmentModelId(),
+                gas.manufacturerId(), equipmentStatus, fixturePattern, all).getTotalElements()).isZero();
         var facilityId = gas.facilityIds().get(1);
         assertThat(equipment.registerPageByInstallation(gasOnly, null, null, null, null, null,
                 fixturePattern, facilityId, "INSTALLED", DAY.plusDays(1), first).getContent())
