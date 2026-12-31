@@ -233,6 +233,18 @@ public class TopologyManagementController {
                 new Scope(principal, id(companyId)), id(systemId), cursor(afterId), search, locale)));
     }
 
+    @GetMapping("/topology/pipelines/{pipelineId}")
+    @io.swagger.v3.oas.annotations.Operation(summary = "Read an authorized pipeline independently of system selection")
+    @ApiResponse(responseCode = "200", content = @Content(schema = @Schema(implementation = PipelineDetail.class)))
+    public ResponseEntity<?> independentPipelineDetail(
+            @AuthenticationPrincipal CurrentIdentity principal,
+            @RequestParam("companyId") String companyId,
+            @PathVariable("pipelineId") String pipelineId,
+            Locale locale) {
+        return reply(HttpStatus.OK, () -> response(service.independentPipelineDetail(
+                new Scope(principal, id(companyId)), id(pipelineId), locale)));
+    }
+
     @GetMapping("/topology/systems/{systemId}/pipelines/{pipelineId}")
     @ApiResponse(responseCode = "200", content = @Content(schema = @Schema(implementation = PipelineDetail.class)))
     public ResponseEntity<?> pipelineDetail(

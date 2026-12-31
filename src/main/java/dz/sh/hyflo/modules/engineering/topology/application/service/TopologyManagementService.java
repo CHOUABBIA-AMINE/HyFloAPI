@@ -665,6 +665,15 @@ public class TopologyManagementService implements TopologyDependencies {
     }
 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    public PipelineDetail independentPipelineDetail(Scope scope, long pipelineId, Locale locale) {
+        var ctx = reader(scope, locale);
+        var line = pipelines.findOwnerDetail(pipelineId, ctx.owners())
+                .orElseThrow(TopologyManagementService::denied);
+        var root = line.getPipelineSystem();
+        return project(ctx, root, blocked(root), line);
+    }
+
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public PipelineDetail pipelineDetail(Scope scope, long systemId, long pipelineId, Locale locale) {
         var ctx = reader(scope, locale);
         var root = system(ctx, systemId);

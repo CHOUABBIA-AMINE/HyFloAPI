@@ -4597,6 +4597,24 @@ class IdentityAuthorizationIT {
                 status, network.station(), network.siblingFacility());
         String pipeId = acknowledged(post(pipes + query, pipeline, write), 201, 2);
         String pipe = pipes + "/" + pipeId;
+        String independentPipe = "/v1/topology/pipelines/" + pipeId;
+        var independent = get(independentPipe + query, read);
+        assertConfigured(independent, 200);
+        var nested = get(pipe + query, read);
+        assertConfigured(nested, 200);
+        assertThat(JsonPath.<Map<String, Object>>read(independent.body(), "$"))
+                .isEqualTo(JsonPath.<Map<String, Object>>read(nested.body(), "$"))
+                .containsEntry("systemId", systemId).containsEntry("pipelineId", pipeId)
+                .containsEntry("version", "2");
+        assertProblem(get(independentPipe + query, null), 401, "AUTHENTICATION_REQUIRED");
+        for (var rejected : List.of(get(independentPipe + query, write),
+                get(independentPipe + "?companyId=" + setup.companies().second(), read),
+                get("/v1/topology/pipelines/9223372036854775807" + query, read))) {
+            assertNetworkDenied(rejected);
+            assertThat(JsonPath.<Map<String, Object>>read(rejected.body(), "$"))
+                    .doesNotContainKeys("pipelineId", "systemId", "version", "revisionBlocked", "ownerOrganizationUnitId");
+        }
+        assertConfigured(get("/v1/topology/pipelines/not-an-id" + query, read), 400);
         assertRegisterPage(SYSTEMS + query + "&page=0&size=1&search=NET_SYSTEM", read, systemId);
         assertProblem(get(SYSTEMS + "?companyId=" + setup.companies().second() + "&page=0", read), 403, "ACCESS_DENIED");
         assertProblem(get("/v1/topology/pipelines?companyId=" + setup.companies().second() + "&page=0", read), 403, "ACCESS_DENIED");
@@ -4687,9 +4705,22 @@ class IdentityAuthorizationIT {
         assertThat(geometry.body()).contains("123.625", "35.025", "DN600");
         assertThat(get("/v1/network/map/pipelines/" + pipeId + "/geometry", admin).body()).contains("35.025");
         assertSchematic(get(workspace + "/schematic", admin), "pipeline-system:" + systemId);
+        // The company-scoped topology reader has no network.read grant.
+        // Independent owner admission must not expand operational data access.
+        assertNetworkDenied(get(workspace + "/geometry", read));
+        assertNetworkDenied(get(workspace + "/schematic", read));
         acknowledged(putOrganization(pipe + "/lifecycle" + query, change(17, "'installationDate':null,"
                 + "'commissioningDate':null,'decommissioningDate':null,'retirementDate':'2020-01-01'"), token), 200, 18);
         assertNetworkDenied(get(workspace + "/geometry", admin));
+        var retiredOwner = get(independentPipe + query, read);
+        assertConfigured(retiredOwner, 200);
+        var retiredNested = get(pipe + query, read);
+        assertConfigured(retiredNested, 200);
+        assertThat(JsonPath.<Map<String, Object>>read(retiredOwner.body(), "$"))
+                .isEqualTo(JsonPath.<Map<String, Object>>read(retiredNested.body(), "$"))
+                .containsEntry("systemId", systemId).containsEntry("pipelineId", pipeId)
+                .containsEntry("version", "18").containsEntry("retirementDate", "2020-01-01");
+        assertRegisterPage("/v1/topology/pipelines" + query + "&page=0&size=1&search=NET_LINE", read, pipeId);
         assertThat(JsonPath.<String>read(get(system + query, read).body(), "$.version")).isEqualTo("18");
         // Generating the complete OpenAPI document on first access includes all modules.
         var api = client.send(HttpRequest.newBuilder(uri("/api-docs")).timeout(Duration.ofSeconds(60))
@@ -4718,8 +4749,21 @@ class IdentityAuthorizationIT {
         assertThat(JsonPath.<Map<String, Object>>read(api.body(), "$.paths['/v1/topology/pipelines'].get.responses['200']"))
                 .asString().contains("PipelineRegisterPage");
 
+        var independentContract = "$.paths['/v1/topology/pipelines/{pipelineId}'].get";
+        var nestedContract = "$.paths['" + systemPath + "/pipelines/{pipelineId}'].get";
+        assertThat(JsonPath.<Map<String, Object>>read(api.body(), independentContract + ".responses['200'].content"))
+                .isEqualTo(JsonPath.<Map<String, Object>>read(api.body(), nestedContract + ".responses['200'].content"));
+        var independentParameters = JsonPath.<List<Map<String, Object>>>read(api.body(), independentContract + ".parameters");
+        assertThat(independentParameters).anySatisfy(parameter -> assertThat(parameter)
+                .containsEntry("name", "pipelineId").containsEntry("in", "path").containsEntry("required", true));
+        assertThat(independentParameters).anySatisfy(parameter -> assertThat(parameter)
+                .containsEntry("name", "companyId").containsEntry("in", "query").containsEntry("required", true));
+        assertThat(independentParameters.stream().map(parameter -> parameter.get("name")).toList())
+                .doesNotContain("systemId");
+
         var registerSystems = new ArrayList<RegisterFixtureRow>();
         var registerPipelines = new ArrayList<RegisterFixtureRow>();
+        var hiddenPipelineIds = new ArrayList<Long>();
         var registerFilters = new HashMap<String, Long>();
         var lineFilters = new HashMap<String, Long>();
         new TransactionTemplate(transactions).executeWithoutResult(tx -> {
@@ -4757,19 +4801,30 @@ class IdentityAuthorizationIT {
                         foreign ? setup.companies().second() : company, null, null,
                         parent, line.getPipelineType(), line.getOperationalStatus());
                 entityManager.persist(record);
+                if (foreign) hiddenPipelineIds.add(record.getId());
                 if (!foreign && !wildcardDecoy) registerPipelines.add(new RegisterFixtureRow(record.getId(), code, name, length, null));
             }
             // Admitted pipeline owner alone must not expose a foreign parent system.
-            entityManager.persist(new Pipeline("B07_PIPE_HIDDEN_ROOT", "Hidden root pipeline", "DN500",
+            var hiddenRootLine = new Pipeline("B07_PIPE_HIDDEN_ROOT", "Hidden root pipeline", "DN500",
                     null, BigDecimal.TEN, null, null, null, null, null, null, null,
                     null, null, null, null, null, company, null, null, foreignParent,
-                    line.getPipelineType(), line.getOperationalStatus()));
+                    line.getPipelineType(), line.getOperationalStatus());
+            entityManager.persist(hiddenRootLine);
+            hiddenPipelineIds.add(hiddenRootLine.getId());
             lineFilters.put("ownerId", company);
             lineFilters.put("systemId", parent.getId());
             lineFilters.put("productId", product);
             lineFilters.put("pipelineTypeId", line.getPipelineType().getId());
             lineFilters.put("statusId", line.getOperationalStatus().getId());
         });
+        assertThat(hiddenPipelineIds).hasSize(2);
+        for (long hiddenId : hiddenPipelineIds) {
+            var denied = get("/v1/topology/pipelines/" + hiddenId + query, read);
+            assertNetworkDenied(denied);
+            assertThat(JsonPath.<Map<String, Object>>read(denied.body(), "$"))
+                    .doesNotContainKeys("pipelineId", "systemId", "version", "revisionBlocked", "ownerOrganizationUnitId");
+            assertThat(denied.body()).doesNotContain("B07_PIPE_FOREIGN", "B07_PIPE_HIDDEN_ROOT", "Hidden root pipeline");
+        }
         assertRegisterCoverage(SYSTEMS + query, "B07_SYS_", read, write, registerSystems,
                 List.of("code", "id"), registerFilters, setup.companies().second(), false);
         assertRegisterCoverage("/v1/topology/pipelines" + query, "B07_PIPE_", read, write, registerPipelines,
@@ -4787,6 +4842,7 @@ class IdentityAuthorizationIT {
                         "nominalDiameter", "operationalStatus", "ownerOrganizationUnit"), false);
         assertConfigured(post(alarmGrants(reader) + "/" + grant + "/revoke" + query, "", admin), 204);
         assertProblem(get(pipe + query, read), 403, "ACCESS_DENIED");
+        assertNetworkDenied(get(independentPipe + query, read));
         assertRegisterDenied(SYSTEMS + query + "&page=0", read);
         assertRegisterDenied("/v1/topology/pipelines" + query + "&page=0", read);
     }

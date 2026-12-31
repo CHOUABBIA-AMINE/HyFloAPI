@@ -217,6 +217,15 @@ public interface PipelineRepository extends Repository<Pipeline, Long> {
             @Param("pattern") String pattern,
             Pageable page);
 
+    // Independent owner detail has the same company ownership boundary as the register,
+    // deliberately without operational lifecycle or network-membership filtering.
+    @Query("""
+            select p from Pipeline p join p.pipelineSystem s
+            where p.id = :pipelineId and p.ownerOrganizationUnitId in :owners
+              and s.ownerOrganizationUnitId in :owners
+            """)
+    Optional<Pipeline> findOwnerDetail(@Param("pipelineId") long pipelineId, @Param("owners") Set<Long> owners);
+
     boolean existsByPipelineSystemIdAndOwnerOrganizationUnitIdNotIn(long systemId, java.util.Set<Long> owners);
 
     @org.springframework.data.jpa.repository.Query("""
