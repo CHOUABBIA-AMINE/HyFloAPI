@@ -4887,15 +4887,15 @@ class IdentityAuthorizationIT {
             entityManager.persist(statusA);
             Long[] products = {z, a, a, null, Long.MAX_VALUE};
             for (int i = 0; i < products.length; i++) {
-                var status = i == 1 || i == 2 ? statusA : statusZ;
+                var r2Status = i == 1 || i == 2 ? statusA : statusZ;
                 var root = new PipelineSystem("R2_SORT_SYS_" + List.of("C", "B", "A", "D", "E").get(i),
                         null, null, "R2 sort system", null, null, products[i],
-                        company, source.getPipelineSystemType(), status);
+                        company, source.getPipelineSystemType(), r2Status);
                 entityManager.persist(root);
                 r2Systems.add(Long.toString(root.getId()));
                 var pipelineRow = new Pipeline("R2_SORT_PIPE_" + i, "R2 sort pipeline", "DN500",
                         null, BigDecimal.TEN, null, null, null, null, null, null, null, null,
-                        null, null, null, null, company, null, null, root, line.getPipelineType(), status);
+                        null, null, null, null, company, null, null, root, line.getPipelineType(), r2Status);
                 entityManager.persist(pipelineRow);
                 r2Pipelines.add(Long.toString(pipelineRow.getId()));
             }
