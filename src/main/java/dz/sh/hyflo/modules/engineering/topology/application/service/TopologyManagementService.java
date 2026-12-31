@@ -75,6 +75,8 @@ public class TopologyManagementService implements TopologyDependencies {
     private final TopologyRevisionRepository revisions;
     private final FacilityTopologyReferenceService facilities;
     private final ProductService products;
+    private final TopologyProductReferences productReferences;
+    private final TopologyProductRegisterQuery productRegister;
     private final EquipmentPlacementDependencyService dependencies;
     private final EntityManager persistence;
 
@@ -588,8 +590,14 @@ public class TopologyManagementService implements TopologyDependencies {
         if (!fields.contains(query.sortField()) || query.offset() > Integer.MAX_VALUE)
             throw new IllegalArgumentException("Unsupported register sort or offset");
         var direction = Sort.Direction.valueOf(query.sortDirection().name());
-        var sort = Sort.by(direction, query.sortField());
-        if (!query.sortField().equals("id")) sort = sort.and(Sort.by("id"));
+        String path = switch (query.sortField()) {
+            case "status" -> "operationalStatus.code";
+            case "pipelineSystem" -> "pipelineSystem.code";
+            case "product" -> "id"; // Product sort is handled by the dedicated query below.
+            default -> query.sortField();
+        };
+        var sort = Sort.by(direction, path);
+        if (!path.equals("id")) sort = sort.and(Sort.by("id"));
         return PageRequest.of(query.page(), query.size(), sort);
     }
 
@@ -597,9 +605,15 @@ public class TopologyManagementService implements TopologyDependencies {
     public RegisterPageResult<SystemRegisterEntry> systemRegister(Scope scope, RegisterPageQuery query,
             SystemRegisterFilters filters, Locale locale) {
         var ctx = reader(scope, locale);
-        var request = registerRequest(query, Set.of("code", "id"));
-        var rows = systems.registerPage(ctx.owners(), filters.ownerId(), filters.productId(),
-                filters.systemTypeId(), filters.statusId(), "%" + prefix(query.search()), request);
+        var request = registerRequest(query, Set.of("code", "id", "status", "product"));
+        String pattern = "%" + prefix(query.search());
+        var rows = query.sortField().equals("product")
+                ? productRegister.systems(ctx.owners(), filters.ownerId(), filters.productId(),
+                        filters.systemTypeId(), filters.statusId(), pattern,
+                        PageRequest.of(query.page(), query.size()), query.sortDirection() == RegisterPageQuery.SortDirection.DESC,
+                        productReferences::codes)
+                : systems.registerPage(ctx.owners(), filters.ownerId(), filters.productId(),
+                        filters.systemTypeId(), filters.statusId(), pattern, request);
         var units = organization.recordedUnits(scope.company(), rows.getContent().stream()
                 .map(PipelineSystem::getOwnerOrganizationUnitId).collect(java.util.stream.Collectors.toSet()), ctx.day());
         var productLabels = products.recordedProducts(rows.getContent().stream()
@@ -616,9 +630,14 @@ public class TopologyManagementService implements TopologyDependencies {
     public RegisterPageResult<PipelineRegisterEntry> pipelineRegister(Scope scope, RegisterPageQuery query,
             PipelineRegisterFilters filters, Locale locale) {
         var ctx = reader(scope, locale);
-        var request = registerRequest(query, Set.of("code", "name", "lengthKm", "id"));
-        var rows = pipelines.registerPage(ctx.owners(), filters.systemId(), filters.ownerId(), filters.productId(),
-                filters.pipelineTypeId(), filters.statusId(), "%" + prefix(query.search()), request);
+        var request = registerRequest(query, Set.of("code", "name", "lengthKm", "id", "status", "pipelineSystem", "product"));
+        String pattern = "%" + prefix(query.search());
+        var rows = query.sortField().equals("product")
+                ? productRegister.pipelines(ctx.owners(), filters.systemId(), filters.ownerId(), filters.productId(),
+                        filters.pipelineTypeId(), filters.statusId(), pattern, PageRequest.of(query.page(), query.size()),
+                        query.sortDirection() == RegisterPageQuery.SortDirection.DESC, productReferences::codes)
+                : pipelines.registerPage(ctx.owners(), filters.systemId(), filters.ownerId(), filters.productId(),
+                        filters.pipelineTypeId(), filters.statusId(), pattern, request);
         var units = organization.recordedUnits(scope.company(), rows.getContent().stream()
                 .map(Pipeline::getOwnerOrganizationUnitId).collect(java.util.stream.Collectors.toSet()), ctx.day());
         var productLabels = products.recordedProducts(rows.getContent().stream()

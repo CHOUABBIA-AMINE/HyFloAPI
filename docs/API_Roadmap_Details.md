@@ -5055,3 +5055,27 @@ Exact implementation message: `feat(topology): admit independent pipeline owner 
 ### W17-A.1 R2 — API contract reconciliation prerequisite — 2026-12-31
 
 Owner reopens WEB R2; API changes are conditional on demonstrated gaps. Audit authorized product counts for Overview (systems and pipelines grouped by product), full-register server sorting (systems code/product/status; pipelines code/system/product/status; facilities code/type/status; equipment code/type/status), organization-unit code/name lookup, admitted nested pipeline elevation and authoritative facility connectivity. Reuse existing contracts where sufficient. Define stable sort semantics and tie-breakers, scope-before-disclosure, bounded queries and synthetic acceptance cases before freezing exact executable paths. No page-local sorting, unscoped aggregation, fabricated connections, TopologyX expansion, permission/schema/dependency changes or removal of existing API filter/sort capabilities. Preserve W17-B independent admission and existing CI evidence. No executable API change selected by this governance delivery.
+
+
+### W17-A.1 R2 — consolidated API correction — 2026-12-31
+
+**SELECTED / candidate; owner approved.** Baseline a14f1862229bf145fd01f6a311cdc939088a9c11, Build #464 SUCCESS. Exact message: `feat(workspace): extend overview product counts and register sorting`. Owner applies one ZIP to existing main; require exact-SHA hosted Build before WEB. No schema, dependency, permission, workflow or endpoint changes. Preserve existing filters, fields, sort tokens, legacy operations, W17-B independent detail and map inventory. Organization-unit lookup already searches code and AR/FR/EN names; use existing admitted geometry, placement, schematic and facility links.
+
+Exact manifest (implementation order):
+- UPDATE `src/main/java/dz/sh/hyflo/modules/engineering/topology/infrastructure/persistence/repository/PipelineSystemRepository.java`
+- UPDATE `src/main/java/dz/sh/hyflo/modules/engineering/topology/infrastructure/persistence/repository/PipelineRepository.java`
+- CREATE `src/main/java/dz/sh/hyflo/modules/engineering/topology/application/service/TopologyProductReferences.java`
+- CREATE `src/main/java/dz/sh/hyflo/modules/engineering/topology/infrastructure/persistence/repository/TopologyProductRegisterQuery.java`
+- UPDATE `src/main/java/dz/sh/hyflo/modules/engineering/topology/application/service/OverviewInventoryService.java`
+- UPDATE `src/main/java/dz/sh/hyflo/modules/engineering/topology/api/response/OverviewInventoryResponse.java`
+- UPDATE `src/main/java/dz/sh/hyflo/modules/engineering/topology/api/controller/OverviewInventoryController.java`
+- UPDATE `src/main/java/dz/sh/hyflo/modules/engineering/topology/application/service/TopologyManagementService.java`
+- UPDATE `src/main/java/dz/sh/hyflo/modules/engineering/assets/application/service/FacilityManagementService.java`
+- UPDATE `src/main/java/dz/sh/hyflo/modules/engineering/assets/application/service/EquipmentManagementService.java`
+- UPDATE `src/test/java/dz/sh/hyflo/IdentityAuthorizationIT.java`
+- UPDATE `docs/API_Roadmap_Details.md`
+- UPDATE `docs/ROADMAP.md`
+
+Acceptance: both existing Overview contracts expose additive productCounts (recorded product ID as decimal string, code and three localized names, separate system and pipeline counts; unassigned and unresolved references explicit, inactive included); sums equal existing scoped totals. Company and nested scope preserve existing lifecycle and owner rules. Sorting: systems product/status; pipelines pipelineSystem/product/status; facility and equipment type/status. Same-module reference codes (not IDs or localized names); product catalog resolved through existing bounded owner contract, ordered before offset/limit with null/unresolved last and ascending record ID tie-breaker. Existing filters and sort tokens remain. Synthetic existing IT scenarios extend scope, exact keys and OpenAPI, global pagination and both directions. No new test methods or shard changes. Hosted CI only.
+
+**Candidate handoff:** additive `productCounts` is present on GET `/v1/overview/inventory` and each item of GET `/v1/workspace/overview/inventory`; an empty scope yields an empty list. Pipelines inherit their recorded parent system product. A null ID denotes unassigned; a non-null unresolved ID has null code/names. Sort query uses the existing `sort=field,asc|desc` grammar; new tokens are `product`, `pipelineSystem`, `status`, and `type` as listed above. Product sorting uses natural stable code order, a parameterized ranking built only from distinct eligible product references, a 100-ID owner batch, database pagination, and no hardcoded product catalog. The ranked SQL size scales with distinct eligible products; large-catalog performance has not been measured. Source/path review and ZIP integrity only; no local compilation, MySQL execution, runtime OpenAPI, or candidate CI is claimed.

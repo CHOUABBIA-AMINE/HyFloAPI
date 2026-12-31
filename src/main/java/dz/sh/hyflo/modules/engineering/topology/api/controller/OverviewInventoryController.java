@@ -59,7 +59,7 @@ public class OverviewInventoryController {
             var result = inventory.inventory(principal, scopeId);
             return new OverviewInventoryResponse(result.scopeId(), result.asOfDate(), result.pipelineSystems(),
                     result.pipelines(), result.stations(), result.pumpingStations(), result.compressionStations(),
-                    result.inletTerminals(), result.outletTerminals());
+                    result.inletTerminals(), result.outletTerminals(), OverviewInventoryResponse.products(result));
         }, false);
     }
 

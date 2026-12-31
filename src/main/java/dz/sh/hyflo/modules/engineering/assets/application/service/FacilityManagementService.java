@@ -114,9 +114,14 @@ public class FacilityManagementService {
         access.read(scope.user(), scope.company());
         var admitted = owners(scope);
         Objects.requireNonNull(filters, "filters");
-        if (!Set.of("code", "name", "id").contains(query.sortField()) || query.offset() > Integer.MAX_VALUE)
+        if (!Set.of("code", "name", "id", "type", "status").contains(query.sortField()) || query.offset() > Integer.MAX_VALUE)
             throw new IllegalArgumentException("Unsupported register sort or offset");
-        var sort = Sort.by(Sort.Direction.valueOf(query.sortDirection().name()), query.sortField());
+        String path = switch (query.sortField()) {
+            case "type" -> "facilityType.code";
+            case "status" -> "assetStatus.code";
+            default -> query.sortField();
+        };
+        var sort = Sort.by(Sort.Direction.valueOf(query.sortDirection().name()), path);
         if (!query.sortField().equals("id")) sort = sort.and(Sort.by("id"));
         for (Long id : new Long[] {filters.ownerId(), filters.managerId(), filters.facilityTypeId(),
                 filters.statusId(), filters.localityId()}) {

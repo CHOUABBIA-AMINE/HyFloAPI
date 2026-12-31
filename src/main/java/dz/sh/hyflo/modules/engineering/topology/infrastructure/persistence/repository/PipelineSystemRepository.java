@@ -40,6 +40,16 @@ public interface PipelineSystemRepository extends Repository<PipelineSystem, Lon
     @Query("select count(distinct s.id)" + CURRENT_INVENTORY_SYSTEMS)
     long countCurrentInventorySystems(@Param("ownerIds") Set<Long> ownerIds, @Param("date") LocalDate date);
 
+    interface ProductInventoryCount {
+        Long getProductId();
+        long getAssetCount();
+    }
+
+    @Query("select s.productId as productId, count(s.id) as assetCount" + CURRENT_INVENTORY_SYSTEMS
+            + " and (:systemId is null or s.id = :systemId) group by s.productId")
+    List<ProductInventoryCount> countInventoryByProduct(@Param("ownerIds") Set<Long> ownerIds,
+            @Param("date") LocalDate date, @Param("systemId") Long systemId);
+
     @Query("select s.id" + CURRENT_INVENTORY_SYSTEMS + " and s.id > :afterId order by s.id")
     List<Long> findCurrentInventorySystemIds(@Param("ownerIds") Set<Long> ownerIds,
             @Param("date") LocalDate date, @Param("afterId") long afterId, Pageable page);

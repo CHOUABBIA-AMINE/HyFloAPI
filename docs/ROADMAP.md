@@ -7123,3 +7123,6 @@ Owner approved bounded test-only supplement to close remaining registered accept
 ### W17-B/API — independent pipeline owner admission selected — 2026-12-31
 
 **IN PROGRESS.** Owner approved API–WEB independent-admission correction and selects API only. See [selected implementation envelope](API_Roadmap_Details.md#w17-bapi--owner-approved-independent-pipeline-detail-admission--2026-12-31). Exact update-only manifest 0/7/0; message `feat(topology): admit independent pipeline owner detail`. Current governance baseline `ce2ec95e93c895466e41222f81d954bac67e7c7d` [Build #462](https://github.com/CHOUABBIA-AMINE/HyFloAPI/actions/runs/53027958438) SUCCESS. New owner GET must validate company, topology.read and both owner scopes, preserving operational authority, lifecycle filters and all existing commands. API implementation CI pending; WEB remains gated pending exact-SHA API success and separate selection. No shared roadmap, schema, grants, new dependencies, workflow, release or deployment change.
+
+
+- **W17-A.1 R2 API — IN PROGRESS:** owner-approved consolidated implementation envelope in [API_Roadmap_Details.md](API_Roadmap_Details.md#w17-a1-r2--consolidated-api-correction--2026-12-31). Candidate pending hosted exact-SHA CI; WEB remains gated.

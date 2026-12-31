@@ -23,6 +23,8 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.util.HashSet;
+import java.util.HashMap;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
@@ -53,16 +55,19 @@ public class OverviewInventoryService {
     private final PipelineRepository pipelines;
     private final PipelineSystemFacilityRepository systemFacilities;
     private final FacilityInventoryService facilities;
+    private final TopologyProductReferences productReferences;
 
     public OverviewInventoryService(OperatingScopeQueryService scopes, PipelineSystemRepository systems,
             OrganizationUnitScopeService organization, PipelineRepository pipelines,
-            PipelineSystemFacilityRepository systemFacilities, FacilityInventoryService facilities) {
+            PipelineSystemFacilityRepository systemFacilities, FacilityInventoryService facilities,
+            TopologyProductReferences productReferences) {
         this.scopes = scopes;
         this.systems = systems;
         this.organization = organization;
         this.pipelines = pipelines;
         this.systemFacilities = systemFacilities;
         this.facilities = facilities;
+        this.productReferences = productReferences;
     }
 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
@@ -116,8 +121,28 @@ public class OverviewInventoryService {
         long outlets = totals.arrivals.stream().map(classifications::get).filter(Objects::nonNull)
                 .filter(InventoryClassification::terminal).count();
         return new Inventory(scopeId, date, counts.pipelineSystems(), counts.pipelines(), counts.stations(),
-                counts.pumpingStations(), counts.compressionStations(), inlets, outlets);
+                counts.pumpingStations(), counts.compressionStations(), inlets, outlets, productCounts(owners, date, systemId));
     }
+
+    private List<ProductCount> productCounts(Set<Long> owners, LocalDate date, Long systemId) {
+        var counts = new HashMap<Long, long[]>();
+        for (var row : systems.countInventoryByProduct(owners, date, systemId))
+            counts.computeIfAbsent(row.getProductId(), ignored -> new long[2])[0] = row.getAssetCount();
+        for (var row : pipelines.countCompanyInventoryByProduct(owners, date, systemId))
+            counts.computeIfAbsent(row.getProductId(), ignored -> new long[2])[1] = row.getAssetCount();
+        var references = productReferences.resolve(counts.keySet());
+        return counts.entrySet().stream().map(entry -> {
+            var id = entry.getKey();
+            var product = id == null ? null : references.get(id);
+            return new ProductCount(id, product == null ? null : product.code(),
+                    product == null ? null : product.ar(), product == null ? null : product.fr(),
+                    product == null ? null : product.en(), entry.getValue()[0], entry.getValue()[1]);
+        }).sorted(Comparator.comparing(ProductCount::productCode, Comparator.nullsLast(Comparator.naturalOrder()))
+                .thenComparing(ProductCount::productId, Comparator.nullsLast(Comparator.naturalOrder()))).toList();
+    }
+
+    public record ProductCount(Long productId, String productCode, String nameAr, String nameFr, String nameEn,
+            long pipelineSystems, long pipelines) {}
 
     // Internal Topology calculation. Caller must have admitted owners within its current read transaction.
     CompanyTotals companyTotals(Set<Long> owners, LocalDate date) {
@@ -157,5 +182,6 @@ public class OverviewInventoryService {
     public record WorkspaceInventoryPage(List<WorkspaceInventoryBlock> items, String nextAfterId) {}
 
     public record Inventory(String scopeId, LocalDate asOfDate, long pipelineSystems, long pipelines,
-            long stations, long pumpingStations, long compressionStations, long inletTerminals, long outletTerminals) {}
+            long stations, long pumpingStations, long compressionStations, long inletTerminals, long outletTerminals,
+            List<ProductCount> productCounts) {}
 }

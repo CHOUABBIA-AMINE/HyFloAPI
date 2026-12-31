@@ -411,14 +411,19 @@ public class EquipmentManagementService implements AssetDependencies {
         var ctx = reader(scope, locale);
         Objects.requireNonNull(query, "query");
         Objects.requireNonNull(filters, "filters");
-        if (!Set.of("code", "name", "serialNumber", "id").contains(query.sortField())
+        if (!Set.of("code", "name", "serialNumber", "id", "type", "status").contains(query.sortField())
                 || query.offset() > Integer.MAX_VALUE)
             throw new IllegalArgumentException("Unsupported register sort or offset");
         for (Long id : new Long[] {filters.ownerId(), filters.typeId(), filters.modelId(),
                 filters.manufacturerId(), filters.statusId(), filters.facilityId()}) {
             if (id != null && id <= 0) throw new IllegalArgumentException("Invalid filter identifier");
         }
-        var sort = Sort.by(Sort.Direction.valueOf(query.sortDirection().name()), query.sortField());
+        String path = switch (query.sortField()) {
+            case "type" -> "equipmentModel.equipmentType.code";
+            case "status" -> "assetStatus.code";
+            default -> query.sortField();
+        };
+        var sort = Sort.by(Sort.Direction.valueOf(query.sortDirection().name()), path);
         if (!query.sortField().equals("id")) sort = sort.and(Sort.by("id"));
         if (filters.ownerId() != null && !ctx.owners().contains(filters.ownerId())) throw denied();
         var date = filters.asOf() == null ? ctx.day() : filters.asOf();

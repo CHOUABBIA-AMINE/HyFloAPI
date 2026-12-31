@@ -35,7 +35,20 @@ public record OverviewInventoryResponse(@Schema(requiredMode = REQUIRED) String 
         @Schema(requiredMode = REQUIRED, minimum = "0") long pumpingStations,
         @Schema(requiredMode = REQUIRED, minimum = "0") long compressionStations,
         @Schema(requiredMode = REQUIRED, minimum = "0") long inletTerminals,
-        @Schema(requiredMode = REQUIRED, minimum = "0") long outletTerminals) {
+        @Schema(requiredMode = REQUIRED, minimum = "0") long outletTerminals,
+        @Schema(requiredMode = REQUIRED) List<ProductCount> productCounts) {
+
+    public record ProductCount(@Schema(nullable = true) String productId,
+            @Schema(nullable = true) String productCode, @Schema(nullable = true) String nameAr,
+            @Schema(nullable = true) String nameFr, @Schema(nullable = true) String nameEn,
+            @Schema(requiredMode = REQUIRED, minimum = "0") long pipelineSystems,
+            @Schema(requiredMode = REQUIRED, minimum = "0") long pipelines) {}
+
+    public static List<ProductCount> products(OverviewInventoryService.Inventory inventory) {
+        return inventory.productCounts().stream().map(row -> new ProductCount(
+                row.productId() == null ? null : row.productId().toString(), row.productCode(),
+                row.nameAr(), row.nameFr(), row.nameEn(), row.pipelineSystems(), row.pipelines())).toList();
+    }
 
     public record WorkspaceInventoryBlock(@Schema(requiredMode = REQUIRED) String contextId,
             @Schema(requiredMode = REQUIRED) String label, @Schema(requiredMode = REQUIRED) LocalDate asOfDate,
@@ -45,7 +58,8 @@ public record OverviewInventoryResponse(@Schema(requiredMode = REQUIRED) String 
             @Schema(requiredMode = REQUIRED, minimum = "0") long pumpingStations,
             @Schema(requiredMode = REQUIRED, minimum = "0") long compressionStations,
             @Schema(requiredMode = REQUIRED, minimum = "0") long inletTerminals,
-            @Schema(requiredMode = REQUIRED, minimum = "0") long outletTerminals) {}
+            @Schema(requiredMode = REQUIRED, minimum = "0") long outletTerminals,
+            @Schema(requiredMode = REQUIRED) List<ProductCount> productCounts) {}
     public record WorkspaceInventoryPage(@Schema(requiredMode = REQUIRED) List<WorkspaceInventoryBlock> items,
             @Schema(nullable = true) String nextAfterId) {}
 
@@ -54,7 +68,7 @@ public record OverviewInventoryResponse(@Schema(requiredMode = REQUIRED) String 
             var inventory = block.inventory();
             return new WorkspaceInventoryBlock(inventory.scopeId(), block.label(), inventory.asOfDate(),
                     inventory.pipelineSystems(), inventory.pipelines(), inventory.stations(),
-                    inventory.pumpingStations(), inventory.compressionStations(), inventory.inletTerminals(), inventory.outletTerminals());
+                    inventory.pumpingStations(), inventory.compressionStations(), inventory.inletTerminals(), inventory.outletTerminals(), products(inventory));
         }).toList(), result.nextAfterId());
     }
 }

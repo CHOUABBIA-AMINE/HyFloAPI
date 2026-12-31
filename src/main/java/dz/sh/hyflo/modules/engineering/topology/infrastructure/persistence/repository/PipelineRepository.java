@@ -110,6 +110,11 @@ public interface PipelineRepository extends Repository<Pipeline, Long> {
     Optional<InventoryPipeline> findCompanyFocusPipeline(@Param("owners") Set<Long> owners,
             @Param("date") LocalDate date, @Param("pipelineId") long pipelineId);
 
+    @Query("select s.productId as productId, count(p.id) as assetCount " + COMPANY_CURRENT_PIPELINES
+            + " and (:systemId is null or s.id = :systemId) group by s.productId")
+    List<PipelineSystemRepository.ProductInventoryCount> countCompanyInventoryByProduct(@Param("owners") Set<Long> owners,
+            @Param("date") LocalDate date, @Param("systemId") Long systemId);
+
     @Query("select count(distinct p.id) " + COMPANY_CURRENT_PIPELINES)
     long countCurrentCompanyPipelines(@Param("owners") Set<Long> owners, @Param("date") LocalDate date);
 

@@ -686,17 +686,20 @@ class IdentityAuthorizationIT {
             for (Object reference : List.of(systemType, pipelineType, operationalStatus, assetStatus,
                     stationType, pumpType, terminalType, literalStation, literalTerminal))
                 entityManager.persist(reference);
-            var selected = new PipelineSystem("R0742_SELECTED", null, null, "Selected", null, null, null,
+            long productZ = mapProduct("R2_OVERVIEW_Z", true).getId();
+            long productA = mapProduct("R2_OVERVIEW_A", false).getId();
+            long foreignProduct = mapProduct("R2_OVERVIEW_FOREIGN", true).getId();
+            var selected = new PipelineSystem("R0742_SELECTED", null, null, "Selected", null, null, productZ,
                     c.first(), systemType, operationalStatus);
-            var sibling = new PipelineSystem("R0742_SIBLING", null, null, "Sibling", null, null, null,
+            var sibling = new PipelineSystem("R0742_SIBLING", null, null, "Sibling", null, null, productA,
                     division.getId(), systemType, operationalStatus);
             var empty = new PipelineSystem("R0742_EMPTY", null, null, "Empty", null, null, null,
                     c.first(), systemType, operationalStatus);
-            var foreign = new PipelineSystem("R0742_FOREIGN", null, null, "Foreign", null, null, null,
+            var foreign = new PipelineSystem("R0742_FOREIGN", null, null, "Foreign", null, null, foreignProduct,
                     c.second(), systemType, operationalStatus);
-            var retired = new PipelineSystem("R0742_RETIRED", null, null, "Retired", null, today, null,
+            var retired = new PipelineSystem("R0742_RETIRED", null, null, "Retired", null, today, foreignProduct,
                     c.first(), systemType, operationalStatus);
-            var excluded = new PipelineSystem("R0742_EXCLUDED", null, null, "Excluded owner", null, null, null,
+            var excluded = new PipelineSystem("R0742_EXCLUDED", null, null, "Excluded owner", null, null, foreignProduct,
                     expired.getId(), systemType, operationalStatus);
             for (var system : List.of(selected, sibling, empty, foreign, retired, excluded)) entityManager.persist(system);
             var station = inventoryFacility("R0742_STATION", stationType, assetStatus, division.getId(), null, null);
@@ -812,6 +815,21 @@ class IdentityAuthorizationIT {
         assertThat(assertInventoryDenied(get(endpoint + company, admin))).isEqualTo(denied);
         long overviewGrant = grantCompanyInventoryPermission(adminId, c.first(), fixture.overviewRole());
         assertCompanyInventory(get(endpoint + company, admin), c.first(), 3, 4, 1, 2, 2, 2);
+        var productInventory = get(endpoint + company, admin);
+        var buckets = JsonPath.<List<Map<String, Object>>>read(productInventory.body(), "$.productCounts");
+        assertThat(buckets).hasSize(3);
+        assertThat(buckets.get(0)).containsEntry("productCode", "R2_OVERVIEW_A")
+                .containsEntry("pipelineSystems", 1).containsEntry("pipelines", 1);
+        assertThat(buckets.get(1)).containsEntry("productCode", "R2_OVERVIEW_Z")
+                .containsEntry("pipelineSystems", 1).containsEntry("pipelines", 3);
+        assertThat(buckets.get(2)).containsEntry("productId", null).containsEntry("productCode", null)
+                .containsEntry("pipelineSystems", 1).containsEntry("pipelines", 0);
+        assertThat(productInventory.body()).doesNotContain("R2_OVERVIEW_FOREIGN");
+        var restrictedProducts = get(endpoint + selected, restricted);
+        assertThat(JsonPath.<List<Map<String, Object>>>read(restrictedProducts.body(), "$.productCounts"))
+                .singleElement().satisfies(bucket -> assertThat(bucket).containsEntry("productCode", "R2_OVERVIEW_Z")
+                        .containsEntry("pipelineSystems", 1).containsEntry("pipelines", 3));
+
         assertMapMatchesOverview(get(MAP_INVENTORY, admin), get(endpoint + company, admin));
         assertMapInventory(get(MAP_INVENTORY, restricted), 3, 4, 1, 2);
         jdbc.update("UPDATE T_10_01_15 SET F_03=?, F_11=? WHERE F_00=?",
@@ -956,10 +974,10 @@ class IdentityAuthorizationIT {
         Map<String, Object> expected = JsonPath.read(scoped.body(), "$");
         Map<String, Object> block = JsonPath.read(response.body(), "$.items[0]");
         assertThat(block).containsOnlyKeys("contextId", "label", "asOfDate", "pipelineSystems", "pipelines",
-                "stations", "pumpingStations", "compressionStations", "inletTerminals", "outletTerminals").containsEntry("contextId", id);
+                "stations", "pumpingStations", "compressionStations", "inletTerminals", "outletTerminals", "productCounts").containsEntry("contextId", id);
         assertThat((String) block.get("label")).isNotBlank();
         for (String key : List.of("asOfDate", "pipelineSystems", "pipelines", "stations", "pumpingStations",
-                "compressionStations", "inletTerminals", "outletTerminals")) {
+                "compressionStations", "inletTerminals", "outletTerminals", "productCounts")) {
             assertThat(block).containsEntry(key, expected.get(key));
         }
     }
@@ -980,7 +998,7 @@ class IdentityAuthorizationIT {
         assertThat(response.headers().firstValue("Cache-Control")).contains("no-store");
         Map<String, Object> inventory = JsonPath.read(response.body(), "$");
         assertThat(inventory).containsOnlyKeys("scopeId", "asOfDate", "pipelineSystems", "pipelines", "stations",
-                "pumpingStations", "compressionStations", "inletTerminals", "outletTerminals")
+                "pumpingStations", "compressionStations", "inletTerminals", "outletTerminals", "productCounts")
                 .containsEntry("scopeId", "company:" + company)
                 .containsEntry("pipelineSystems", systems)
                 .containsEntry("pipelines", pipelines)
@@ -988,6 +1006,7 @@ class IdentityAuthorizationIT {
                 .containsEntry("pumpingStations", pumping).containsEntry("compressionStations", compression)
                 .containsEntry("inletTerminals", inlets)
                 .containsEntry("outletTerminals", outlets);
+        assertProductCountTotals(response, systems, pipelines);
         LocalDate today = LocalDate.now(ZoneOffset.UTC);
         assertThat(LocalDate.parse((String) inventory.get("asOfDate"))).isIn(today.minusDays(1), today);
     }
@@ -1700,6 +1719,10 @@ class IdentityAuthorizationIT {
             if (schema.equals("SharedMapInventory")) {
                 assertThat(properties).containsOnlyKeys("asOfDate", "pipelineSystems", "pipelines", "stations",
                         "pumpingStations", "compressionStations");
+            }
+            if (!schema.equals("SharedMapInventory")) {
+                assertThat(JsonPath.<List<String>>read(document, root + ".required")).contains("productCounts");
+                assertThat(properties.get("productCounts")).containsKey("items");
             }
             for (String key : INVENTORY_KPIS) {
                 var field = properties.get(key);
@@ -4300,6 +4323,17 @@ class IdentityAuthorizationIT {
         assertThat(JsonPath.<Boolean>read(response.body(), "$.last")).isEqualTo(page + 1L >= pages);
     }
 
+    private void assertR2ReferenceSort(String base, String token, String field, List<String> ids,
+            List<Integer> ascending, List<Integer> descending) throws Exception {
+        for (boolean desc : List.of(false, true)) {
+            var expected = (desc ? descending : ascending).stream().map(ids::get).toList();
+            String sorted = base + "&sort=" + field + (desc ? ",desc" : ",asc");
+            assertRegisterSlice(sorted + "&page=0&size=100", token, expected, 0, 100);
+            for (int page = 0; page <= expected.size(); page++)
+                assertRegisterSlice(sorted + "&page=" + page + "&size=1", token, expected, page, 1);
+        }
+    }
+
     private void assertRegisterDenied(String url, String token) throws Exception {
         var denial = get(url, token);
         assertProblem(denial, 403, "ACCESS_DENIED");
@@ -4840,6 +4874,46 @@ class IdentityAuthorizationIT {
                 List.of("ownerId", "systemId", "productId", "pipelineTypeId", "statusId"),
                 List.of("id", "code", "name", "pipelineSystem", "product", "pipelineType", "lengthKm",
                         "nominalDiameter", "operationalStatus", "ownerOrganizationUnit"), false);
+        var r2Systems = new ArrayList<String>();
+        var r2Pipelines = new ArrayList<String>();
+        long r2ProductA = new TransactionTemplate(transactions).execute(tx -> {
+            var source = entityManager.find(PipelineSystem.class, Long.valueOf(systemId));
+            var line = entityManager.find(Pipeline.class, Long.valueOf(pipeId));
+            long z = mapProduct("R2_REGISTER_Z", true).getId();
+            long a = mapProduct("R2_REGISTER_A", false).getId();
+            var statusZ = new OperationalStatus("R2_STATUS_Z", null, null, "Alpha", true);
+            var statusA = new OperationalStatus("R2_STATUS_A", null, null, "Zulu", true);
+            entityManager.persist(statusZ);
+            entityManager.persist(statusA);
+            Long[] products = {z, a, a, null, Long.MAX_VALUE};
+            for (int i = 0; i < products.length; i++) {
+                var status = i == 1 || i == 2 ? statusA : statusZ;
+                var root = new PipelineSystem("R2_SORT_SYS_" + List.of("C", "B", "A", "D", "E").get(i),
+                        null, null, "R2 sort system", null, null, products[i],
+                        company, source.getPipelineSystemType(), status);
+                entityManager.persist(root);
+                r2Systems.add(Long.toString(root.getId()));
+                var pipelineRow = new Pipeline("R2_SORT_PIPE_" + i, "R2 sort pipeline", "DN500",
+                        null, BigDecimal.TEN, null, null, null, null, null, null, null, null,
+                        null, null, null, null, company, null, null, root, line.getPipelineType(), status);
+                entityManager.persist(pipelineRow);
+                r2Pipelines.add(Long.toString(pipelineRow.getId()));
+            }
+            return a;
+        });
+        for (var base : List.of(SYSTEMS + query + "&search=R2_SORT_SYS_",
+                "/v1/topology/pipelines" + query + "&search=R2_SORT_PIPE_")) {
+            var ids = base.startsWith(SYSTEMS) ? r2Systems : r2Pipelines;
+            assertR2ReferenceSort(base, read, "product", ids, List.of(1, 2, 0, 3, 4), List.of(0, 1, 2, 3, 4));
+            assertR2ReferenceSort(base, read, "status", ids, List.of(1, 2, 0, 3, 4), List.of(0, 3, 4, 1, 2));
+            assertRegisterSlice(base + "&productId=" + r2ProductA + "&sort=product,desc&page=0&size=1",
+                    read, List.of(ids.get(1), ids.get(2)), 0, 1);
+            assertRegisterSlice(base + "&sort=product,asc&productId=9223372036854775806&page=0",
+                    read, List.of(), 0, 25);
+            assertRegisterDenied(base + "&sort=product,asc&page=0", write);
+        }
+        assertR2ReferenceSort("/v1/topology/pipelines" + query + "&search=R2_SORT_PIPE_", read,
+                "pipelineSystem", r2Pipelines, List.of(2, 1, 0, 3, 4), List.of(4, 3, 0, 1, 2));
         assertConfigured(post(alarmGrants(reader) + "/" + grant + "/revoke" + query, "", admin), 204);
         assertProblem(get(pipe + query, read), 403, "ACCESS_DENIED");
         assertNetworkDenied(get(independentPipe + query, read));
@@ -5302,6 +5376,26 @@ class IdentityAuthorizationIT {
                 List.of("ownerId", "managerId", "facilityTypeId", "statusId", "localityId"),
                 List.of("id", "code", "name", "facilityType", "assetStatus", "ownerOrganizationUnit",
                         "managerOrganizationUnit", "locality"), true);
+        var r2FacilityIds = new ArrayList<String>();
+        new TransactionTemplate(transactions).executeWithoutResult(tx -> {
+            var typeZ = new FacilityType("R2_FAC_TYPE_Z", null, null, "Alpha", true);
+            var typeA = new FacilityType("R2_FAC_TYPE_A", null, null, "Zulu", true);
+            var statusZ = new AssetStatus("R2_FAC_STATUS_Z", null, null, "Alpha", true);
+            var statusA = new AssetStatus("R2_FAC_STATUS_A", null, null, "Zulu", true);
+            for (Object ref : List.of(typeZ, typeA, statusZ, statusA)) entityManager.persist(ref);
+            var reference = entityManager.find(Facility.class, Long.valueOf(expectedIds.getFirst()));
+            for (int i = 0; i < 3; i++) {
+                var row = new Facility("R2_SORT_FAC_" + i, "R2 facility", null, null, null, null, null,
+                        reference.getLocationId(), company, company, null,
+                        i == 0 ? typeZ : typeA, i == 1 ? statusZ : statusA, null);
+                entityManager.persist(row);
+                r2FacilityIds.add(Long.toString(row.getId()));
+            }
+        });
+        String r2Facilities = FACILITIES + query + "&search=R2_SORT_FAC_";
+        assertR2ReferenceSort(r2Facilities, read, "type", r2FacilityIds, List.of(1, 2, 0), List.of(0, 1, 2));
+        assertR2ReferenceSort(r2Facilities + "&localityId=" + data.town(), read,
+                "status", r2FacilityIds, List.of(0, 2, 1), List.of(1, 0, 2));
         new TransactionTemplate(transactions).executeWithoutResult(tx -> entityManager.find(Locality.class, data.town()).retire());
         var inactiveLocalityPage = get(localityRegister, read);
         assertConfigured(inactiveLocalityPage, 200);
@@ -6668,6 +6762,13 @@ class IdentityAuthorizationIT {
             long foreignFacility, long siblingFacility, long retiredFacility, long revision, Instant publishedAt,
             long connectionType, long flowDirection, long networkGrant, List<Long> pageIds) {}
 
+    private static void assertProductCountTotals(HttpResponse<String> response, long systems, long pipelines) {
+        var buckets = JsonPath.<List<Map<String, Object>>>read(response.body(), "$.productCounts");
+        assertThat(buckets.stream().mapToLong(row -> ((Number) row.get("pipelineSystems")).longValue()).sum()).isEqualTo(systems);
+        assertThat(buckets.stream().mapToLong(row -> ((Number) row.get("pipelines")).longValue()).sum()).isEqualTo(pipelines);
+        assertThat(buckets.stream().map(row -> row.get("productId")).toList()).doesNotHaveDuplicates();
+    }
+
     private static String assertInventoryDenied(HttpResponse<String> response) {
         assertProblem(response, 403, "ACCESS_DENIED");
         assertThat(response.headers().firstValue("Cache-Control")).contains("no-store");
@@ -6681,7 +6782,7 @@ class IdentityAuthorizationIT {
         assertThat(response.headers().firstValue("Cache-Control")).contains("no-store");
         Map<String, Object> inventory = JsonPath.read(response.body(), "$");
         assertThat(inventory).containsOnlyKeys("scopeId", "asOfDate", "pipelineSystems", "pipelines", "stations",
-                "pumpingStations", "compressionStations", "inletTerminals", "outletTerminals")
+                "pumpingStations", "compressionStations", "inletTerminals", "outletTerminals", "productCounts")
                 .containsEntry("scopeId", "pipeline-system:" + system)
                 .containsEntry("pipelineSystems", 1)
                 .containsEntry("pipelines", pipelines)
@@ -6689,6 +6790,7 @@ class IdentityAuthorizationIT {
                 .containsEntry("pumpingStations", pumping).containsEntry("compressionStations", compression)
                 .containsEntry("inletTerminals", inlets)
                 .containsEntry("outletTerminals", outlets);
+        assertProductCountTotals(response, 1, pipelines);
         LocalDate today = LocalDate.now(ZoneOffset.UTC);
         assertThat(LocalDate.parse((String) inventory.get("asOfDate"))).isIn(today.minusDays(1), today);
     }
@@ -8597,6 +8699,32 @@ class IdentityAuthorizationIT {
                         "facilityId", "installationState", "asOf"),
                 List.of("id", "code", "name", "serialNumber", "equipmentType", "model", "modelNumber",
                         "manufacturer", "assetStatus", "ownerOrganizationUnit", "installationFacility", "asOf"), true);
+        var r2EquipmentIds = new ArrayList<String>();
+        new TransactionTemplate(transactions).executeWithoutResult(tx -> {
+            var reference = entityManager.find(Equipment.class, Long.valueOf(id));
+            var typeZ = new EquipmentType("R2_EQ_TYPE_Z", null, null, "Alpha", true);
+            var typeA = new EquipmentType("R2_EQ_TYPE_A", null, null, "Zulu", true);
+            var statusZ = new AssetStatus("R2_EQ_STATUS_Z", null, null, "Alpha", true);
+            var statusA = new AssetStatus("R2_EQ_STATUS_A", null, null, "Zulu", true);
+            for (Object ref : List.of(typeZ, typeA, statusZ, statusA)) entityManager.persist(ref);
+            var modelZ = new EquipmentModel("R2_MODEL_Z", "R2 model", "R2-Z", null,
+                    reference.getManufacturerPartyId(), typeZ);
+            var modelA = new EquipmentModel("R2_MODEL_A", "R2 model", "R2-A", null,
+                    reference.getManufacturerPartyId(), typeA);
+            entityManager.persist(modelZ);
+            entityManager.persist(modelA);
+            for (int i = 0; i < 3; i++) {
+                var equipmentRow = new Equipment("R2_SORT_EQ_" + i, "R2 equipment", "R2-SERIAL-" + i,
+                        null, null, null, null, reference.getOwnerOrganizationUnitId(),
+                        i == 0 ? modelZ : modelA, i == 1 ? statusZ : statusA);
+                entityManager.persist(equipmentRow);
+                r2EquipmentIds.add(Long.toString(equipmentRow.getId()));
+            }
+        });
+        String r2Equipment = EQUIPMENT + query + "&search=R2_SORT_EQ_";
+        assertR2ReferenceSort(r2Equipment, read, "type", r2EquipmentIds, List.of(1, 2, 0), List.of(0, 1, 2));
+        assertR2ReferenceSort(r2Equipment + "&installationState=UNINSTALLED&asOf=2024-01-01",
+                read, "status", r2EquipmentIds, List.of(0, 2, 1), List.of(1, 0, 2));
         assertConfigured(post(alarmGrants(reader) + "/" + grant + "/revoke" + query, "", admin), 204);
         assertProblem(get(row + query, read), 403, "ACCESS_DENIED");
         assertProblem(get(register + "&installationState=INSTALLED&asOf=2021-01-01", read), 403, "ACCESS_DENIED");
