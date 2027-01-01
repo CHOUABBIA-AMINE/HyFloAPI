@@ -7126,3 +7126,16 @@ Owner approved bounded test-only supplement to close remaining registered accept
 
 
 - **W17-A.1 R2 API — IN PROGRESS:** owner-approved consolidated implementation envelope in [API_Roadmap_Details.md](API_Roadmap_Details.md#w17-a1-r2--consolidated-api-correction--2026-12-31). Candidate pending hosted exact-SHA CI; WEB remains gated.
+
+
+### W17 — Owner-approved bounded acceptance and closure — 2027-01-01
+
+Owner explicitly approves W17 bounded acceptance and governance closure before resuming W15. W17-A.1 (including R2), W17-B/C/D and parent W17 are CLOSED / OWNER-ACCEPTED within the exercised development scope. This supersedes earlier open/frozen statuses and the navigation acceptance blocker only. API executable `0e4de6597d25a7137a4f5fb009743eb43e8d6a5f` [Build #466](https://github.com/CHOUABBIA-AMINE/HyFloAPI/actions/runs/53048314683) SUCCESS; WEB executable `cc07cf9fdb6eb519222cfc72f9609ca7e761c432` [Build #475](https://github.com/CHOUABBIA-AMINE/HyFloWEB/actions/runs/53158016498) SUCCESS (verify, four live identity lanes, final result; documentation skipped). Preserve prior failure and correction history. API pin remains unchanged.
+
+Legacy interface retirement was subsequently owner-directed within R2, superseding the earlier no-retirement statement: duplicate interfaces were consolidated, canonical routes and dedicated unique-operation access retained. Closure accepts the delivered scope, not exhaustive proof of legacy parity. Residual limitations remain explicitly open: global browser Back/Forward dirty-draft protection; standalone creation live coverage (controlled evidence is not live proof); independent platform admission and full theme acceptance; Facility and Equipment workspace assessment outside R2; exhaustive legacy parity and industrial/operational qualification not established. No security or engineering invariant is waived. No release, deployment, simulation or new executable scope.
+
+W15 returns to IN PROGRESS, eligible for separately selected reconciliation after both governance publications pass exact-SHA CI. Resume outstanding Facility/Equipment corrections first: stable Equipment ID autocomplete keys, server-side serial/code/name/model search, date-aware installation eligibility, authorization-safe conflict feedback and form preservation. Preserve overlap invariant and W15-D API evidence and outstanding concurrency/future-removal coverage. Reconcile current source before registering a bounded executable package. W15-D WEB, W15-E and integrated W15 acceptance retain their dependencies; W16 remains PLANNED. Phase 1 is not complete.
+
+Governance-only owner publication: API UPDATE docs/ROADMAP.md, docs/API_Roadmap_Details.md, docs/WEB_API_ROADMAP.md; WEB UPDATE docs/WEB_Roadmap_Details.md, docs/WEB_API_ROADMAP.md. No creates/deletes. Shared roadmap byte-identical; append-only preservation. Commit both: `docs(roadmap): close W17 bounded acceptance and resume W15`. Expected heads are the executable SHAs above. Owner publishes manually; require successful exact-SHA governance CI in both repositories before selecting W15 work. Stop after this delivery.
+
+This owning register records the bounded closure; the shared roadmap entry above governs sequencing. No executable changes or new runtime tests in this documentation package.
