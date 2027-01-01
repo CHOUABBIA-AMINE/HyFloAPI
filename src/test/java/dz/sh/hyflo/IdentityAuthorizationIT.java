@@ -33,6 +33,7 @@ import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -8391,6 +8392,16 @@ class IdentityAuthorizationIT {
         assertConfigured(get(EQUIPMENT + query + "&page=0&installationState=UNKNOWN", read), 400);
         assertProblem(get(EQUIPMENT + query + "&page=0&installationState=INSTALLED", read), 403, "ACCESS_DENIED");
         assertProblem(get(EQUIPMENT + query + "&page=0&facilityId=" + network.station(), read), 403, "ACCESS_DENIED");
+        String w15CandidateParams = "&candidateFacilityId=" + network.station() + "&availableFrom=2030-01-01";
+        assertProblem(get(EQUIPMENT + query + "&page=0" + w15CandidateParams, read), 403, "ACCESS_DENIED");
+        for (String invalid : List.of("&availableFrom=2030-01-01", "&candidateFacilityId=" + network.station(),
+                "&candidateFacilityId=0&availableFrom=2030-01-01",
+                "&candidateFacilityId=" + network.station() + "&availableFrom=bad",
+                w15CandidateParams + "&asOf=2030-01-01",
+                w15CandidateParams + "&installationState=UNINSTALLED",
+                w15CandidateParams + "&facilityId=" + network.station()))
+            assertConfigured(get(EQUIPMENT + query + "&page=0" + invalid, read), 400);
+        assertConfigured(get(EQUIPMENT + query + w15CandidateParams, read), 400);
         acknowledged(putOrganization(row + "/ownership" + query, change(1, "'ownerOrganizationUnitId':'%d'", d.owner()), token), 200, 2);
         acknowledged(putOrganization(row + "/status" + query, change(2, "'assetStatusId':'%d'", d.next()), token), 200, 3);
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM T_30_02_10 WHERE F_01='STATUS_CHANGED' AND F_05=?", Long.class, id)).isOne();
@@ -8551,6 +8562,7 @@ class IdentityAuthorizationIT {
             grant(subject, role("EQ_REGISTER_F", permission("facility.read")), scope, from, null, actor);
         });
         assertProblem(get(register + "&installationState=INSTALLED&asOf=2021-01-01", read), 403, "ACCESS_DENIED");
+        assertProblem(get(register + w15CandidateParams, read), 403, "ACCESS_DENIED");
         new TransactionTemplate(transactions).executeWithoutResult(tx -> {
             var actor = entityManager.find(User.class, setup.administrator());
             var subject = entityManager.find(User.class, reader);
@@ -8696,7 +8708,7 @@ class IdentityAuthorizationIT {
                 + "&asOf=2024-01-01", read);
         assertRegisterOpenApi(api.body(), EQUIPMENT, "EquipmentRegisterPage", "EquipmentRegisterEntry",
                 List.of("ownerId", "equipmentTypeId", "modelId", "manufacturerId", "statusId",
-                        "facilityId", "installationState", "asOf"),
+                        "facilityId", "installationState", "asOf", "candidateFacilityId", "availableFrom"),
                 List.of("id", "code", "name", "serialNumber", "equipmentType", "model", "modelNumber",
                         "manufacturer", "assetStatus", "ownerOrganizationUnit", "installationFacility", "asOf"), true);
         var r2EquipmentIds = new ArrayList<String>();
@@ -8725,6 +8737,97 @@ class IdentityAuthorizationIT {
         assertR2ReferenceSort(r2Equipment, read, "type", r2EquipmentIds, List.of(1, 2, 0), List.of(0, 1, 2));
         assertR2ReferenceSort(r2Equipment + "&installationState=UNINSTALLED&asOf=2024-01-01",
                 read, "status", r2EquipmentIds, List.of(0, 2, 1), List.of(1, 0, 2));
+        // The candidate query evaluates the entire open-ended interval, not only its first day.
+        var candidateIds = new LinkedHashMap<String, String>();
+        var startCandidate = LocalDate.parse("2030-01-01");
+        new TransactionTemplate(transactions).executeWithoutResult(tx -> {
+            var reference = entityManager.find(Equipment.class, Long.valueOf(id));
+            var kind = new EquipmentType("W15_KIND", "W15_AR_KIND", "W15_FR_KIND", "W15_EN_KIND", true);
+            entityManager.persist(kind);
+            var candidateModel = new EquipmentModel("W15_MCODE", "W15 model label", "W15_MNUMBER", null,
+                    reference.getManufacturerPartyId(), kind);
+            entityManager.persist(candidateModel);
+            var target = entityManager.find(Facility.class, network.station());
+            for (String suffix : List.of("A", "B", "C", "D", "E", "F", "G", "H")) {
+                var candidateRow = new Equipment("W15_CANDIDATE_" + suffix, "W15 duplicate name",
+                        "W15_SERIAL_" + suffix, null,
+                        suffix.equals("D") ? startCandidate.plusDays(1) : null,
+                        suffix.equals("E") ? startCandidate.plusYears(1) : null, null,
+                        reference.getOwnerOrganizationUnitId(), candidateModel, reference.getAssetStatus());
+                entityManager.persist(candidateRow);
+                candidateIds.put(suffix, candidateRow.getId().toString());
+                if (suffix.equals("B")) entityManager.persist(new EquipmentInstallation(startCandidate.plusMonths(1),
+                        null, startCandidate.plusMonths(2), null, null, null, candidateRow, target));
+                if (suffix.equals("C")) entityManager.persist(new EquipmentInstallation(startCandidate.minusMonths(1),
+                        null, startCandidate, null, null, null, candidateRow, target));
+                if (suffix.equals("F")) entityManager.persist(new EquipmentInstallation(startCandidate.minusMonths(1),
+                        null, null, d.segment(), null, null, candidateRow, null));
+                if (suffix.equals("H")) entityManager.persist(new EquipmentInstallation(startCandidate.plusMonths(1),
+                        null, null, d.segment(), null, null, candidateRow, null));
+            }
+        });
+        var eligible = List.of(candidateIds.get("A"), candidateIds.get("C"), candidateIds.get("G"));
+        String candidateSearch = EQUIPMENT + query + "&search=W15_CANDIDATE_" + w15CandidateParams;
+        for (int pageIndex = 0; pageIndex < 4; pageIndex++)
+            assertRegisterSlice(candidateSearch + "&size=1&page=" + pageIndex, read, eligible, pageIndex, 1);
+        for (String searchTerm : List.of("W15_KIND", "W15_AR_KIND", "W15_FR_KIND", "W15_EN_KIND",
+                "W15_MCODE", "W15%20model%20label", "W15_MNUMBER", "W15%20duplicate%20name"))
+            assertRegisterSlice(EQUIPMENT + query + "&page=0&search=" + searchTerm + w15CandidateParams,
+                    read, eligible, 0, 25);
+        assertRegisterPage(EQUIPMENT + query + "&page=0&size=1&search=W15_SERIAL_C" + w15CandidateParams,
+                read, candidateIds.get("C"));
+        var dateCandidate = get(candidateSearch + "&page=0", read);
+        assertConfigured(dateCandidate, 200);
+        assertThat(JsonPath.<List<String>>read(dateCandidate.body(), "$.content[*].asOf"))
+                .containsOnly("2030-01-01");
+        assertThat(JsonPath.<List<String>>read(dateCandidate.body(), "$.content[*].modelNumber"))
+                .containsOnly("W15_MNUMBER");
+        for (String future : List.of("B", "H")) {
+            assertRegisterPage(EQUIPMENT + query + "&page=0&size=1&search=W15_CANDIDATE_" + future
+                    + "&installationState=UNINSTALLED&asOf=2030-01-01", read, candidateIds.get(future));
+            assertRegisterSlice(EQUIPMENT + query + "&page=0&search=W15_CANDIDATE_" + future + w15CandidateParams,
+                    read, List.of(), 0, 25);
+        }
+        assertRegisterDenied(EQUIPMENT + "?companyId=" + setup.companies().second()
+                + "&page=0" + w15CandidateParams, read);
+        assertRegisterDenied(candidateSearch.replace("candidateFacilityId=" + network.station(),
+                "candidateFacilityId=" + network.foreignFacility()) + "&page=0", read);
+        assertConfigured(get(candidateSearch.replace("candidateFacilityId=" + network.station(),
+                "candidateFacilityId=" + network.retiredFacility()) + "&page=0", read), 409);
+        // Selection is advisory: the original command rejects an overlapping future placement.
+        String candidatePlace = "'installationDate':'2030-01-01','facilityId':'%d'";
+        String futureConflict = EQUIPMENT + "/" + candidateIds.get("B") + "/installations" + query;
+        assertConfigured(post(futureConflict, change(0, candidatePlace, network.station()), installationOnly), 409);
+        String admittedEquipment = EQUIPMENT + "/" + candidateIds.get("A");
+        String candidateWrite = admittedEquipment + "/installations" + query;
+        String newInstallation = acknowledged(post(candidateWrite, change(0, candidatePlace, network.station()),
+                installationOnly), 201, 1);
+        assertConfigured(post(candidateWrite, change(0, candidatePlace, network.station()), installationOnly), 409);
+        assertRegisterSlice(candidateSearch + "&page=0", read, List.of(candidateIds.get("C"), candidateIds.get("G")), 0, 25);
+        var candidateDetail = get(admittedEquipment + query, read);
+        assertConfigured(candidateDetail, 200);
+        assertThat(JsonPath.<String>read(candidateDetail.body(), "$.version")).isEqualTo("1");
+        var candidateComposition = get(FACILITIES + "/" + network.station() + "/equipment" + query
+                + "&asOfDate=2030-01-01", read);
+        assertConfigured(candidateComposition, 200);
+        assertThat(JsonPath.<List<Map<String, Object>>>read(candidateComposition.body(), "$.items"))
+                .anySatisfy(entry -> {
+                    assertThat(entry.get("equipmentId")).isEqualTo(candidateIds.get("A"));
+                    assertThat(entry.get("equipmentVersion")).isEqualTo("1");
+                    assertThat(entry.get("installationId")).isEqualTo(newInstallation);
+                });
+        // A hidden future host cannot be inferred from the candidate count or row.
+        new TransactionTemplate(transactions).executeWithoutResult(tx -> {
+            var concealedEquipment = entityManager.find(Equipment.class, Long.valueOf(candidateIds.get("G")));
+            var concealedFacility = entityManager.find(Facility.class, network.foreignFacility());
+            entityManager.persist(new EquipmentInstallation(startCandidate.plusMonths(1), null, null,
+                    null, null, null, concealedEquipment, concealedFacility));
+        });
+        assertRegisterPage(EQUIPMENT + query + "&page=0&size=1&search=W15_CANDIDATE_G"
+                + "&installationState=UNINSTALLED&asOf=2030-01-01", read, candidateIds.get("G"));
+        var candidateDenied = get(candidateSearch + "&page=0", read);
+        assertProblem(candidateDenied, 403, "ACCESS_DENIED");
+        assertThat(candidateDenied.body()).doesNotContain("totalElements", "installationFacility", "W15_CANDIDATE_G");
         assertConfigured(post(alarmGrants(reader) + "/" + grant + "/revoke" + query, "", admin), 204);
         assertProblem(get(row + query, read), 403, "ACCESS_DENIED");
         assertProblem(get(register + "&installationState=INSTALLED&asOf=2021-01-01", read), 403, "ACCESS_DENIED");

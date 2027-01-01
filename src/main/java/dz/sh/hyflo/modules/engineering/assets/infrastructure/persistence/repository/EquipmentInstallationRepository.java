@@ -109,21 +109,21 @@ public interface EquipmentInstallationRepository extends Repository<EquipmentIns
             select case when count(i) > 0 then true else false end
             from EquipmentInstallation i join i.equipment e join i.facility f
             where e.ownerOrganizationUnitId in :owners
-              and i.installationDate <= :date
+              and (:openEnded = true or i.installationDate <= :date)
               and (i.removalDate is null or i.removalDate > :date)
               and (f.ownerOrganizationUnitId is null or f.ownerOrganizationUnitId not in :owners)
             """)
-    boolean existsRegisterFacilityOutsideScope(Set<Long> owners, LocalDate date);
+    boolean existsRegisterFacilityOutsideScope(Set<Long> owners, LocalDate date, boolean openEnded);
 
     @Query("""
             select distinct i.pipelineSegmentId from EquipmentInstallation i
             where i.equipment.ownerOrganizationUnitId in :owners
               and i.pipelineSegmentId is not null and i.pipelineSegmentId > :afterId
-              and i.installationDate <= :date
+              and (:openEnded = true or i.installationDate <= :date)
               and (i.removalDate is null or i.removalDate > :date)
             order by i.pipelineSegmentId
             """)
     List<Long> findRegisterPlacementSegmentIds(Set<Long> owners, LocalDate date,
-            long afterId, Pageable page);
+            boolean openEnded, long afterId, Pageable page);
 
 }

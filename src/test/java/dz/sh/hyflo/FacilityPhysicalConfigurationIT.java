@@ -179,7 +179,7 @@ class FacilityPhysicalConfigurationIT {
         assertThatThrownBy(() -> service.revision(scope, f.facility(), first.revisionId())).isInstanceOf(AccessDeniedException.class);
     }
     @Test
-    void portProvisioningDoesNotRewriteHistoryAndRemovalRequiresClear() {
+    void portProvisioningDoesNotRewriteHistoryAndRemovalRequiresClear() throws Exception {
         var f = fixture(); var a = f.a();
         var first = save(f, 0, ids(a), List.of(), List.of());
         var ack = equipmentService.portCreate(equipmentScope, a.equipment(), new EquipmentManagementService.PortCreate("EXTRA", "INLET", "GAS", true),
@@ -189,12 +189,57 @@ class FacilityPhysicalConfigurationIT {
         var rev = new EquipmentManagementService.Revision(ack.version(), "Synthetic removal", UUID.randomUUID().toString());
         var removal = new EquipmentManagementService.InstallationRemove(LocalDate.now(java.time.ZoneOffset.UTC));
         assertThatThrownBy(() -> equipmentService.installationRemove(equipmentScope, a.equipment(), a.installation(), removal, rev)).isInstanceOf(IllegalStateException.class);
+        var futureRemoval = new EquipmentManagementService.InstallationRemove(LocalDate.now(java.time.ZoneOffset.UTC).plusDays(10));
+        assertThatThrownBy(() -> equipmentService.installationRemove(equipmentScope, a.equipment(), a.installation(), futureRemoval, rev))
+                .isInstanceOf(IllegalStateException.class);
+        assertThat(service.current(scope, f.facility())).isEqualTo(first);
         save(f, first.version(), List.of(), List.of(), List.of());
         equipmentService.installationRemove(equipmentScope, a.equipment(), a.installation(), removal, rev);
         assertThat(service.revision(scope, f.facility(), first.revisionId()).graph()).isEqualTo(first.graph());
+
+        // Both operations lock the Equipment root. Either serial order is valid,
+        // but the configuration must capture one complete, immutable catalog.
+        var race = fixture();
+        var member = race.a();
+        var initialPorts = equipmentService.equipmentPortPage(equipmentScope, member.equipment(), 0, Locale.ENGLISH).items();
+        assertThat(initialPorts).hasSize(2);
+        try (var executor = Executors.newVirtualThreadPerTaskExecutor()) {
+            var start = new CountDownLatch(1);
+            var configuration = executor.submit(() -> {
+                start.await();
+                return save(race, 0, ids(member), List.of(), List.of());
+            });
+            var provision = executor.submit(() -> {
+                start.await();
+                return equipmentService.portCreate(equipmentScope, member.equipment(),
+                        new EquipmentManagementService.PortCreate("RACE_EXTRA", "INLET", "GAS", true),
+                        new EquipmentManagementService.Revision(0, "Synthetic concurrent port", UUID.randomUUID().toString()));
+            });
+            start.countDown();
+            var snapshot = configuration.get(30, TimeUnit.SECONDS);
+            var provisioned = provision.get(30, TimeUnit.SECONDS);
+            assertThat(snapshot.version()).isEqualTo(1L);
+            assertThat(provisioned.version()).isEqualTo(1L);
+            var finalPorts = equipmentService.equipmentPortPage(equipmentScope, member.equipment(), 0, Locale.ENGLISH).items();
+            assertThat(finalPorts).hasSize(3);
+            // Catalog encoding is canonical v1, ordered by immutable port ID.
+            String beforeCatalog = catalog(initialPorts);
+            String afterCatalog = catalog(finalPorts);
+            assertThat(snapshot.graph().members()).hasSize(1);
+            assertThat(snapshot.graph().members().getFirst().portSnapshot()).isIn(beforeCatalog, afterCatalog);
+            assertThat(service.current(scope, race.facility())).isEqualTo(snapshot);
+            assertThat(service.revision(scope, race.facility(), snapshot.revisionId())).isEqualTo(snapshot);
+            assertThat(service.history(scope, race.facility(), 0, 100).items()).containsExactly(snapshot);
+        }
+    }
+    private String catalog(List<EquipmentManagementService.PortDetail> entries) {
+        return "v1" + entries.stream().sorted(Comparator.comparing(EquipmentManagementService.PortDetail::portId))
+                .map(port -> "\n" + port.portId() + "|" + port.code() + "|" + port.direction()
+                        + "|" + port.compatibilityKey() + "|" + (port.required() ? "1" : "0"))
+                .collect(java.util.stream.Collectors.joining());
     }
     @Test
-    void auditFailureRollsBackConfiguration() {
+    void auditFailureRollsBackConfiguration() throws Exception {
         var f = fixture();
         // Stub the spy target directly: the transactional proxy requires an active
         // transaction even while Mockito is registering an invocation.
@@ -205,6 +250,35 @@ class FacilityPhysicalConfigurationIT {
         assertThatThrownBy(() -> save(f, 0, ids(f.a()), List.of(), List.of())).isInstanceOf(IllegalStateException.class);
         assertThat(service.current(scope, f.facility()).revisionId()).isNull();
         assertThat(service.history(scope, f.facility(), 0, 100).items()).isEmpty();
+
+        var revoked = fixture();
+        var finalAdmission = new CountDownLatch(1);
+        var resume = new CountDownLatch(1);
+        var checks = new java.util.concurrent.atomic.AtomicInteger();
+        var allowed = new java.util.concurrent.atomic.AtomicBoolean(true);
+        when(access.write(actor, 7L)).thenAnswer(invocation -> {
+            if (checks.incrementAndGet() == 3) {
+                finalAdmission.countDown();
+                if (!resume.await(20, TimeUnit.SECONDS)) throw new IllegalStateException("Timed out awaiting authorization change");
+            }
+            if (!allowed.get()) throw new AccessDeniedException("Denied");
+            return new FacilityManagementAuthorizationService.Actor(9L, "synthetic");
+        });
+        // This changes admission at the mocked authority boundary, after the
+        // persistence flush but before the mandatory final permission recheck.
+        try (var executor = Executors.newVirtualThreadPerTaskExecutor()) {
+            var pending = executor.submit(() -> save(revoked, 0, ids(revoked.a()), List.of(), List.of()));
+            try {
+                assertThat(finalAdmission.await(20, TimeUnit.SECONDS)).isTrue();
+                allowed.set(false);
+            } finally {
+                resume.countDown();
+            }
+            assertThatThrownBy(() -> pending.get(30, TimeUnit.SECONDS)).hasCauseInstanceOf(AccessDeniedException.class);
+        }
+        assertThat(checks.get()).isEqualTo(3);
+        assertThat(service.current(scope, revoked.facility()).revisionId()).isNull();
+        assertThat(service.history(scope, revoked.facility(), 0, 100).items()).isEmpty();
     }
     @Test
     void concurrentSaveAndRemovalCannotBothSucceed() throws Exception {
@@ -222,5 +296,22 @@ class FacilityPhysicalConfigurationIT {
             assertThat(saved ^ removed).isTrue();
             assertThat(service.current(scope, f.facility()).graph().members()).hasSize(saved ? 1 : 0);
         }
+
+        // A removal already scheduled for the future permits an effective
+        // snapshot today. A snapshot is immutable, not recalculated at read time.
+        var scheduled = fixture();
+        var scheduledMember = scheduled.a();
+        LocalDate end = LocalDate.now(java.time.ZoneOffset.UTC).plusDays(10);
+        equipmentService.installationRemove(equipmentScope, scheduledMember.equipment(), scheduledMember.installation(),
+                new EquipmentManagementService.InstallationRemove(end),
+                new EquipmentManagementService.Revision(0, "Synthetic future removal", UUID.randomUUID().toString()));
+        var snapshot = save(scheduled, 0, ids(scheduledMember), List.of(), List.of());
+        assertThat(snapshot.effectiveDate()).isBefore(end);
+        assertThat(snapshot.graph().members()).hasSize(1);
+        assertThat(service.current(scope, scheduled.facility())).isEqualTo(snapshot);
+        var cleared = save(scheduled, snapshot.version(), List.of(), List.of(), List.of());
+        assertThat(cleared.completeness()).isEqualTo("EMPTY");
+        assertThat(service.revision(scope, scheduled.facility(), snapshot.revisionId())).isEqualTo(snapshot);
+        assertThat(service.history(scope, scheduled.facility(), 0, 100).items()).containsExactly(snapshot, cleared);
     }
 }

@@ -395,9 +395,14 @@ public class EquipmentManagementService implements AssetDependencies {
     }
 
     public record EquipmentRegisterFilters(Long ownerId, Long typeId, Long modelId,
-            Long manufacturerId, Long statusId, Long facilityId, String installationState, LocalDate asOf) {
+            Long manufacturerId, Long statusId, Long facilityId, String installationState, LocalDate asOf,
+            Long candidateFacilityId, LocalDate availableFrom) {
         public EquipmentRegisterFilters(Long ownerId, Long typeId, Long modelId, Long manufacturerId, Long statusId) {
-            this(ownerId, typeId, modelId, manufacturerId, statusId, null, null, null);
+            this(ownerId, typeId, modelId, manufacturerId, statusId, null, null, null, null, null);
+        }
+        public EquipmentRegisterFilters(Long ownerId, Long typeId, Long modelId, Long manufacturerId,
+                Long statusId, Long facilityId, String installationState, LocalDate asOf) {
+            this(ownerId, typeId, modelId, manufacturerId, statusId, facilityId, installationState, asOf, null, null);
         }
     }
 
@@ -415,7 +420,7 @@ public class EquipmentManagementService implements AssetDependencies {
                 || query.offset() > Integer.MAX_VALUE)
             throw new IllegalArgumentException("Unsupported register sort or offset");
         for (Long id : new Long[] {filters.ownerId(), filters.typeId(), filters.modelId(),
-                filters.manufacturerId(), filters.statusId(), filters.facilityId()}) {
+                filters.manufacturerId(), filters.statusId(), filters.facilityId(), filters.candidateFacilityId()}) {
             if (id != null && id <= 0) throw new IllegalArgumentException("Invalid filter identifier");
         }
         String path = switch (query.sortField()) {
@@ -426,11 +431,15 @@ public class EquipmentManagementService implements AssetDependencies {
         var sort = Sort.by(Sort.Direction.valueOf(query.sortDirection().name()), path);
         if (!query.sortField().equals("id")) sort = sort.and(Sort.by("id"));
         if (filters.ownerId() != null && !ctx.owners().contains(filters.ownerId())) throw denied();
-        var date = filters.asOf() == null ? ctx.day() : filters.asOf();
+        boolean candidate = filters.candidateFacilityId() != null || filters.availableFrom() != null;
+        if (candidate && (filters.candidateFacilityId() == null || filters.availableFrom() == null
+                || filters.facilityId() != null || filters.installationState() != null || filters.asOf() != null))
+            throw new IllegalArgumentException("Candidate facility and start date must be paired and independent of placement filters");
+        var date = candidate ? filters.availableFrom() : filters.asOf() == null ? ctx.day() : filters.asOf();
         var state = filters.installationState();
         if (state != null && !Set.of("INSTALLED", "UNINSTALLED").contains(state))
             throw new IllegalArgumentException("Unsupported installation state");
-        boolean placementFilter = filters.facilityId() != null || state != null;
+        boolean placementFilter = candidate || filters.facilityId() != null || state != null;
         // reader() already requires the same live HUMAN/company admission as Facility.read.
         // Check the independent capability without catching a transactional failure.
         boolean facilityVisible = effectiveAuthorization.ownPermissions(scope.user(), scope.company())
@@ -438,8 +447,18 @@ public class EquipmentManagementService implements AssetDependencies {
         if (placementFilter && !facilityVisible) throw denied();
         var pattern = "%" + prefix(query.search());
         var pageable = PageRequest.of(query.page(), query.size(), sort);
-        if (placementFilter) requireRegisterPlacementVisibility(ctx, filters.facilityId(), date);
-        var rows = placementFilter
+        if (placementFilter) requireRegisterPlacementVisibility(ctx,
+                candidate ? filters.candidateFacilityId() : filters.facilityId(), date, candidate);
+        if (candidate) {
+            var target = facility(ctx, filters.candidateFacilityId(), false);
+            // Match the existing facility-only command for an open-ended interval.
+            new Bounds(target.getInstallationDate(), target.getDecommissioningDate(), target.getRetirementDate())
+                    .admit(date, null);
+        }
+        var rows = candidate
+                ? equipment.registerPageForOpenEndedInstallation(ctx.owners(), filters.ownerId(), filters.typeId(),
+                        filters.modelId(), filters.manufacturerId(), filters.statusId(), pattern, date, pageable)
+                : placementFilter
                 ? equipment.registerPageByInstallation(ctx.owners(), filters.ownerId(), filters.typeId(),
                         filters.modelId(), filters.manufacturerId(), filters.statusId(), pattern,
                         filters.facilityId(), state, date, pageable)
@@ -483,14 +502,14 @@ public class EquipmentManagementService implements AssetDependencies {
 
     // Conservative company-wide preflight. Never infer UNINSTALLED from a hidden host.
     // Uses current authorization even for historical placement dates.
-    private void requireRegisterPlacementVisibility(Context ctx, Long facilityId, LocalDate date) {
+    private void requireRegisterPlacementVisibility(Context ctx, Long facilityId, LocalDate date, boolean openEnded) {
         topologyAccess.read(ctx.scope().user(), ctx.scope().company());
         if (facilityId != null) facility(ctx, facilityId, false);
-        if (installations.existsRegisterFacilityOutsideScope(ctx.owners(), date)) throw denied();
+        if (installations.existsRegisterFacilityOutsideScope(ctx.owners(), date, openEnded)) throw denied();
         long after = 0;
         while (true) {
             var batch = PageRequest.of(0, 50);
-            var segments = installations.findRegisterPlacementSegmentIds(ctx.owners(), date, after, batch);
+            var segments = installations.findRegisterPlacementSegmentIds(ctx.owners(), date, openEnded, after, batch);
             if (segments.isEmpty()) break;
             topology.requirePlacementSegments(ctx.scope().company(), Set.copyOf(segments));
             after = segments.getLast();

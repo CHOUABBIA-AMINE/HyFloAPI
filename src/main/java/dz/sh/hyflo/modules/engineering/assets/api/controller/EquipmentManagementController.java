@@ -97,11 +97,15 @@ public class EquipmentManagementController {
             @RequestParam(name = "facilityId", required = false) String facilityId,
             @RequestParam(name = "installationState", required = false) String installationState,
             @RequestParam(name = "asOf", required = false) String asOf,
+            @io.swagger.v3.oas.annotations.Parameter(description = "Target facility for open-ended installation candidates; requires availableFrom")
+            @RequestParam(name = "candidateFacilityId", required = false) String candidateFacilityId,
+            @io.swagger.v3.oas.annotations.Parameter(description = "ISO start date for an open-ended installation; requires candidateFacilityId")
+            @RequestParam(name = "availableFrom", required = false) String availableFrom,
             Locale locale) {
         return reply(HttpStatus.OK, () -> {
             query(http, "page", "size", "search", "sort", "ownerId",
                     "equipmentTypeId", "modelId", "manufacturerId", "statusId",
-                    "facilityId", "installationState", "asOf");
+                    "facilityId", "installationState", "asOf", "candidateFacilityId", "availableFrom");
             http.getParameterMap().forEach((key, values) -> {
                 if (values[0].isBlank()) {
                     throw new IllegalArgumentException("Invalid register parameter");
@@ -123,11 +127,20 @@ public class EquipmentManagementController {
                     throw new IllegalArgumentException("Expected asOf as ISO date", ex);
                 }
             }
+            java.time.LocalDate candidateDate = null;
+            if (availableFrom != null) {
+                try {
+                    candidateDate = java.time.LocalDate.parse(availableFrom);
+                } catch (java.time.format.DateTimeParseException ex) {
+                    throw new IllegalArgumentException("Expected availableFrom as ISO date", ex);
+                }
+            }
             return RegisterPageResponse.from(service.equipmentRegister(
                     new Scope(principal, id(companyId)), pageQuery,
                     new EquipmentManagementService.EquipmentRegisterFilters(optional(ownerId),
                             optional(equipmentTypeId), optional(modelId), optional(manufacturerId),
-                            optional(statusId), optional(facilityId), installationState, effectiveDate), locale),
+                            optional(statusId), optional(facilityId), installationState, effectiveDate,
+                            optional(candidateFacilityId), candidateDate), locale),
                     dz.sh.hyflo.modules.engineering.assets.api.mapper.EquipmentManagementMapper::response);
         });
     }

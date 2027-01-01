@@ -57,7 +57,11 @@ public interface EquipmentRepository extends Repository<Equipment, Long> {
                    or lower(x.serialNumber) like :pattern escape '!'
                    or lower(m.code) like :pattern escape '!'
                    or lower(m.name) like :pattern escape '!'
-                   or lower(m.modelNumber) like :pattern escape '!')
+                   or lower(m.modelNumber) like :pattern escape '!'
+                   or lower(m.equipmentType.code) like :pattern escape '!'
+                   or lower(m.equipmentType.nameAr) like :pattern escape '!'
+                   or lower(m.equipmentType.nameFr) like :pattern escape '!'
+                   or lower(m.equipmentType.nameEn) like :pattern escape '!')
             """;
 
     @org.springframework.data.jpa.repository.EntityGraph(attributePaths = {"equipmentModel", "equipmentModel.equipmentType", "assetStatus"})
@@ -71,6 +75,32 @@ public interface EquipmentRepository extends Repository<Equipment, Long> {
             @Param("manufacturerId") Long manufacturerId,
             @Param("statusId") Long statusId,
             @Param("pattern") String pattern,
+            Pageable page);
+
+    // A proposed facility-only placement has no removal date. Its interval
+    // overlaps any recorded placement whose removal is later than the start
+    // (or absent), including future and segment-only placements.
+    String OPEN_ENDED_INSTALLATION_PREDICATES = """
+              and (x.manufacturingDate is null or x.manufacturingDate <= :availableFrom)
+              and x.decommissioningDate is null and x.retirementDate is null
+              and not exists (
+                  select i.id from EquipmentInstallation i
+                  where i.equipment.id = x.id
+                    and (i.removalDate is null or i.removalDate > :availableFrom))
+            """;
+
+    @org.springframework.data.jpa.repository.EntityGraph(attributePaths = {"equipmentModel", "equipmentModel.equipmentType", "assetStatus"})
+    @Query(value = "select x " + REGISTER_PREDICATES + OPEN_ENDED_INSTALLATION_PREDICATES,
+            countQuery = "select count(x.id) " + REGISTER_PREDICATES + OPEN_ENDED_INSTALLATION_PREDICATES)
+    Page<Equipment> registerPageForOpenEndedInstallation(
+            @Param("owners") Set<Long> owners,
+            @Param("ownerId") Long ownerId,
+            @Param("typeId") Long typeId,
+            @Param("modelId") Long modelId,
+            @Param("manufacturerId") Long manufacturerId,
+            @Param("statusId") Long statusId,
+            @Param("pattern") String pattern,
+            @Param("availableFrom") java.time.LocalDate availableFrom,
             Pageable page);
 
     // Installation-dependent filters require complete placement visibility,

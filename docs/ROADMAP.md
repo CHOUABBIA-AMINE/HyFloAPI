@@ -7161,3 +7161,8 @@ Governance baselines refreshed: API main `d1c93ade3f9912ce08fc6478e5b718cf40aa31
 
 
 API task selection and history: approved consolidation is registered for the next eligible W15 API preparation stage, not yet frozen for application edits. See [API consolidated scope and gating criteria](API_Roadmap_Details.md#w15-api-consolidated-implementation-scope-and-gating-criteria) and [shared delivery sequence](WEB_API_ROADMAP.md#w15--owner-approved-consolidated-api-and-web-delivery--2027-01-01). Retain prior W15-A/B/C/D/E records and prior admission evidence; the W15 API and W15 WEB delivery labels are not new top-level task IDs.
+
+
+### W15 API — Consolidated executable scope freeze — 2027-01-01
+
+IN PROGRESS — owner Next selects the one consolidated API package after governance #468/#477 SUCCESS. See [exact executable envelope](API_Roadmap_Details.md#w15-api--consolidated-executable-envelope--2027-01-01). Eight UPDATE paths, no creates/deletes; commit `fix(assets): reconcile facility association and configuration contracts`. No status or dependency change to shared roadmap. Freeze precedes application edits. Manual complete ZIP publication against `53b2f9de2bde015a03ab64394a53c02e874b48c4`; hosted exact-SHA CI required, WEB remains gated. No schema, dependency, permission or W16 expansion.
